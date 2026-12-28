@@ -22,6 +22,7 @@ use crate::{
     pcs::{Allowed, NearbyPc, Reach},
     problem::{Code, Problem},
     settings::Settings,
+    update::{self, UpdateView},
     view::{ChosenView, Overview, PlanView, PluginDetails, Simulation},
     window,
 };
@@ -69,6 +70,7 @@ pub enum ProjectPage {
     Home,
     WritePlugins,
     Issues,
+    Releases,
 }
 
 pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
@@ -109,6 +111,8 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         move_pc,
         forget_pc,
         search_pcs,
+        check_update,
+        install_update,
     ]
 }
 
@@ -156,6 +160,7 @@ async fn open_page(app: AppHandle, page: ProjectPage) -> Result<(), Problem> {
         ProjectPage::Home => PROJECT.into(),
         ProjectPage::WritePlugins => format!("{PROJECT}/blob/main/docs/plugins.md"),
         ProjectPage::Issues => format!("{PROJECT}/issues"),
+        ProjectPage::Releases => format!("{PROJECT}/releases/latest"),
     };
     app.opener().open_url(url, None::<&str>).map_err(other)
 }
@@ -483,6 +488,16 @@ async fn search_pcs(
         }
     })));
     Ok(())
+}
+
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<UpdateView, Problem> {
+    update::check(&app).await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), Problem> {
+    update::install(&app).await
 }
 
 async fn pick_folder(app: &AppHandle, title: String) -> Option<PathBuf> {

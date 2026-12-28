@@ -37,6 +37,8 @@ const COMMANDS: &[&str] = &[
     "move_pc",
     "forget_pc",
     "search_pcs",
+    "check_update",
+    "install_update",
 ];
 
 fn main() {

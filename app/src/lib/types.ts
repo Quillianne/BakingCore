@@ -21,12 +21,12 @@ pcs: Pcs | null, simulation: Simulation | null,
 /**
  * Matches that can be simulated.
  */
-scenarios: Array<string>, plugins: Array<PluginView>, catalog: CatalogView, journal: Array<Entry>, };
+scenarios: Array<string>, plugins: Array<PluginView>, catalog: CatalogView, journal: Array<Entry>, update: UpdateView, };
 
 /**
  * What changes afterwards.
  */
-export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "journal", "data": Array<Entry> } | { "type": "downloaded", "data": boolean };
+export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "downloaded", "data": boolean };
 
 export type Simulation = { scenario: string, speed: number, };
 
@@ -226,6 +226,12 @@ sharesGame: boolean, } | { "type": "waiting" } | { "type": "unreachable" } | { "
  */
 export type NearbyPc = { id: string, name: string, address: string, };
 
+export type UpdateView = { "type": "unsupported" } | { "type": "none" } | { "type": "available", version: string, } | { "type": "downloading", version: string, 
+/**
+ * Absent if the size is not known.
+ */
+percent: number | null, } | { "type": "installing", version: string, };
+
 export type Settings = { language: Language, theme: Theme, 
 /**
  * Closing the window leaves the app in the tray, so that plugins and the
@@ -247,4 +253,4 @@ export type Theme = "system" | "dark" | "light";
  */
 export type Problem = { code: Code, detail: string, };
 
-export type Code = "portInUse" | "notStarted" | "notAPlugin" | "wrongApi" | "invalidPlugin" | "catalogUnreachable" | "catalogAltered" | "planChanged" | "planMissing" | "planConflict" | "notTheGame" | "noBackup" | "pcAddress" | "pcUnreachable" | "pcNotPairing" | "pcCodeRefused" | "pcItself" | "pcVersion" | "file" | "other";
+export type Code = "portInUse" | "notStarted" | "notAPlugin" | "wrongApi" | "invalidPlugin" | "catalogUnreachable" | "catalogAltered" | "planChanged" | "planMissing" | "planConflict" | "notTheGame" | "noBackup" | "pcAddress" | "pcUnreachable" | "pcNotPairing" | "pcCodeRefused" | "pcItself" | "pcVersion" | "updateUnreachable" | "updateRefused" | "updateFailed" | "file" | "other";

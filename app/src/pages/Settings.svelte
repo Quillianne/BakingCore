@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppUpdate from "../components/AppUpdate.svelte";
   import Switch from "../components/Switch.svelte";
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
@@ -98,6 +99,7 @@
 <section class="card stack">
   <h2>{t.about}</h2>
   <p>BakingCore · {t.version(app.version)}<br /><span class="soft">{t.licence}</span></p>
+  <AppUpdate />
   <div class="row">
     <button class="button" onclick={() => app.attempt(() => api.openPage("home"))}>
       {t.source}

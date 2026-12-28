@@ -21,6 +21,7 @@ use crate::{
     pcs::{self, Pcs},
     problem::{Code, Problem},
     settings::Settings,
+    update::UpdateView,
     view::{CatalogView, Overview, PluginView, Simulation},
 };
 
@@ -31,6 +32,8 @@ pub struct Backend {
     pub plugin_changes: watch::Sender<u64>,
     /// Counts what may change the list of PCs.
     pub pc_changes: watch::Sender<u64>,
+    /// What is known of the next version of the app.
+    pub update: watch::Sender<UpdateView>,
     /// Turns true when the app closes, so that nobody waits for a download.
     closing: watch::Sender<bool>,
     options: HostOptions,
@@ -63,6 +66,7 @@ impl Backend {
             journal,
             plugin_changes: watch::Sender::default(),
             pc_changes: watch::Sender::default(),
+            update: watch::Sender::default(),
             closing: watch::Sender::default(),
             options,
             host: RwLock::new(Err(starting())),
@@ -75,6 +79,7 @@ impl Backend {
     /// Follows the game, starts the plugins and connects to other PCs. Can be
     /// tried again when it failed.
     pub async fn start(&self) {
+        self.closing.send_replace(false);
         if self.core.state(&SourceId::local()).is_none() {
             self.follow(game::address(self.settings().game_folder.as_deref()));
         }
@@ -131,6 +136,7 @@ impl Backend {
             plugins: self.plugins().await,
             catalog: self.catalog().await,
             journal: self.journal.after(0),
+            update: self.update.borrow().clone(),
         }
     }
 

@@ -15,6 +15,7 @@ mod problem;
 mod settings;
 #[cfg(test)]
 mod types;
+mod update;
 mod view;
 mod window;
 
@@ -34,6 +35,7 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(commands::handler())
         .setup(move |app| {
             let data_folder = app.path().app_local_data_dir()?;
@@ -41,10 +43,12 @@ fn main() {
             app.manage(Arc::clone(&backend));
             app.manage(commands::Shown::default());
             app.manage(commands::Search::default());
+            app.manage(update::Updates::default());
             tauri::async_runtime::block_on(backend.start());
             window::open(app.handle())?;
             window::add_tray(app.handle())?;
             tauri::async_runtime::spawn(window::forward(app.handle().clone(), backend));
+            tauri::async_runtime::spawn(update::watch(app.handle().clone()));
             Ok(())
         })
         .on_window_event(|window, event| {

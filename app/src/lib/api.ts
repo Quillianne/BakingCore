@@ -11,6 +11,7 @@ import type {
   Reach,
   Settings,
   Simulation,
+  UpdateView,
 } from "./types";
 
 /** The commands of `src-tauri/src/commands.rs`. They throw a `Problem`. */
@@ -20,7 +21,7 @@ export const api = {
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
   labelTray: (show: string, quit: string) => invoke<void>("label_tray", { show, quit }),
   copyText: (text: string) => invoke<void>("copy_text", { text }),
-  openPage: (page: "home" | "writePlugins" | "issues") => invoke<void>("open_page", { page }),
+  openPage: (page: "home" | "writePlugins" | "issues" | "releases") => invoke<void>("open_page", { page }),
 
   setPluginEnabled: (plugin: string, enabled: boolean) =>
     invoke<void>("set_plugin_enabled", { plugin, enabled }),
@@ -61,6 +62,10 @@ export const api = {
   movePc: (pc: string, address: string | null) => invoke<void>("move_pc", { pc, address }),
   forgetPc: (pc: string) => invoke<void>("forget_pc", { pc }),
   searchPcs: (active: boolean) => invoke<void>("search_pcs", { active }),
+
+  checkUpdate: () => invoke<UpdateView>("check_update"),
+  /** Closes the app, then opens the new version. */
+  installUpdate: () => invoke<void>("install_update"),
 };
 
 export function onNews(action: (news: News) => void) {
