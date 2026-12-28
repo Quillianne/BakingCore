@@ -192,6 +192,7 @@ dependencies = [
  "bakingcore-simulator",
  "clap",
  "notify",
+ "serde",
  "serde_json",
  "spdx",
  "tempfile",
