@@ -62,9 +62,10 @@ const newVersion = readFileSync(join(target, "../Cargo.toml"), "utf8").match(
 )[1];
 
 function installer(version) {
-  const folder = join(target, "release/bundle", kind);
+  const folder = version === OLD_VERSION ? work : join(target, "release/bundle", kind);
+  const extension = { nsis: ".exe", deb: ".deb", appimage: ".AppImage" }[kind];
   const name = readdirSync(folder).find(
-    (name) => name.startsWith(`BakingCore_${version}_`) && /\.(exe|deb|AppImage)$/.test(name),
+    (name) => name.startsWith(`BakingCore_${version}_`) && name.endsWith(extension),
   );
   return join(folder, name);
 }

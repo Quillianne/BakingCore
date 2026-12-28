@@ -1,9 +1,9 @@
 // Builds the installers of an older version, which updates itself from a server
 // on this computer. Run it before `npm run installer`, for the tests next to it.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { OLD_VERSION, SERVER, work } from "./shared.mjs";
+import { globSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { basename, join } from "node:path";
+import { OLD_VERSION, SERVER, target, work } from "./shared.mjs";
 
 const app = join(import.meta.dirname, "../..");
 const tauri = (...args) =>
@@ -28,3 +28,8 @@ const config = {
   },
 };
 tauri("build", "--config", "src-tauri/installer.conf.json", "--config", JSON.stringify(config));
+
+// The next build clears some of these folders.
+for (const file of globSync(join(target, `release/bundle/*/BakingCore_${OLD_VERSION}_*`))) {
+  if (/\.(exe|deb|AppImage)$/.test(file)) renameSync(file, join(work, basename(file)));
+}

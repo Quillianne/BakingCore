@@ -63,7 +63,6 @@ jobs:
             target/release/bundle/nsis/*.exe
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
-            !target/release/bundle/*/BakingCore_0.0.1_*
           if-no-files-found: error
           retention-days: 7
       - if: runner.os == 'Linux'
