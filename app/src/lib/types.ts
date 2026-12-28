@@ -86,7 +86,20 @@ update: string | null, status: StatusView,
 /**
  * What does not work, without preventing the rest.
  */
-problems: Array<string>, };
+problems: Array<string>, shortcuts: Array<ShortcutView>, };
+
+/**
+ * A shortcut that works whichever window is in front.
+ */
+export type ShortcutView = { name: string, title: string, 
+/**
+ * Absent if the user wants none.
+ */
+keys: string | null, 
+/**
+ * The app listens to these keys. It cannot if something else uses them.
+ */
+works: boolean, };
 
 /**
  * The plugins that someone reviewed.

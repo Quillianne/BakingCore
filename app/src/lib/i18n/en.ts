@@ -100,6 +100,14 @@ export const en = {
       replay: "Saved replay",
     } as Record<string, string>,
   },
+  shortcuts: {
+    title: "Keyboard shortcuts",
+    text: "They work even when the game is in front.",
+    choose: "Choose keys",
+    remove: "Remove",
+    removeFor: (title: string) => `Remove the shortcut “${title}”`,
+    taken: "Something else already uses these keys. Choose others.",
+  },
   plugins: {
     title: "Plugins",
     installed: "Installed",

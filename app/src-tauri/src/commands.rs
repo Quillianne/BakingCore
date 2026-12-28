@@ -7,7 +7,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use bakingcore::model::SourceId;
 use bakingcore_api::names::Name;
-use bakingcore_host::{Package, PackageFile, Plan};
+use bakingcore_host::{Package, PackageFile, Plan, ShortcutId};
 use bakingcore_link::PeerId;
 use serde::Deserialize;
 use tauri::{AppHandle, State, Wry, ipc::Invoke};
@@ -99,6 +99,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         restore_game_file,
         show_in_game,
         set_in_game_shortcut,
+        set_plugin_shortcut,
         edit_in_game,
         start_simulation,
         stop_simulation,
@@ -400,6 +401,18 @@ async fn show_in_game(backend: Shared<'_>, scene: Option<SceneId>) -> Result<(),
 #[tauri::command]
 async fn set_in_game_shortcut(backend: Shared<'_>, shortcut: String) -> Result<(), Problem> {
     backend.set_in_game_shortcut(shortcut)
+}
+
+/// `keys` is absent to turn the shortcut off.
+#[tauri::command]
+async fn set_plugin_shortcut(
+    backend: Shared<'_>,
+    plugin: Name,
+    shortcut: String,
+    keys: Option<String>,
+) -> Result<(), Problem> {
+    let id = ShortcutId { plugin, shortcut };
+    backend.set_plugin_shortcut(id, keys).await
 }
 
 #[tauri::command]

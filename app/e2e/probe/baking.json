@@ -15,5 +15,8 @@
       "editor": "panel",
       "onlyVariants": true
     }
+  },
+  "shortcuts": {
+    "ping": { "title": "Ping", "default": "Control+Alt+KeyP" }
   }
 }

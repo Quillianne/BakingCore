@@ -32,6 +32,7 @@
     "allow-restore-game-file",
     "allow-show-in-game",
     "allow-set-in-game-shortcut",
+    "allow-set-plugin-shortcut",
     "allow-edit-in-game",
     "allow-start-simulation",
     "allow-stop-simulation",
