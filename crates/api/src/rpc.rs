@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::{
     command::Command,
+    keys::Keys,
     names::{ItemId, Name},
     rl::{GameEvent, GameState, SourceId, SourceInfo},
 };
@@ -316,6 +317,28 @@ shapes! {
         /// each time the plugin is loaded.
         base_url: String,
         entry: Value,
+    }
+
+    /// `shortcuts.changed`, a notification with all the shortcuts of the plugin.
+    ShortcutsChanged {
+        subscription: u64,
+        shortcuts: Vec<ShortcutInfo>,
+    }
+
+    ShortcutInfo {
+        /// The one of the manifest.
+        name: String,
+        title: String,
+        /// The user may have chosen others, or none.
+        keys: Option<Keys>,
+        /// The app listens to these keys. It cannot if something else uses them.
+        works: bool,
+    }
+
+    /// `shortcuts.pressed`, a notification.
+    ShortcutPressed {
+        subscription: u64,
+        shortcut: String,
     }
 
     /// `storage.get` and `storage.delete`

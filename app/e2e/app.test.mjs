@@ -1,5 +1,6 @@
 // Opens the real app. Build it first with `npm run build:test`.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { install, openApp, until } from "./driver.mjs";
@@ -96,6 +97,68 @@ test("offers to make a scene rather than an empty one", async () => {
   assert.doesNotMatch(text, /En jeu|Copier/);
   await app.click(".scene button", "Créer un overlay");
   await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
+});
+
+test("listens to the shortcuts of plugins", async () => {
+  const shortcut = async () => {
+    const { plugins } = await app.run(`return window.__TAURI_INTERNALS__.invoke("overview")`);
+    return plugins[0].shortcuts[0];
+  };
+  const isAt = (keys, works) => async () => {
+    const now = await shortcut();
+    return now.keys === keys && now.works === works;
+  };
+  const choose = (key, code) =>
+    app.run(`
+      const field = document.querySelector('[aria-label="Ping"]');
+      field.click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      field.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "${key}", code: "${code}", ctrlKey: true, altKey: true, bubbles: true,
+      }));`);
+  await until(isAt("Control+Alt+KeyP", true));
+  await app.click("nav button", "Plugins");
+  await app.click("main button", "Probe");
+
+  // The in-game window has these keys, even while it is closed.
+  await choose("a", "KeyQ");
+  await until(isAt("Control+Alt+KeyA", false));
+  await until(() =>
+    app.run(`return document.querySelector("main").textContent.includes("déjà utilisées")`),
+  );
+  await app.click("main button", "Retirer");
+  await until(isAt(null, false));
+  await choose("k", "KeyK");
+  await until(isAt("Control+Alt+KeyK", true));
+
+  // The in-game window can take keys from a plugin, then give them back.
+  const invoke = (command, values) =>
+    app.run(`return window.__TAURI_INTERNALS__.invoke(...args)`, command, values);
+  const window = async () => (await invoke("overview", {})).inGame;
+  await invoke("start_simulation", { simulation: { scenario: "player", speed: 1 } });
+  await invoke("show_in_game", { scene: { plugin: "test.probe", page: "scene", variant: null } });
+  await until(async () => (await window()).place === "shown", 30);
+  await invoke("set_in_game_shortcut", { shortcut: "Control+Alt+KeyK" });
+  await until(isAt("Control+Alt+KeyK", false));
+  await until(async () => (await window()).place === "starting", 30);
+  await until(async () => (await window()).place === "shown", 30);
+  assert.equal((await window()).shortcut, true);
+  await invoke("set_in_game_shortcut", { shortcut: "Control+Alt+KeyA" });
+  await until(isAt("Control+Alt+KeyK", true));
+  await invoke("show_in_game", { scene: null });
+  await invoke("stop_simulation", {});
+
+  // Only Linux has a simple way to press the keys of the system.
+  if (process.platform !== "linux") return;
+  await app.click(".tools button", "Probe panel");
+  await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
+  await app.enter("iframe");
+  await until(() => app.run(`return window.pings === 0`));
+  await until(async () => {
+    execFileSync("xdotool", ["key", "ctrl+alt+k"]);
+    return app.run(`return window.pings > 0`);
+  });
+  await app.enter(null);
 });
 
 test("the page of a plugin cannot reach the app", async () => {

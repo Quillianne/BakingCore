@@ -108,7 +108,6 @@ impl From<HostError> for Problem {
             HostError::Package(error) => return error.into(),
             HostError::Port { .. } => Code::PortInUse,
             HostError::Io { .. } => Code::File,
-            HostError::Link(_) => Code::InvalidPlugin,
             HostError::Archive(error) => return error.into(),
             HostError::Catalog(CatalogError::Network(_)) => Code::CatalogUnreachable,
             HostError::Catalog(CatalogError::Io { .. }) => Code::File,

@@ -199,7 +199,7 @@ pub async fn run(backend: Arc<Backend>, program: PathBuf, data_folder: PathBuf) 
 
 /// Gives the reason to show nothing, if there is one.
 async fn plan(backend: &Backend) -> Result<Plan, Place> {
-    let InGameSettings { scene, shortcut } = backend.settings().in_game;
+    let scene = backend.settings().in_game.scene;
     let id = scene.ok_or(Place::Off)?;
     let addresses = backend.scene_addresses(&id).await.ok_or(Place::NoScene)?;
     Ok(Plan {
@@ -210,7 +210,7 @@ async fn plan(backend: &Backend) -> Result<Plan, Place> {
             on_screen: backend.simulation().await.is_some(),
             connected: backend.is_game_here(),
         },
-        shortcut,
+        shortcut: backend.free_shortcut.borrow().clone(),
     })
 }
 

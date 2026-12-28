@@ -15,6 +15,7 @@ mod open;
 mod pcs;
 mod problem;
 mod settings;
+mod shortcuts;
 #[cfg(test)]
 mod types;
 mod update;
@@ -62,6 +63,7 @@ fn main() {
                 std::env::current_exe()?,
                 in_game_folder,
             ));
+            tauri::async_runtime::spawn(shortcuts::run(app.handle().clone(), Arc::clone(&backend)));
             tauri::async_runtime::spawn(window::forward(app.handle().clone(), backend));
             tauri::async_runtime::spawn(update::watch(app.handle().clone()));
             Ok(())

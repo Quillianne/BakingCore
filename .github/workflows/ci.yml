@@ -60,7 +60,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkitgtk-webdriver xvfb openbox picom
+          sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkitgtk-webdriver xvfb openbox picom xdotool
       - run: rustup toolchain install
       - run: npm ci
       - run: npm run check

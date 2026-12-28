@@ -49,6 +49,7 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 | `data.subscribe` | `item`, `for?` | `{ subscription }` |
 | `functions.call` | `item`, `input?`, `timeoutMs?`, `for?` | What the function returned |
 | `extensions.subscribe` | `point` | `{ subscription }` |
+| `shortcuts.subscribe` | | `{ subscription }` |
 | `unsubscribe` | `subscription` | `null` |
 | `storage.get` | `key` | The value, or `null` |
 | `storage.set` | `key`, `value` | `null` |
@@ -87,11 +88,13 @@ gives it.
 | `sources.changed` | `subscription`, `sources`: each has `id`, `name`, `active` and `connection` |
 | `data.changed` | `subscription`, `item`, `value` |
 | `extensions.changed` | `subscription`, `point`, `entries` |
+| `shortcuts.changed` | `subscription`, `shortcuts`: each has `name`, `title`, `keys` and `works` |
+| `shortcuts.pressed` | `subscription`, `shortcut`: its name |
 | `stop` | None. The process has three seconds to end |
 | `reload` | None. For pages, when their files changed |
 
-`game.state`, `sources.changed`, `data.changed` and `extensions.changed` start with the current
-value, if there is one. When values change faster than they are read, a reader
+`game.state` and those that end with `.changed` start with the current value, if there
+is one. When values change faster than they are read, a reader
 skips some and always ends up with the last one.
 
 ## Requests from the app

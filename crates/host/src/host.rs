@@ -1,7 +1,7 @@
 //! The part of the host that the app drives.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs, io,
     path::{Path, PathBuf},
     sync::Arc,
@@ -10,12 +10,13 @@ use std::{
 
 use bakingcore::Core;
 use bakingcore_api::{
+    keys::Keys,
     manifest::{Manifest, PageKind},
     names::Name,
-    rpc::{Role, SuggestedPc, Variant},
+    rpc::{Role, ShortcutInfo, SuggestedPc, Variant},
 };
 use bakingcore_catalog::{
-    archive::ArchiveError,
+    archive::{Archive, ArchiveError},
     index::{Provided, Release},
 };
 use semver::Version;
@@ -30,6 +31,7 @@ use crate::{
     resolve::{Block, resolve},
     server,
     shared::{Plugin, Shared, Status},
+    shortcuts::ShortcutId,
     store::{Registry, StoreError},
 };
 
@@ -80,8 +82,6 @@ pub enum HostError {
     Store(#[from] StoreError),
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: io::Error },
-    #[error("{0} contains a link to another place, which a plugin cannot have")]
-    Link(PathBuf),
     #[error("there is no plugin {0}")]
     UnknownPlugin(Name),
     #[error("{from} is now called {to}, which makes it another plugin")]
@@ -98,6 +98,8 @@ pub enum HostError {
         page: String,
         variant: String,
     },
+    #[error("{plugin} has no shortcut named `{shortcut}`")]
+    UnknownShortcut { plugin: Name, shortcut: String },
 }
 
 /// A plugin, as shown to the user.
@@ -116,6 +118,7 @@ pub struct PluginInfo {
     /// What the user made of each scene, such as those of an overlay editor.
     /// When a scene is here, its variants are what to offer for OBS.
     pub variants: BTreeMap<String, Vec<Variant>>,
+    pub shortcuts: Vec<ShortcutInfo>,
 }
 
 /// A plugin of the catalogue, as shown to the user.
@@ -193,26 +196,37 @@ impl Host {
         });
         let resolution = self.shared.resolution.borrow().clone();
         let index = self.shared.catalog.index();
-        let state = self.shared.lock();
-        state
-            .order
-            .iter()
-            .filter_map(|id| Some((id, state.plugins.get(id)?)))
-            .map(|(id, plugin)| PluginInfo {
-                manifest: plugin.package.manifest.clone(),
-                folder: plugin.package.folder.clone(),
-                enabled: plugin.enabled,
-                reviewed: plugin.reviewed,
-                update: index
-                    .as_ref()
-                    .filter(|_| plugin.reviewed)
-                    .and_then(|index| update(index, id, &plugin.package.manifest.version))
-                    .map(|release| release.version.clone()),
-                status: plugin.status.clone(),
-                problems: resolution.problems.get(id).cloned().unwrap_or_default(),
-                variants: variants.remove(id.as_str()).unwrap_or_default(),
-            })
-            .collect()
+        let mut plugins: Vec<_> = {
+            let state = self.shared.lock();
+            let plugins = state
+                .order
+                .iter()
+                .filter_map(|id| Some((id, state.plugins.get(id)?)));
+            plugins
+                .map(|(id, plugin)| PluginInfo {
+                    manifest: plugin.package.manifest.clone(),
+                    folder: plugin.package.folder.clone(),
+                    enabled: plugin.enabled,
+                    reviewed: plugin.reviewed,
+                    update: index
+                        .as_ref()
+                        .filter(|_| plugin.reviewed)
+                        .and_then(|index| update(index, id, &plugin.package.manifest.version))
+                        .map(|release| release.version.clone()),
+                    status: plugin.status.clone(),
+                    problems: resolution.problems.get(id).cloned().unwrap_or_default(),
+                    variants: variants.remove(id.as_str()).unwrap_or_default(),
+                    shortcuts: Vec::new(),
+                })
+                .collect()
+        };
+        for plugin in &mut plugins {
+            match self.shared.shortcuts(&plugin.manifest) {
+                Ok(shortcuts) => plugin.shortcuts = shortcuts,
+                Err(error) => tracing::error!(%error, "the shortcuts cannot be read"),
+            }
+        }
+        plugins
     }
 
     pub fn status(&self, plugin: &Name) -> Option<Status> {
@@ -240,13 +254,14 @@ impl Host {
     }
 
     /// Copies a plugin into the app and enables it. Replaces the version already
-    /// installed, if any, and keeps its data. Nobody reviewed what a folder
-    /// holds: the user must be warned first.
+    /// installed, if any, and keeps its data. Only takes what a package would
+    /// hold, since a folder may also have the source code and its tools. Nobody
+    /// reviewed what a folder holds: the user must be warned first.
     pub async fn install(&self, folder: &Path) -> Result<Name, HostError> {
         let _operation = self.shared.operation.lock().await;
         let id = Package::load(folder)?.manifest.id;
         let incoming = self.incoming_folder()?;
-        copy_folder(folder, &incoming.join(id.as_str()))?;
+        Archive::from_folder(folder)?.unpack(&incoming.join(id.as_str()))?;
         let plugin = Incoming {
             id: &id,
             enabled: true,
@@ -481,6 +496,27 @@ impl Host {
         variant: Option<&str>,
     ) -> Result<String, HostError> {
         self.shared.renew_scene_url(plugin, page, variant)
+    }
+
+    /// The keys to listen to, whichever window is in front. This changes with
+    /// [`plugins`](Self::plugins).
+    pub fn wanted_shortcuts(&self) -> Result<BTreeMap<Keys, ShortcutId>, HostError> {
+        Ok(self.shared.wanted_shortcuts()?)
+    }
+
+    /// Says which shortcuts are really listened to, for the user and the plugins.
+    pub fn set_working_shortcuts(&self, working: BTreeSet<ShortcutId>) {
+        self.shared.set_working_shortcuts(working);
+    }
+
+    /// Changes the keys of a shortcut, or turns it off.
+    pub fn choose_shortcut(&self, id: &ShortcutId, keys: Option<&Keys>) -> Result<(), HostError> {
+        self.shared.choose_shortcut(id, keys)
+    }
+
+    /// Tells a plugin that the user pressed one of its shortcuts.
+    pub fn press_shortcut(&self, id: ShortcutId) -> Result<(), HostError> {
+        self.shared.press_shortcut(id)
     }
 
     /// Stops every plugin, giving them time to save their work.
@@ -750,21 +786,4 @@ fn remove_folder(path: &Path) -> Result<(), HostError> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(at(path)(error)),
         _ => Ok(()),
     }
-}
-
-fn copy_folder(from: &Path, to: &Path) -> Result<(), HostError> {
-    fs::create_dir_all(to).map_err(at(to))?;
-    for entry in fs::read_dir(from).map_err(at(from))? {
-        let entry = entry.map_err(at(from))?;
-        let (source, target) = (entry.path(), to.join(entry.file_name()));
-        let kind = entry.file_type().map_err(at(&source))?;
-        if kind.is_symlink() {
-            return Err(HostError::Link(source));
-        } else if kind.is_dir() {
-            copy_folder(&source, &target)?;
-        } else {
-            fs::copy(&source, &target).map_err(at(&source))?;
-        }
-    }
-    Ok(())
 }

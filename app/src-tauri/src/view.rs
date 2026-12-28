@@ -202,6 +202,20 @@ pub struct PluginView {
     pub status: StatusView,
     /// What does not work, without preventing the rest.
     pub problems: Vec<String>,
+    pub shortcuts: Vec<ShortcutView>,
+}
+
+/// A shortcut that works whichever window is in front.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ShortcutView {
+    pub name: String,
+    pub title: String,
+    /// Absent if the user wants none.
+    pub keys: Option<String>,
+    /// The app listens to these keys. It cannot if something else uses them.
+    pub works: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -361,6 +375,16 @@ impl From<PluginInfo> for PluginView {
             update: plugin.update.map(|version| version.to_string()),
             status: plugin.status.into(),
             problems: plugin.problems,
+            shortcuts: plugin
+                .shortcuts
+                .into_iter()
+                .map(|shortcut| ShortcutView {
+                    name: shortcut.name,
+                    title: shortcut.title,
+                    keys: shortcut.keys.map(String::from),
+                    works: shortcut.works,
+                })
+                .collect(),
         }
     }
 }

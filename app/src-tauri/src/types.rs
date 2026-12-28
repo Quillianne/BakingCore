@@ -43,6 +43,7 @@ fn the_interface_has_the_same_types() {
         PageKindView,
         VariantView,
         PluginView,
+        ShortcutView,
         CatalogView,
         OfferView,
         PlanView,

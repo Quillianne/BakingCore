@@ -26,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "restore_game_file",
     "show_in_game",
     "set_in_game_shortcut",
+    "set_plugin_shortcut",
     "edit_in_game",
     "start_simulation",
     "stop_simulation",

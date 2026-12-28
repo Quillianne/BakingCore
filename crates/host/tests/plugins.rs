@@ -13,11 +13,12 @@ use bakingcore::{
     model::{Connection, GameState, SourceId},
 };
 use bakingcore_api::{
+    keys::Keys,
     names::Name,
     rpc::{Packet, RpcError, SuggestedPc, code},
 };
 use bakingcore_catalog::archive::Archive;
-use bakingcore_host::{Block, Host, HostError, HostOptions, PackageFile, Status};
+use bakingcore_host::{Block, Host, HostError, HostOptions, PackageFile, ShortcutId, Status};
 use bakingcore_simulator::{Options, Program, Scenario, Simulator};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -57,7 +58,8 @@ impl Bench {
         let folder = self.folder.path().join("sources").join(id);
         let mut full = json!({
             "id": id, "name": id, "version": "1.0.0", "api": 1, "author": "a", "license": "MIT",
-            "logic": { "node": "main.mjs" }
+            "logic": { "node": "main.mjs" },
+            "files": ["node_modules"]
         });
         full.as_object_mut()
             .unwrap()
@@ -334,6 +336,33 @@ async fn a_page_can_follow_the_games_of_several_pcs() {
     let connected =
         |params: &Value| params["source"] == "pc-1" && params["state"]["connection"] == "connected";
     scene.until("game.state", connected).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn installs_from_the_folder_where_a_plugin_is_built() {
+    let bench = Bench::new().await;
+    let folder = bench.plugin("test.built", json!({ "files": ["sounds"] }), "");
+    for file in ["sounds/horn.ogg", "src/main.ts", "node_modules/tool/cli.js"] {
+        let file = folder.join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "").unwrap();
+    }
+    // npm makes such links to the tools, and to the packages of other folders.
+    #[cfg(unix)]
+    for (target, link) in [("../tool/cli.js", ".bin"), ("../../src", "linked")] {
+        let link = folder.join("node_modules").join(link);
+        fs::create_dir_all(&link).unwrap();
+        std::os::unix::fs::symlink(target, link.join("tool")).unwrap();
+    }
+    let id = bench.host.install(&folder).await.unwrap();
+
+    let installed = bench.folder.path().join("data/plugins").join(id.as_str());
+    let mut names: Vec<_> = fs::read_dir(installed)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["baking.json", "main.mjs", "sounds"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -772,4 +801,90 @@ async fn each_scene_made_by_the_user_has_its_address() {
     let token = |url: &str| url.split_once('#').unwrap().1.to_owned();
     assert_eq!(token(&kept), token(&renewed));
     Page::open(&kept).await;
+}
+
+const PRESSED: &str = r#"
+import { connect } from "@bakingcore/sdk";
+const baking = await connect();
+let count = 0;
+baking.shortcuts.onPress("pause", () => baking.publish("test.keys@1/count", ++count));
+await baking.ready();
+"#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_learns_which_of_its_shortcuts_was_pressed() {
+    let bench = Bench::new().await;
+    let manifest = json!({
+        "provides": ["keys.json"],
+        "pages": { "main": { "kind": "panel", "title": "Main", "file": "index.html" } },
+        "shortcuts": {
+            "pause": { "title": "Pause", "default": "Shift+Control+KeyP" },
+            "other": { "title": "Other" }
+        }
+    });
+    let folder = bench.plugin("test.keys", manifest, PRESSED);
+    let contract = json!({ "name": "test.keys", "version": "1.0", "data": { "count": {} } });
+    fs::write(folder.join("keys.json"), contract.to_string()).unwrap();
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/index.html"), "").unwrap();
+    let id = bench.host.install(&folder).await.unwrap();
+    let rival = json!({
+        "logic": null,
+        "shortcuts": { "same": { "title": "Same", "default": "Control+Shift+KeyP" } }
+    });
+    let rival = bench.plugin("test.rival", rival, "");
+    let rival = bench.host.install(&rival).await.unwrap();
+    bench.running(&id).await;
+
+    let shortcut = |plugin: &Name, name: &str| ShortcutId {
+        plugin: plugin.clone(),
+        shortcut: name.into(),
+    };
+    let pause = shortcut(&id, "pause");
+    let keys: Keys = "Control+Shift+KeyP".parse().unwrap();
+    // The plugin that came first has the keys.
+    let wanted = bench.host.wanted_shortcuts().unwrap();
+    assert_eq!(wanted, [(keys.clone(), pause.clone())].into());
+
+    let mut panel = Page::open(&bench.host.panel_url(&id, "main").unwrap()).await;
+    panel
+        .request("shortcuts.subscribe", json!({}))
+        .await
+        .unwrap();
+    let at_first = panel.until("shortcuts.changed", |_| true).await;
+    let expected = json!([
+        { "name": "other", "title": "Other", "keys": null, "works": false },
+        { "name": "pause", "title": "Pause", "keys": "Control+Shift+KeyP", "works": false },
+    ]);
+    assert_eq!(at_first["shortcuts"], expected);
+    bench.host.set_working_shortcuts([pause.clone()].into());
+    panel
+        .until("shortcuts.changed", |p| p["shortcuts"][1]["works"] == true)
+        .await;
+
+    // A plugin only hears its own shortcuts.
+    let other = shortcut(&rival, "same");
+    bench.host.press_shortcut(other).unwrap();
+    bench.host.press_shortcut(pause.clone()).unwrap();
+    let pressed = panel.until("shortcuts.pressed", |_| true).await;
+    assert_eq!(pressed["shortcut"], "pause");
+    // Not before, since the count may come before the news of the press.
+    let count = json!({ "item": "test.keys@1/count" });
+    panel.request("data.subscribe", count).await.unwrap();
+    panel
+        .until("data.changed", |params| params["value"] == 1)
+        .await;
+    let unknown = bench.host.press_shortcut(shortcut(&id, "absent"));
+    assert!(matches!(unknown, Err(HostError::UnknownShortcut { .. })));
+
+    // Turned off, then changed by the user, which outlives the app.
+    bench.host.choose_shortcut(&pause, None).unwrap();
+    let wanted = bench.host.wanted_shortcuts().unwrap();
+    assert_eq!(wanted.get(&keys), Some(&shortcut(&rival, "same")));
+    let chosen: Keys = "Alt+F2".parse().unwrap();
+    bench.host.choose_shortcut(&pause, Some(&chosen)).unwrap();
+    bench.host.set_enabled(&rival, false).await.unwrap();
+    bench.host.stop().await;
+    let host = start(&bench.core, bench.folder.path()).await;
+    assert_eq!(host.wanted_shortcuts().unwrap(), [(chosen, pause)].into());
 }

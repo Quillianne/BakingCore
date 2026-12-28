@@ -23,6 +23,7 @@ as a spectator, both through TCP and from an older version of the game.
 - whether several programs can connect at once;
 - the encoding of player names with accents;
 - whether the ports can be reached from Linux when the game runs in Proton;
+- whether the shortcuts of plugins arrive while the game is in front;
 - whether a scene shown above the game or in OBS keeps up during a whole match.
 
 `baking record` answers most of these in one match.

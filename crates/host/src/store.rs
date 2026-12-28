@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use bakingcore_api::{names::Name, rpc::Variant};
+use bakingcore_api::{keys::Keys, names::Name, rpc::Variant};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 
@@ -65,6 +65,12 @@ impl Registry {
                  token TEXT NOT NULL UNIQUE,
                  PRIMARY KEY (plugin, page)
              ) STRICT;
+             CREATE TABLE IF NOT EXISTS shortcuts (
+                 plugin TEXT NOT NULL,
+                 name TEXT NOT NULL,
+                 keys TEXT,
+                 PRIMARY KEY (plugin, name)
+             ) STRICT;
              CREATE TABLE IF NOT EXISTS variants (
                  plugin TEXT NOT NULL,
                  page TEXT NOT NULL,
@@ -121,7 +127,34 @@ impl Registry {
         transaction.execute("DELETE FROM reviewed WHERE plugin = ?1", [plugin.as_str()])?;
         transaction.execute("DELETE FROM scenes WHERE plugin = ?1", [plugin.as_str()])?;
         transaction.execute("DELETE FROM variants WHERE plugin = ?1", [plugin.as_str()])?;
+        transaction.execute("DELETE FROM shortcuts WHERE plugin = ?1", [plugin.as_str()])?;
         Ok(transaction.commit()?)
+    }
+
+    /// The keys that the user chose for the shortcuts of a plugin, or `None` for
+    /// those turned off. The others keep the keys of the manifest.
+    pub(crate) fn shortcuts(&self, plugin: &Name) -> Result<HashMap<String, Option<Keys>>> {
+        let connection = lock(&self.connection);
+        let mut query = connection.prepare("SELECT name, keys FROM shortcuts WHERE plugin = ?1")?;
+        let rows = query.query_map([plugin.as_str()], |row| {
+            let keys: Option<String> = row.get(1)?;
+            Ok((row.get(0)?, keys.and_then(|keys| keys.parse().ok())))
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub(crate) fn set_shortcut(
+        &self,
+        plugin: &Name,
+        name: &str,
+        keys: Option<&Keys>,
+    ) -> Result<()> {
+        lock(&self.connection).execute(
+            "INSERT INTO shortcuts (plugin, name, keys) VALUES (?1, ?2, ?3)
+             ON CONFLICT (plugin, name) DO UPDATE SET keys = ?3",
+            params![plugin.as_str(), name, keys.map(Keys::as_str)],
+        )?;
+        Ok(())
     }
 
     pub(crate) fn scene_token(

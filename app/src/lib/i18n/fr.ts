@@ -100,6 +100,14 @@ export const fr: Texts = {
       replay: "Replay enregistré",
     },
   },
+  shortcuts: {
+    title: "Raccourcis clavier",
+    text: "Ils marchent même quand le jeu est au premier plan.",
+    choose: "Choisir des touches",
+    remove: "Retirer",
+    removeFor: (title) => `Retirer le raccourci « ${title} »`,
+    taken: "Ces touches sont déjà utilisées ailleurs. Choisis-en d’autres.",
+  },
   plugins: {
     title: "Plugins",
     installed: "Installés",

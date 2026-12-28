@@ -9,8 +9,8 @@ use bakingcore::{
     Core, GameAddress, SubscribeOptions, Subscription,
     model::{Connection, GameState, SourceId},
 };
-use bakingcore_api::names::Name;
-use bakingcore_host::{CatalogSource, Host, HostError, HostOptions, Plan, Status};
+use bakingcore_api::{keys::Keys, names::Name};
+use bakingcore_host::{CatalogSource, Host, HostError, HostOptions, Plan, ShortcutId, Status};
 use bakingcore_link::Link;
 use bakingcore_simulator::{BUILT_IN, Options, Program, Scenario, Simulator};
 use tokio::sync::{RwLock, broadcast, watch};
@@ -39,6 +39,11 @@ pub struct Backend {
     pub in_game: watch::Sender<InGame>,
     /// Counts what the user chose that may change this window.
     pub in_game_choices: watch::Sender<u64>,
+    /// The shortcut chosen for this window, which no plugin can have.
+    pub in_game_shortcut: watch::Sender<String>,
+    /// The same, once no plugin holds it any more. The window asks for its keys
+    /// only once, when it starts, so it waits for this.
+    pub free_shortcut: watch::Sender<String>,
     /// Asks this window to become clickable, or not any more.
     pub in_game_edits: broadcast::Sender<bool>,
     /// Turns true when the app closes, so that nobody waits for a download.
@@ -78,6 +83,8 @@ impl Backend {
             update: watch::Sender::default(),
             in_game: watch::Sender::new(Place::Off.into()),
             in_game_choices: watch::Sender::default(),
+            in_game_shortcut: watch::Sender::new(settings.in_game.shortcut.clone()),
+            free_shortcut: watch::Sender::new(settings.in_game.shortcut.clone()),
             in_game_edits: broadcast::Sender::new(8),
             closing: watch::Sender::default(),
             options,
@@ -315,10 +322,36 @@ impl Backend {
             return Err(Problem::new(Code::Shortcut, shortcut));
         }
         let mut settings = self.settings();
-        settings.in_game.shortcut = shortcut;
+        settings.in_game.shortcut.clone_from(&shortcut);
         self.save_settings(settings)?;
-        self.in_game_choice();
+        self.in_game_shortcut.send_replace(shortcut);
         Ok(())
+    }
+
+    /// Called by [`crate::shortcuts::run`] when no plugin holds this shortcut.
+    pub fn free_in_game_shortcut(&self, shortcut: String) {
+        let changed = self.free_shortcut.send_if_modified(|free| {
+            let changed = *free != shortcut;
+            *free = shortcut;
+            changed
+        });
+        if changed {
+            self.in_game_choice();
+        }
+    }
+
+    /// Changes the keys of a shortcut of a plugin, or turns it off.
+    pub async fn set_plugin_shortcut(
+        &self,
+        id: ShortcutId,
+        keys: Option<String>,
+    ) -> Result<(), Problem> {
+        let keys = keys
+            .map(|keys| keys.parse::<Keys>())
+            .transpose()
+            .map_err(|error| Problem::new(Code::Shortcut, error))?;
+        self.host(async |host| host.choose_shortcut(&id, keys.as_ref()))
+            .await
     }
 
     pub fn in_game(&self) -> InGame {
@@ -704,6 +737,19 @@ mod tests {
         let kept = Settings::read(&settings_file(&backend.options)).in_game;
         assert_eq!(kept.scene, Some(scene));
         assert_eq!(kept.shortcut, "Alt+KeyA");
+
+        let id = ShortcutId {
+            plugin: "test.probe".parse().unwrap(),
+            shortcut: "ping".into(),
+        };
+        let refused = backend.set_plugin_shortcut(id.clone(), Some("KeyB".into()));
+        assert_eq!(refused.await.unwrap_err().code, Code::Shortcut);
+        backend
+            .set_plugin_shortcut(id, Some("Alt+KeyB".into()))
+            .await
+            .unwrap();
+        let shown = backend.plugins().await.remove(0).shortcuts.remove(0);
+        assert_eq!(shown.keys.as_deref(), Some("Alt+KeyB"));
         backend.stop().await;
     }
 
