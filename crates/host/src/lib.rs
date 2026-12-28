@@ -10,6 +10,7 @@ mod resolve;
 mod server;
 mod session;
 mod shared;
+mod shortcuts;
 mod store;
 
 pub use bakingcore_catalog::{archive::ArchiveError, index};
@@ -19,4 +20,5 @@ pub use package::{LoadedContract, Package, PackageError, PackageFile};
 pub use plan::{Plan, PlanError, Step};
 pub use resolve::Block;
 pub use shared::Status;
+pub use shortcuts::ShortcutId;
 pub use store::StoreError;

@@ -85,6 +85,16 @@ export interface Variant {
   title: string;
 }
 
+/** A shortcut of `baking.json`, as the user set it in the app. */
+export interface Shortcut {
+  name: string;
+  title: string;
+  /** Such as `Control+Shift+KeyO`, or `null` if the user wants none. */
+  keys: string | null;
+  /** The app listens to these keys. It cannot if something else uses them. */
+  works: boolean;
+}
+
 export interface GameOptions {
   /** `active` by default: the game chosen in the app. */
   source?: "active" | "all" | (string & {});
@@ -342,6 +352,24 @@ export class Baking {
       listener(params.entries as ExtensionEntry<T>[]),
     );
   }
+
+  /** The shortcuts of `baking.json`, which work whichever window is in front. */
+  readonly shortcuts = {
+    onPress: (name: string, action: () => void): Stop =>
+      this.#subscribe("shortcuts.subscribe", {}, (method, params) => {
+        if (method === "shortcuts.pressed") {
+          if (params.shortcut === name) action();
+        } else if (!(params.shortcuts as Shortcut[]).some((shortcut) => shortcut.name === name)) {
+          this.log.error(`baking.json has no shortcut "${name}"`);
+        }
+      }),
+
+    /** Receives all of them, at the start and when the user changes their keys. */
+    watch: (listener: (shortcuts: Shortcut[]) => void): Stop =>
+      this.#subscribe("shortcuts.subscribe", {}, (method, params) => {
+        if (method === "shortcuts.changed") listener(params.shortcuts as Shortcut[]);
+      }),
+  };
 
   /** The addresses of this plugin's scenes. */
   readonly pages = {

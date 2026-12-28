@@ -33,8 +33,11 @@ use std::{
 
 pub use bakingcore_api::{
     command,
+    keys::Keys,
     rl::{self, GameEvent, GameState, SourceId, SourceInfo},
-    rpc::{Caller, ExtensionEntry, LogLevel, Role, RpcError, SuggestedPc, Variant, code},
+    rpc::{
+        Caller, ExtensionEntry, LogLevel, Role, RpcError, ShortcutInfo, SuggestedPc, Variant, code,
+    },
 };
 use bakingcore_api::{
     names::{InvalidName, ItemId},
@@ -42,7 +45,7 @@ use bakingcore_api::{
         DataChanged, DataPublish, ENV_DATA, ENV_TOKEN, ENV_URL, ExtensionsChanged,
         ExtensionsSubscribe, FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw,
         GameSend, GameStateChanged, GameSubscribe, Hello, Log, PROTOCOL, Packet, PcsSuggest,
-        SourcesChanged, Subscribed, Welcome,
+        ShortcutPressed, ShortcutsChanged, SourcesChanged, Subscribed, Welcome,
     },
 };
 use futures_util::{SinkExt, StreamExt};
@@ -369,6 +372,25 @@ impl Baking {
         )?)
     }
 
+    /// Receives the shortcuts of the manifest, then those that the user presses,
+    /// whichever window is in front.
+    pub async fn shortcuts(&self) -> Result<Updates<ShortcutUpdate>> {
+        self.subscribe("shortcuts.subscribe", Value::Null, |packet| {
+            Ok(match packet.method.as_deref() {
+                Some("shortcuts.changed") => {
+                    let changed: ShortcutsChanged = serde_json::from_value(packet.params)?;
+                    Some(ShortcutUpdate::Changed(changed.shortcuts))
+                }
+                Some("shortcuts.pressed") => {
+                    let pressed: ShortcutPressed = serde_json::from_value(packet.params)?;
+                    Some(ShortcutUpdate::Pressed(pressed.shortcut))
+                }
+                _ => None,
+            })
+        })
+        .await
+    }
+
     /// Reads a value kept between two launches.
     pub async fn load<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
         let value = self.request("storage.get", json!({ "key": key })).await?;
@@ -470,6 +492,14 @@ pub enum GameUpdate {
     },
     /// This many events are gone, because the plugin did not read them in time.
     Lost(u64),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ShortcutUpdate {
+    /// Every shortcut with its keys, at the start and when the user changes them.
+    Changed(Vec<ShortcutInfo>),
+    /// The name of the one that was pressed.
+    Pressed(String),
 }
 
 /// What a subscription gives. Dropping it ends the subscription.
