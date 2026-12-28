@@ -4,6 +4,13 @@
     "resources": {
       "../../LICENSE": "LICENSE",
       "node/": "node/"
+    },
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/lib/BakingCore/node/libatomic.so.1": "/usr/lib/x86_64-linux-gnu/libatomic.so.1"
+        }
+      }
     }
   }
 }
