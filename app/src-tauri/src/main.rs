@@ -18,9 +18,9 @@ mod types;
 mod view;
 mod window;
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent, path::PathResolver};
 
 use crate::{backend::Backend, journal::Journal};
 
@@ -37,7 +37,7 @@ fn main() {
         .invoke_handler(commands::handler())
         .setup(move |app| {
             let data_folder = app.path().app_local_data_dir()?;
-            let backend = Arc::new(Backend::new(data_folder, journal));
+            let backend = Arc::new(Backend::new(data_folder, node(app.path()), journal));
             app.manage(Arc::clone(&backend));
             app.manage(commands::Shown::default());
             app.manage(commands::Search::default());
@@ -75,4 +75,12 @@ fn main() {
         RunEvent::Reopen { .. } => window::show(app),
         _ => {}
     });
+}
+
+/// The Node.js that the installer put next to the app. There is none while
+/// developing.
+fn node(paths: &PathResolver<tauri::Wry>) -> Option<PathBuf> {
+    let program = if cfg!(windows) { "node.exe" } else { "node" };
+    let path = paths.resource_dir().ok()?.join("node").join(program);
+    path.is_file().then_some(path)
 }

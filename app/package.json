@@ -16,6 +16,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "tauri": "tauri",
     "build:test": "tauri build --debug --no-bundle",
+    "installer": "node scripts/get-node.mjs && tauri build --config src-tauri/installer.conf.json",
     "test": "node --test --test-reporter=spec e2e/app.test.mjs"
   },
   "devDependencies": {

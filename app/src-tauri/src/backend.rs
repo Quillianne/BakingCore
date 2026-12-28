@@ -43,8 +43,13 @@ pub struct Backend {
 }
 
 impl Backend {
-    pub fn new(data_folder: PathBuf, journal: Journal) -> Self {
+    /// `node` is the program that comes with the app. Without it, plugins use the
+    /// Node.js installed on the computer.
+    pub fn new(data_folder: PathBuf, node: Option<PathBuf>, journal: Journal) -> Self {
         let mut options = HostOptions::new(data_folder);
+        if let Some(node) = node {
+            options.node = node;
+        }
         if let Some(catalog) = test_catalog() {
             options.catalog = Some(catalog);
         }

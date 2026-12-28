@@ -30,13 +30,24 @@
     "shortDescription": "Plugins for Rocket League, through its official API",
     "copyright": "Quillianne",
     "license": "GPL-3.0-or-later",
-    "licenseFile": "../../LICENSE",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "French"]
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libatomic1", "libstdc++6"],
+        "section": "games"
+      }
+    }
   }
 }
