@@ -84,6 +84,11 @@ impl<W: Write> RecordingWriter<W> {
         writeln!(self.output, "{}", serde_json::to_string(&line)?)
     }
 
+    /// Makes sure what was written so far survives a crash of the app.
+    pub fn flush(&mut self) -> io::Result<()> {
+        self.output.flush()
+    }
+
     pub fn finish(mut self) -> io::Result<W> {
         self.output.flush()?;
         Ok(self.output)
