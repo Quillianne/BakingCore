@@ -54,6 +54,7 @@ export async function openApp() {
       method,
       body: body && JSON.stringify(body),
       headers: body ? { "content-type": "application/json" } : {},
+      signal: AbortSignal.timeout(60_000),
     });
     const { value } = await response.json();
     if (!response.ok) throw new Error(`${value.error}: ${value.message}`);
