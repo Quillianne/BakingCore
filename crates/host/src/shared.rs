@@ -16,6 +16,7 @@ use serde_json::Value;
 use tokio::sync::watch;
 
 use crate::{
+    catalog::Catalog,
     package::{LoadedContract, Package},
     process::Supervisor,
     resolve::Resolution,
@@ -44,6 +45,7 @@ pub enum Status {
 pub(crate) struct Shared {
     pub(crate) core: Core,
     pub(crate) registry: Registry,
+    pub(crate) catalog: Catalog,
     pub(crate) storage: Storage,
     pub(crate) data_folder: PathBuf,
     pub(crate) node: PathBuf,
@@ -51,6 +53,8 @@ pub(crate) struct Shared {
     pub(crate) resolution: watch::Sender<Arc<Resolution>>,
     /// Counts changes to the list of plugins or to their status.
     pub(crate) changes: watch::Sender<u64>,
+    /// Held while plugins change, so that two changes never mix.
+    pub(crate) operation: tokio::sync::Mutex<()>,
     state: Mutex<State>,
 }
 
@@ -70,6 +74,8 @@ pub(crate) struct State {
 pub(crate) struct Plugin {
     pub(crate) package: Arc<Package>,
     pub(crate) enabled: bool,
+    /// It comes from the catalogue.
+    pub(crate) reviewed: bool,
     pub(crate) status: Status,
     /// The process, once it said that it is ready.
     pub(crate) ready: watch::Sender<Option<Arc<Session>>>,
@@ -90,6 +96,7 @@ impl Shared {
     pub(crate) fn new(
         core: Core,
         registry: Registry,
+        catalog: Catalog,
         data_folder: PathBuf,
         node: PathBuf,
         port: u16,
@@ -97,12 +104,14 @@ impl Shared {
         Self {
             core,
             registry,
+            catalog,
             storage: Storage::new(data_folder.join("storage")),
             data_folder,
             node,
             port,
             resolution: watch::Sender::default(),
             changes: watch::Sender::default(),
+            operation: tokio::sync::Mutex::default(),
             state: Mutex::default(),
         }
     }

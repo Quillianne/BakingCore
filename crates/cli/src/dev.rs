@@ -73,6 +73,7 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
             data_folder: data,
             port: arguments.port,
             node: arguments.node,
+            catalog: None,
         },
     )
     .await?;

@@ -5,6 +5,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use bakingcore::Core;
@@ -13,18 +14,27 @@ use bakingcore_api::{
     names::Name,
     rpc::{Role, Variant},
 };
-use bakingcore_catalog::archive::ArchiveError;
+use bakingcore_catalog::{
+    archive::ArchiveError,
+    index::{Provided, Release},
+};
+use semver::Version;
 use serde_json::Value;
 use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 
 use crate::{
+    catalog::{Catalog, CatalogError, CatalogSource},
     package::{Package, PackageError, PackageFile},
+    plan::{Installed, Links, Plan, PlanError, best, plan, update},
     process::Supervisor,
-    resolve::resolve,
+    resolve::{Block, resolve},
     server,
     shared::{Plugin, Shared, Status},
     store::{Registry, StoreError},
 };
+
+/// How often the app looks for updates, and for plugins to stop.
+const CATALOG_PERIOD: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// The port must not change, since the addresses given to OBS contain it.
 pub const DEFAULT_PORT: u16 = 47811;
@@ -37,6 +47,8 @@ pub struct HostOptions {
     pub port: u16,
     /// The Node.js program that runs plugins.
     pub node: PathBuf,
+    /// Where to install plugins from. Without it, they only come from files.
+    pub catalog: Option<CatalogSource>,
 }
 
 impl HostOptions {
@@ -45,6 +57,7 @@ impl HostOptions {
             data_folder: data_folder.into(),
             port: DEFAULT_PORT,
             node: "node".into(),
+            catalog: CatalogSource::official(),
         }
     }
 }
@@ -57,6 +70,12 @@ pub enum HostError {
     Package(#[from] PackageError),
     #[error(transparent)]
     Archive(#[from] ArchiveError),
+    #[error(transparent)]
+    Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Plan(#[from] PlanError),
+    #[error("the catalogue or the plugins have changed: look at what will be installed again")]
+    PlanChanged,
     #[error(transparent)]
     Store(#[from] StoreError),
     #[error("{path}: {source}")]
@@ -87,6 +106,10 @@ pub struct PluginInfo {
     pub manifest: Manifest,
     pub folder: PathBuf,
     pub enabled: bool,
+    /// It comes from the catalogue. If not, nobody reviewed it.
+    pub reviewed: bool,
+    /// The newer version that the catalogue offers.
+    pub update: Option<Version>,
     pub status: Status,
     /// What does not work, without preventing the rest.
     pub problems: Vec<String>,
@@ -95,17 +118,31 @@ pub struct PluginInfo {
     pub variants: BTreeMap<String, Vec<Variant>>,
 }
 
+/// A plugin of the catalogue, as shown to the user.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Offer {
+    pub plugin: Name,
+    /// Where its source code is.
+    pub repository: String,
+    /// The newest version that works here.
+    pub release: Release,
+    /// The version already there, wherever it comes from.
+    pub installed: Option<Version>,
+}
+
 /// A plugin whose files are ready in the `.incoming` folder.
 struct Incoming<'a> {
     id: &'a Name,
+    enabled: bool,
+    reviewed: bool,
 }
 
 /// Runs plugins until it is stopped or dropped.
 pub struct Host {
     shared: Arc<Shared>,
     server: JoinHandle<()>,
-    /// Held while plugins change, so that two changes never mix.
-    operation: tokio::sync::Mutex<()>,
+    /// Looks at the catalogue from time to time.
+    refresher: JoinHandle<()>,
 }
 
 impl Host {
@@ -124,6 +161,7 @@ impl Host {
         let shared = Arc::new(Shared::new(
             core,
             registry,
+            Catalog::open(options.catalog, &options.data_folder)?,
             options.data_folder,
             options.node,
             port,
@@ -134,14 +172,14 @@ impl Host {
                 tracing::error!(%error, "the local server stopped");
             }
         });
-        let host = Self {
+        load_installed(&shared)?;
+        apply(&shared).await;
+        let refresher = tokio::spawn(refresh_regularly(Arc::clone(&shared)));
+        Ok(Self {
             shared,
             server,
-            operation: tokio::sync::Mutex::default(),
-        };
-        host.load_installed()?;
-        host.apply().await;
-        Ok(host)
+            refresher,
+        })
     }
 
     pub fn port(&self) -> u16 {
@@ -154,6 +192,7 @@ impl Host {
             HashMap::new()
         });
         let resolution = self.shared.resolution.borrow().clone();
+        let index = self.shared.catalog.index();
         let state = self.shared.lock();
         state
             .order
@@ -163,6 +202,12 @@ impl Host {
                 manifest: plugin.package.manifest.clone(),
                 folder: plugin.package.folder.clone(),
                 enabled: plugin.enabled,
+                reviewed: plugin.reviewed,
+                update: index
+                    .as_ref()
+                    .filter(|_| plugin.reviewed)
+                    .and_then(|index| update(index, id, &plugin.package.manifest.version))
+                    .map(|release| release.version.clone()),
                 status: plugin.status.clone(),
                 problems: resolution.problems.get(id).cloned().unwrap_or_default(),
                 variants: variants.remove(id.as_str()).unwrap_or_default(),
@@ -187,33 +232,148 @@ impl Host {
     /// installed, if any, and keeps its data. Nobody reviewed what a folder
     /// holds: the user must be warned first.
     pub async fn install(&self, folder: &Path) -> Result<Name, HostError> {
-        let _operation = self.operation.lock().await;
+        let _operation = self.shared.operation.lock().await;
         let id = Package::load(folder)?.manifest.id;
         let incoming = self.incoming_folder()?;
         copy_folder(folder, &incoming.join(id.as_str()))?;
-        self.replace_all(&[Incoming { id: &id }]).await?;
+        let plugin = Incoming {
+            id: &id,
+            enabled: true,
+            reviewed: false,
+        };
+        self.replace_all(&[plugin]).await?;
         Ok(id)
     }
 
     /// Like [`install`](Self::install), for a package that was opened to be
     /// shown to the user.
     pub async fn install_package(&self, package: &PackageFile) -> Result<Name, HostError> {
-        let _operation = self.operation.lock().await;
+        let _operation = self.shared.operation.lock().await;
         let id = &package.manifest().id;
         let incoming = self.incoming_folder()?;
         package.archive.unpack(&incoming.join(id.as_str()))?;
-        self.replace_all(&[Incoming { id }]).await?;
+        let plugin = Incoming {
+            id,
+            enabled: true,
+            reviewed: self.is_reviewed(package),
+        };
+        self.replace_all(&[plugin]).await?;
         Ok(id.clone())
+    }
+
+    /// Whether a file is a package of the catalogue. If not, the user must be
+    /// warned that nobody reviewed it.
+    pub fn is_reviewed(&self, package: &PackageFile) -> bool {
+        let index = self.shared.catalog.index();
+        index.is_some_and(|index| {
+            let release = index.release_of(&package.digest);
+            release.is_some_and(|(id, _)| *id == package.manifest().id)
+        })
+    }
+
+    /// Whether plugins can be installed from a catalogue.
+    pub fn has_catalog(&self) -> bool {
+        self.shared.catalog.is_open()
+    }
+
+    /// What the catalogue offers for this computer, from the last time it was
+    /// read. `None` if it never was.
+    pub fn offers(&self) -> Option<Vec<Offer>> {
+        let index = self.shared.catalog.index()?;
+        let state = self.shared.lock();
+        let offers = index.plugins.iter().filter_map(|(id, entry)| {
+            let installed = state.plugins.get(id);
+            Some(Offer {
+                plugin: id.clone(),
+                repository: entry.repository.clone(),
+                release: best(&index, id)?.clone(),
+                installed: installed.map(|p| p.package.manifest.version.clone()),
+            })
+        });
+        Some(offers.collect())
+    }
+
+    /// Reads the catalogue again and stops the plugins it withdrew. This also
+    /// happens by itself, at the start and every six hours.
+    pub async fn refresh_catalog(&self) -> Result<(), HostError> {
+        Ok(refresh(&self.shared).await?)
+    }
+
+    /// Works out what installing or updating a plugin of the catalogue takes, to
+    /// show it to the user. Changes nothing.
+    pub fn plan(&self, plugin: &Name) -> Result<Plan, HostError> {
+        let index = self.shared.catalog.index().ok_or(CatalogError::None)?;
+        let resolution = self.shared.resolution.borrow().clone();
+        let state = self.shared.lock();
+        let installed = state.plugins.iter().map(|(id, plugin)| {
+            let package = &plugin.package;
+            let version = package.manifest.version.clone();
+            let block = resolution.blocked.get(id);
+            let provides = package.contracts.iter().map(|loaded| Provided {
+                name: loaded.contract.name.clone(),
+                version: loaded.contract.version,
+            });
+            let installed = Installed {
+                enabled: plugin.enabled,
+                reviewed: plugin.reviewed,
+                blocked: block.is_some_and(|block| !matches!(block, Block::Missing { .. }))
+                    || plugin.reviewed && index.revocation(id, &version).is_some(),
+                links: Links {
+                    uses: package.manifest.uses.clone(),
+                    provides: provides.collect(),
+                },
+                version,
+            };
+            (id.clone(), installed)
+        });
+        Ok(plan(&index, &installed.collect(), plugin)?)
+    }
+
+    /// Installs what the user agreed to. Nothing changes if a package cannot be
+    /// downloaded or is not the one that was reviewed.
+    pub async fn install_plan(&self, plan: &Plan) -> Result<(), HostError> {
+        let downloads = plan.install.iter().map(|step| {
+            let catalog = &self.shared.catalog;
+            catalog.download(&step.plugin, &step.release)
+        });
+        let packages = futures_util::future::try_join_all(downloads).await?;
+
+        let _operation = self.shared.operation.lock().await;
+        if self.plan(&plan.plugin)? != *plan {
+            return Err(HostError::PlanChanged);
+        }
+        let incoming = self.incoming_folder()?;
+        for (step, package) in plan.install.iter().zip(&packages) {
+            package
+                .archive
+                .unpack(&incoming.join(step.plugin.as_str()))?;
+        }
+        for plugin in &plan.enable {
+            self.shared.registry.set_enabled(plugin, true)?;
+            if let Some(plugin) = self.shared.lock().plugins.get_mut(plugin) {
+                plugin.enabled = true;
+            }
+        }
+        let plugins: Vec<_> = plan
+            .install
+            .iter()
+            .map(|step| Incoming {
+                id: &step.plugin,
+                enabled: step.enabled,
+                reviewed: true,
+            })
+            .collect();
+        self.replace_all(&plugins).await
     }
 
     /// Uses a plugin from the folder where it is being written, without keeping
     /// it for the next launch.
     pub async fn load_from(&self, folder: &Path) -> Result<Name, HostError> {
-        let _operation = self.operation.lock().await;
+        let _operation = self.shared.operation.lock().await;
         let package = Package::load(folder)?;
         let id = package.manifest.id.clone();
         self.stop_process(&id).await;
-        self.insert(package, true);
+        insert(&self.shared, package, true, false);
         self.apply().await;
         Ok(id)
     }
@@ -221,7 +381,7 @@ impl Host {
     /// Reads a plugin again and restarts it. If its files hold a mistake, the
     /// version already loaded goes on.
     pub async fn reload(&self, plugin: &Name) -> Result<(), HostError> {
-        let _operation = self.operation.lock().await;
+        let _operation = self.shared.operation.lock().await;
         let folder = {
             let state = self.shared.lock();
             let plugin = state
@@ -237,9 +397,13 @@ impl Host {
                 to: package.manifest.id,
             });
         }
-        let enabled = self.is_enabled(plugin);
+        let (enabled, reviewed) = {
+            let state = self.shared.lock();
+            let plugin = state.plugins.get(plugin);
+            plugin.map_or((false, false), |p| (p.enabled, p.reviewed))
+        };
         self.stop_process(plugin).await;
-        self.insert(package, enabled);
+        insert(&self.shared, package, enabled, reviewed);
         self.apply().await;
         self.reload_pages(plugin);
         Ok(())
@@ -248,7 +412,7 @@ impl Host {
     /// Turns a plugin on or off. Turning on a plugin that failed starts it
     /// again.
     pub async fn set_enabled(&self, plugin: &Name, enabled: bool) -> Result<(), HostError> {
-        let _operation = self.operation.lock().await;
+        let _operation = self.shared.operation.lock().await;
         self.require(plugin)?;
         self.shared.registry.set_enabled(plugin, enabled)?;
         self.stop_process(plugin).await;
@@ -261,7 +425,7 @@ impl Host {
 
     /// Removes a plugin and everything it saved.
     pub async fn uninstall(&self, plugin: &Name) -> Result<(), HostError> {
-        let _operation = self.operation.lock().await;
+        let _operation = self.shared.operation.lock().await;
         self.require(plugin)?;
         self.stop_process(plugin).await;
         {
@@ -309,7 +473,9 @@ impl Host {
 
     /// Stops every plugin, giving them time to save their work.
     pub async fn stop(self) {
-        let _operation = self.operation.lock().await;
+        // Or it could start a plugin again.
+        self.refresher.abort();
+        let _operation = self.shared.operation.lock().await;
         let supervisors: Vec<_> = {
             let mut state = self.shared.lock();
             let plugins = state.plugins.values_mut();
@@ -319,7 +485,7 @@ impl Host {
     }
 
     fn plugins_folder(&self) -> PathBuf {
-        self.shared.data_folder.join("plugins")
+        plugins_folder(&self.shared)
     }
 
     /// An empty folder, where plugins are prepared before they replace others.
@@ -372,109 +538,18 @@ impl Host {
             }
             return Err(at(&target)(error));
         }
-        self.shared.registry.set_enabled(id, true)?;
-        self.insert(Package::load(&target)?, true);
+        self.shared.registry.set_enabled(id, plugin.enabled)?;
+        self.shared.registry.set_reviewed(id, plugin.reviewed)?;
+        let package = Package::load(&target)?;
+        insert(&self.shared, package, plugin.enabled, plugin.reviewed);
         if let Err(error) = remove_folder(&outgoing) {
             tracing::warn!(%error, "the previous version of {id} cannot be deleted");
         }
         Ok(())
     }
 
-    fn load_installed(&self) -> Result<(), HostError> {
-        for (id, enabled) in self.shared.registry.plugins()? {
-            let Ok(id) = id.parse::<Name>() else { continue };
-            match Package::load(&self.plugins_folder().join(id.as_str())) {
-                Ok(package) if package.manifest.id == id => self.insert(package, enabled),
-                Ok(_) => tracing::error!(plugin = %id, "its folder holds another plugin"),
-                // One damaged plugin must not prevent the others from starting.
-                Err(error) => tracing::error!(plugin = %id, %error, "the plugin cannot be read"),
-            }
-        }
-        Ok(())
-    }
-
-    fn insert(&self, mut package: Package, enabled: bool) {
-        let id = package.manifest.id.clone();
-        let mut state = self.shared.lock();
-        state.loads += 1;
-        package.load = state.loads;
-        if !state.order.contains(&id) {
-            state.order.push(id.clone());
-        }
-        let package = Arc::new(package);
-        match state.plugins.get_mut(&id) {
-            Some(plugin) => {
-                plugin.package = package;
-                plugin.enabled = enabled;
-            }
-            None => {
-                let plugin = Plugin {
-                    package,
-                    enabled,
-                    status: Status::Disabled,
-                    ready: watch::Sender::default(),
-                    supervisor: None,
-                };
-                state.plugins.insert(id, plugin);
-            }
-        }
-    }
-
-    /// Starts and stops plugins so that reality matches what is asked.
     async fn apply(&self) {
-        let enabled: Vec<_> = {
-            let state = self.shared.lock();
-            let plugins = state.order.iter().filter_map(|id| state.plugins.get(id));
-            plugins
-                .filter(|plugin| plugin.enabled)
-                .map(|plugin| Arc::clone(&plugin.package))
-                .collect()
-        };
-        let resolution = Arc::new(resolve(&enabled));
-
-        let mut to_stop = Vec::new();
-        let mut inactive = Vec::new();
-        {
-            let mut state = self.shared.lock();
-            for (id, plugin) in &mut state.plugins {
-                plugin.status = if !plugin.enabled {
-                    Status::Disabled
-                } else if let Some(block) = resolution.blocked.get(id) {
-                    Status::Blocked(block.clone())
-                } else if plugin.package.manifest.logic.is_none() {
-                    Status::Running
-                } else {
-                    continue;
-                };
-                to_stop.extend(plugin.supervisor.take());
-                if plugin.status != Status::Running {
-                    inactive.push(id.clone());
-                }
-            }
-        }
-        // Those that lost what they need stop before the others learn about it.
-        futures_util::future::join_all(to_stop.into_iter().map(Supervisor::stop)).await;
-        self.shared
-            .close_sessions(|identity| inactive.contains(&identity.plugin));
-
-        self.shared.resolution.send_replace(Arc::clone(&resolution));
-        self.shared.forget_orphan_data();
-        {
-            let mut state = self.shared.lock();
-            for (id, plugin) in &mut state.plugins {
-                let runs = plugin.enabled
-                    && plugin.package.manifest.logic.is_some()
-                    && !resolution.blocked.contains_key(id);
-                if runs && plugin.supervisor.is_none() {
-                    plugin.status = Status::Starting;
-                    plugin.supervisor = Some(Supervisor::start(
-                        Arc::clone(&self.shared),
-                        Arc::clone(&plugin.package),
-                    ));
-                }
-            }
-        }
-        self.shared.changed();
+        apply(&self.shared).await;
     }
 
     async fn stop_process(&self, plugin: &Name) {
@@ -505,21 +580,146 @@ impl Host {
             .then_some(())
             .ok_or_else(|| HostError::UnknownPlugin(plugin.clone()))
     }
-
-    fn is_enabled(&self, plugin: &Name) -> bool {
-        let state = self.shared.lock();
-        state.plugins.get(plugin).is_some_and(|p| p.enabled)
-    }
 }
 
 impl Drop for Host {
     fn drop(&mut self) {
+        self.refresher.abort();
         self.server.abort();
         // Supervisors hold what is shared, so they have to go first.
         for plugin in self.shared.lock().plugins.values_mut() {
             plugin.supervisor = None;
         }
         self.shared.close_sessions(|_| true);
+    }
+}
+
+fn plugins_folder(shared: &Shared) -> PathBuf {
+    shared.data_folder.join("plugins")
+}
+
+fn load_installed(shared: &Shared) -> Result<(), HostError> {
+    for (id, enabled, reviewed) in shared.registry.plugins()? {
+        let Ok(id) = id.parse::<Name>() else { continue };
+        match Package::load(&plugins_folder(shared).join(id.as_str())) {
+            Ok(package) if package.manifest.id == id => insert(shared, package, enabled, reviewed),
+            Ok(_) => tracing::error!(plugin = %id, "its folder holds another plugin"),
+            // One damaged plugin must not prevent the others from starting.
+            Err(error) => tracing::error!(plugin = %id, %error, "the plugin cannot be read"),
+        }
+    }
+    Ok(())
+}
+
+fn insert(shared: &Shared, mut package: Package, enabled: bool, reviewed: bool) {
+    let id = package.manifest.id.clone();
+    let mut state = shared.lock();
+    state.loads += 1;
+    package.load = state.loads;
+    if !state.order.contains(&id) {
+        state.order.push(id.clone());
+    }
+    let package = Arc::new(package);
+    match state.plugins.get_mut(&id) {
+        Some(plugin) => {
+            plugin.package = package;
+            plugin.enabled = enabled;
+            plugin.reviewed = reviewed;
+        }
+        None => {
+            let plugin = Plugin {
+                package,
+                enabled,
+                reviewed,
+                status: Status::Disabled,
+                ready: watch::Sender::default(),
+                supervisor: None,
+            };
+            state.plugins.insert(id, plugin);
+        }
+    }
+}
+
+/// Starts and stops plugins so that reality matches what is asked.
+async fn apply(shared: &Arc<Shared>) {
+    let index = shared.catalog.index();
+    let mut revoked = BTreeMap::new();
+    let enabled: Vec<_> = {
+        let state = shared.lock();
+        let plugins = state.order.iter().filter_map(|id| state.plugins.get(id));
+        plugins
+            .filter(|plugin| plugin.enabled)
+            .map(|plugin| {
+                let Manifest { id, version, .. } = &plugin.package.manifest;
+                // The catalogue only knows its own versions.
+                let index = index.as_ref().filter(|_| plugin.reviewed);
+                if let Some(found) = index.and_then(|index| index.revocation(id, version)) {
+                    revoked.insert(id.clone(), found.reason.clone());
+                }
+                Arc::clone(&plugin.package)
+            })
+            .collect()
+    };
+    let resolution = Arc::new(resolve(&enabled, &revoked));
+
+    let mut to_stop = Vec::new();
+    let mut inactive = Vec::new();
+    {
+        let mut state = shared.lock();
+        for (id, plugin) in &mut state.plugins {
+            plugin.status = if !plugin.enabled {
+                Status::Disabled
+            } else if let Some(block) = resolution.blocked.get(id) {
+                Status::Blocked(block.clone())
+            } else if plugin.package.manifest.logic.is_none() {
+                Status::Running
+            } else {
+                continue;
+            };
+            to_stop.extend(plugin.supervisor.take());
+            if plugin.status != Status::Running {
+                inactive.push(id.clone());
+            }
+        }
+    }
+    // Those that lost what they need stop before the others learn about it.
+    futures_util::future::join_all(to_stop.into_iter().map(Supervisor::stop)).await;
+    shared.close_sessions(|identity| inactive.contains(&identity.plugin));
+
+    shared.resolution.send_replace(Arc::clone(&resolution));
+    shared.forget_orphan_data();
+    {
+        let mut state = shared.lock();
+        for (id, plugin) in &mut state.plugins {
+            let runs = plugin.enabled
+                && plugin.package.manifest.logic.is_some()
+                && !resolution.blocked.contains_key(id);
+            if runs && plugin.supervisor.is_none() {
+                plugin.status = Status::Starting;
+                plugin.supervisor = Some(Supervisor::start(
+                    Arc::clone(shared),
+                    Arc::clone(&plugin.package),
+                ));
+            }
+        }
+    }
+    shared.changed();
+}
+
+async fn refresh(shared: &Arc<Shared>) -> Result<(), CatalogError> {
+    if shared.catalog.refresh().await? {
+        let _operation = shared.operation.lock().await;
+        apply(shared).await;
+    }
+    Ok(())
+}
+
+async fn refresh_regularly(shared: Arc<Shared>) {
+    while shared.catalog.is_open() {
+        if let Err(error) = refresh(&shared).await {
+            tracing::warn!(%error, "the catalogue was not read");
+        }
+        tokio::time::sleep(CATALOG_PERIOD).await;
     }
 }
 

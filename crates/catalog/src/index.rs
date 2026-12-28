@@ -113,7 +113,7 @@ impl Provided {
     }
 }
 
-/// Versions that apps stop, wherever they are installed.
+/// Versions that apps stop at once.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Revocation {
@@ -144,9 +144,8 @@ impl Index {
             .max_by(|a, b| a.version.cmp(&b.version))
     }
 
-    /// The release that a file holds, if it comes from the catalogue.
-    pub fn release_of(&self, bytes: &[u8]) -> Option<(&Name, &Release)> {
-        let digest = digest(bytes);
+    /// The release whose package has this [`digest`].
+    pub fn release_of(&self, digest: &str) -> Option<(&Name, &Release)> {
         self.plugins.iter().find_map(|(id, entry)| {
             let mut releases = entry.releases.iter();
             Some((id, releases.find(|r| r.package.sha256 == digest)?))
@@ -274,7 +273,7 @@ mod tests {
         assert!(index.revocation(&a, &Version::new(1, 10, 0)).is_none());
         assert!(index.revocation(&a, &Version::new(1, 12, 0)).is_some());
         assert!(index.revocation(&b, &Version::new(7, 0, 0)).is_some());
-        assert_eq!(index.release_of(b"1.9.0").unwrap().0, &a);
-        assert!(index.release_of(b"changed").is_none());
+        assert_eq!(index.release_of(&digest(b"1.9.0")).unwrap().0, &a);
+        assert!(index.release_of(&digest(b"changed")).is_none());
     }
 }

@@ -8,7 +8,10 @@ use std::{
 };
 
 use bakingcore_api::manifest::{Contract, InvalidManifest, Logic, MANIFEST_FILE, Manifest};
-use bakingcore_catalog::archive::{Archive, ArchiveError, MAX_SIZE};
+use bakingcore_catalog::{
+    archive::{Archive, ArchiveError, MAX_SIZE},
+    index::digest,
+};
 use jsonschema::Validator;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -116,6 +119,7 @@ impl Package {
 #[derive(Debug, Clone)]
 pub struct PackageFile {
     pub(crate) archive: Archive,
+    pub(crate) digest: String,
 }
 
 impl PackageFile {
@@ -133,6 +137,7 @@ impl PackageFile {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ArchiveError> {
         Ok(Self {
             archive: Archive::from_bytes(bytes)?,
+            digest: digest(bytes),
         })
     }
 
