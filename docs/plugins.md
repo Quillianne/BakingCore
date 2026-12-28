@@ -199,6 +199,10 @@ that stay in the list keep their address, and those that leave it are closed.
 `baking.pages.address("main", "match")` gives the address, and `renewAddress`
 replaces it when it was seen on stream. Panels can call these two as well.
 
+If the page shows nothing on its own, add `"onlyVariants": true` to it in
+`baking.json`. While the list is empty, the app then offers to open the `editor` of
+the page, if it names one, rather than an address that shows nothing.
+
 ### Above the game
 
 The user can show one scene above the game, in a transparent window that lets

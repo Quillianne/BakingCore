@@ -105,6 +105,9 @@ pub struct Page {
     /// `inGame=<page>&variant=<id>` to the address of that panel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editor: Option<String>,
+    /// For a scene that shows nothing until the user makes variants of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub only_variants: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,6 +184,8 @@ pub enum InvalidManifest {
     Empty(&'static str),
     #[error("the editor of the page `{0}` must be a panel, and only a scene can have one")]
     Editor(String),
+    #[error("the page `{0}` is not a scene, so it cannot have variants")]
+    Variants(String),
     #[error(
         "it was made for version {0} of the plugin API, and this app offers version {API_VERSION}"
     )]
@@ -203,6 +208,9 @@ impl Manifest {
             }
         }
         for (name, page) in &self.pages {
+            if page.only_variants && page.kind != PageKind::Scene {
+                return Err(InvalidManifest::Variants(name.clone()));
+            }
             let Some(editor) = &page.editor else { continue };
             let is_panel = |page: &Page| page.kind == PageKind::Panel;
             if is_panel(page) || !self.pages.get(editor).is_some_and(is_panel) {
@@ -345,5 +353,21 @@ mod tests {
         assert_eq!(check("scene", "other"), refused);
         assert_eq!(check("scene", "absent"), refused);
         assert_eq!(check("panel", "edit"), refused);
+    }
+
+    #[test]
+    fn only_a_scene_has_variants() {
+        let check = |kind: &str| {
+            let page =
+                json!({ "kind": kind, "title": "Main", "file": "a.html", "onlyVariants": true });
+            manifest(json!({ "pages": { "main": page } }))
+                .unwrap()
+                .validate()
+        };
+        assert_eq!(check("scene"), Ok(()));
+        assert_eq!(
+            check("panel"),
+            Err(InvalidManifest::Variants("main".into()))
+        );
     }
 }
