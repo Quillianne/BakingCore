@@ -22,6 +22,14 @@ fn a_new_plugin_can_be_packed() {
     let pack = ["pack", "demo", "--output", "demo.baking"];
     assert!(baking(folder.path(), &pack));
 
+    // The template and the SDK agree on types.
+    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+    let check = Command::new(npm)
+        .args(["run", "check"])
+        .current_dir(folder.path().join("demo"))
+        .status();
+    assert!(check.unwrap().success());
+
     let bytes = std::fs::read(folder.path().join("demo.baking")).unwrap();
     let archive = Archive::from_bytes(&bytes).unwrap();
     assert_eq!(archive.manifest.id.as_str(), "test.demo");

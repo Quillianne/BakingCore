@@ -60,7 +60,8 @@ pub enum CatalogError {
     TooLarge(String),
 }
 
-pub(crate) struct Catalog {
+/// Reads a catalogue and keeps its index. The app uses it through the host.
+pub struct Catalog {
     source: Option<CatalogSource>,
     client: Client,
     /// The last index received, as it was signed, for when there is no network.
@@ -70,10 +71,8 @@ pub(crate) struct Catalog {
 }
 
 impl Catalog {
-    pub(crate) fn open(
-        source: Option<CatalogSource>,
-        data_folder: &Path,
-    ) -> Result<Self, CatalogError> {
+    /// Starts from what an earlier launch kept in `data_folder`.
+    pub fn open(source: Option<CatalogSource>, data_folder: &Path) -> Result<Self, CatalogError> {
         let client = Client::builder()
             .user_agent(concat!("BakingCore/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(10))
@@ -100,13 +99,14 @@ impl Catalog {
         self.source.is_some()
     }
 
-    pub(crate) fn index(&self) -> Option<Arc<Index>> {
+    /// The last one received.
+    pub fn index(&self) -> Option<Arc<Index>> {
         let index = self.index.lock().unwrap_or_else(PoisonError::into_inner);
         index.clone()
     }
 
     /// Returns whether there is something new.
-    pub(crate) async fn refresh(&self) -> Result<bool, CatalogError> {
+    pub async fn refresh(&self) -> Result<bool, CatalogError> {
         let source = self.source.as_ref().ok_or(CatalogError::None)?;
         let _refreshing = self.refreshing.lock().await;
         let bytes = self.read(&source.location, MAX_INDEX).await?;
@@ -127,7 +127,8 @@ impl Catalog {
         Ok(true)
     }
 
-    pub(crate) async fn download(
+    /// Gets the package of a release, provided it is the one that was reviewed.
+    pub async fn download(
         &self,
         plugin: &Name,
         release: &Release,

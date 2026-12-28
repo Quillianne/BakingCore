@@ -13,7 +13,7 @@ mod shared;
 mod store;
 
 pub use bakingcore_catalog::{archive::ArchiveError, index};
-pub use catalog::{CatalogError, CatalogSource};
+pub use catalog::{Catalog, CatalogError, CatalogSource};
 pub use host::{DEFAULT_PORT, Host, HostError, HostOptions, Offer, PluginInfo};
 pub use package::{LoadedContract, Package, PackageError, PackageFile};
 pub use plan::{Plan, PlanError, Step};

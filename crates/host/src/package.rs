@@ -141,6 +141,10 @@ impl PackageFile {
         })
     }
 
+    pub fn archive(&self) -> &Archive {
+        &self.archive
+    }
+
     pub fn manifest(&self) -> &Manifest {
         &self.archive.manifest
     }

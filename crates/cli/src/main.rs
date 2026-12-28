@@ -1,5 +1,6 @@
 //! `baking`, the command line tool of BakingCore.
 
+mod catalog;
 mod check;
 mod create;
 mod dev;
@@ -44,6 +45,9 @@ enum Task {
     Check(check::Check),
     /// Build a plugin and put it in a file that the app can install
     Pack(pack::Pack),
+    /// Check, build and sign the plugins of a catalogue, for those who run one
+    #[command(subcommand)]
+    Catalog(catalog::Task),
 }
 
 /// Where the game listens.
@@ -94,5 +98,6 @@ async fn main() -> anyhow::Result<()> {
         Task::Create(arguments) => create::run(arguments),
         Task::Check(arguments) => check::run(&arguments),
         Task::Pack(arguments) => pack::run(arguments).await,
+        Task::Catalog(task) => catalog::run(task).await,
     }
 }
