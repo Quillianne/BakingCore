@@ -1,0 +1,124 @@
+// Drives the built app through WebDriver, with WebKitWebDriver on Linux and
+// msedgedriver on Windows. macOS has no driver for the web views of apps.
+import { spawn } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const PORT = 4444;
+/** The local server of the app. */
+const APP = "http://127.0.0.1:47811";
+const windows = process.platform === "win32";
+const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
+
+const application = resolve(
+  import.meta.dirname,
+  "../../target/debug",
+  windows ? "BakingCore.exe" : "BakingCore",
+);
+
+// Windows always gives the app the real folder of the user, which tests must not
+// touch.
+if (windows && !process.env.CI) throw new Error("on Windows, these tests only run in the CI");
+const home = windows ? process.env.LOCALAPPDATA : mkdtempSync(join(tmpdir(), "baking-"));
+
+/** Where the app keeps everything. */
+export const dataFolder = join(home, "io.github.quillianne.bakingcore");
+
+export async function openApp() {
+  const [program, capabilities] = windows
+    ? [
+        join(process.env.EDGEWEBDRIVER ?? "", "msedgedriver.exe"),
+        { browserName: "webview2", "ms:edgeOptions": { binary: application, args: [] } },
+      ]
+    : ["WebKitWebDriver", { "webkitgtk:browserOptions": { binary: application, args: [] } }];
+  const driver = spawn(program, [`--port=${PORT}`], {
+    stdio: "inherit",
+    // Tauri only lets itself be driven when asked to.
+    env: {
+      ...process.env,
+      TAURI_AUTOMATION: "true",
+      TAURI_WEBVIEW_AUTOMATION: "true",
+      ...(windows ? {} : { XDG_DATA_HOME: home }),
+    },
+  });
+  const root = `http://127.0.0.1:${PORT}`;
+
+  async function send(method, path, body) {
+    const response = await fetch(root + path, {
+      method,
+      body: body && JSON.stringify(body),
+      headers: body ? { "content-type": "application/json" } : {},
+    });
+    const { value } = await response.json();
+    if (!response.ok) throw new Error(`${value.error}: ${value.message}`);
+    return value;
+  }
+
+  await until(() => send("GET", "/status").then(() => true, () => false));
+  const { sessionId } = await send("POST", "/session", {
+    capabilities: { alwaysMatch: capabilities },
+  });
+  const session = `/session/${sessionId}`;
+
+  return {
+    /** Runs the body of a function in the page. It can use `await`. */
+    run: (script, ...args) =>
+      send("POST", `${session}/execute/async`, {
+        script: `const done = arguments[arguments.length - 1];
+          (async (...args) => { ${script} })(...arguments).then(
+            (value) => done(value ?? null),
+            (error) => done("error: " + error),
+          );`,
+        args,
+      }),
+    /** Goes into the frame that a selector finds, or back to the app. */
+    async enter(selector) {
+      const element =
+        selector &&
+        (await send("POST", `${session}/element`, { using: "css selector", value: selector }));
+      const id = element ? { [ELEMENT]: element[ELEMENT] } : null;
+      await send("POST", `${session}/frame`, { id });
+    },
+    async click(selector, text = "") {
+      const script = `const found = [...document.querySelectorAll(args[0])]
+        .find((element) => element.textContent.includes(args[1]));
+        found?.click();
+        return Boolean(found);`;
+      await until(() => this.run(script, selector, text));
+    },
+    resize: (width, height) => send("POST", `${session}/window/rect`, { width, height }),
+    screenshot: async () => Buffer.from(await send("GET", `${session}/screenshot`), "base64"),
+    async close() {
+      await send("DELETE", session).catch(() => {});
+      driver.kill();
+      // The app gives its plugins a moment before it leaves its port.
+      await until(() => fetch(APP).then(() => false, () => true));
+    },
+  };
+}
+
+export async function until(condition, seconds = 10) {
+  for (let i = 0; i < seconds * 10; i++) {
+    if (await condition()) return;
+    await sleep(100);
+  }
+  throw new Error(`still waiting after ${seconds} seconds for: ${condition}`);
+}
+
+/**
+ * Installs a plugin while the app is closed, since the window of the system that
+ * chooses a folder cannot be driven. The app must have been opened once.
+ */
+export function install(id, folder) {
+  const target = join(dataFolder, "plugins", id);
+  mkdirSync(target, { recursive: true });
+  cpSync(folder, target, { recursive: true, dereference: true });
+  const registry = new DatabaseSync(join(dataFolder, "core.sqlite"));
+  registry
+    .prepare("INSERT OR REPLACE INTO plugins (id, position, enabled) VALUES (?, 1, 1)")
+    .run(id);
+  registry.close();
+}
