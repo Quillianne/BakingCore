@@ -93,6 +93,10 @@ pub struct Page {
     pub title: String,
     /// Relative to the `web` folder.
     pub file: InnerPath,
+    /// For a scene: the panel that edits it above the game. The app adds
+    /// `inGame=<page>&variant=<id>` to the address of that panel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,6 +171,8 @@ pub enum InvalidManifest {
     Item(String),
     #[error("`{0}` cannot be empty")]
     Empty(&'static str),
+    #[error("the editor of the page `{0}` must be a panel, and only a scene can have one")]
+    Editor(String),
     #[error(
         "it was made for version {0} of the plugin API, and this app offers version {API_VERSION}"
     )]
@@ -186,6 +192,13 @@ impl Manifest {
         ] {
             if value.trim().is_empty() {
                 return Err(InvalidManifest::Empty(field));
+            }
+        }
+        for (name, page) in &self.pages {
+            let Some(editor) = &page.editor else { continue };
+            let is_panel = |page: &Page| page.kind == PageKind::Panel;
+            if is_panel(page) || !self.pages.get(editor).is_some_and(is_panel) {
+                return Err(InvalidManifest::Editor(name.clone()));
             }
         }
         check_items(self.pages.keys())
@@ -306,5 +319,21 @@ mod tests {
                 .validate()
                 .is_err()
         );
+    }
+    #[test]
+    fn only_a_scene_has_an_editor_and_it_is_a_panel() {
+        let check = |kind: &str, editor: &str| {
+            let pages = json!({
+                "main": { "kind": kind, "title": "Main", "file": "a.html", "editor": editor },
+                "edit": { "kind": "panel", "title": "Edit", "file": "b.html" },
+                "other": { "kind": "scene", "title": "Other", "file": "c.html" },
+            });
+            manifest(json!({ "pages": pages })).unwrap().validate()
+        };
+        assert_eq!(check("scene", "edit"), Ok(()));
+        let refused = Err(InvalidManifest::Editor("main".into()));
+        assert_eq!(check("scene", "other"), refused);
+        assert_eq!(check("scene", "absent"), refused);
+        assert_eq!(check("panel", "edit"), refused);
     }
 }
