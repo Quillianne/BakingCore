@@ -7,5 +7,6 @@
   "author": "Quillianne",
   "license": "MIT",
   "logic": { "node": "main.js" },
-  "provides": ["contracts/goals.json"]
+  "provides": ["contracts/goals.json"],
+  "files": ["node_modules/@bakingcore/sdk"]
 }

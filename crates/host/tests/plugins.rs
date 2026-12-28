@@ -58,7 +58,8 @@ impl Bench {
         let folder = self.folder.path().join("sources").join(id);
         let mut full = json!({
             "id": id, "name": id, "version": "1.0.0", "api": 1, "author": "a", "license": "MIT",
-            "logic": { "node": "main.mjs" }
+            "logic": { "node": "main.mjs" },
+            "files": ["node_modules"]
         });
         full.as_object_mut()
             .unwrap()
@@ -335,6 +336,33 @@ async fn a_page_can_follow_the_games_of_several_pcs() {
     let connected =
         |params: &Value| params["source"] == "pc-1" && params["state"]["connection"] == "connected";
     scene.until("game.state", connected).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn installs_from_the_folder_where_a_plugin_is_built() {
+    let bench = Bench::new().await;
+    let folder = bench.plugin("test.built", json!({ "files": ["sounds"] }), "");
+    for file in ["sounds/horn.ogg", "src/main.ts", "node_modules/tool/cli.js"] {
+        let file = folder.join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "").unwrap();
+    }
+    // npm makes such links to the tools, and to the packages of other folders.
+    #[cfg(unix)]
+    for (target, link) in [("../tool/cli.js", ".bin"), ("../../src", "linked")] {
+        let link = folder.join("node_modules").join(link);
+        fs::create_dir_all(&link).unwrap();
+        std::os::unix::fs::symlink(target, link.join("tool")).unwrap();
+    }
+    let id = bench.host.install(&folder).await.unwrap();
+
+    let installed = bench.folder.path().join("data/plugins").join(id.as_str());
+    let mut names: Vec<_> = fs::read_dir(installed)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["baking.json", "main.mjs", "sounds"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
