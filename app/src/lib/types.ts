@@ -17,7 +17,11 @@ sources: Array<SourceInfo>,
 /**
  * Absent if the app could not start.
  */
-pcs: Pcs | null, simulation: Simulation | null, 
+pcs: Pcs | null, 
+/**
+ * The window that shows a scene above the game.
+ */
+inGame: InGame, simulation: Simulation | null, 
 /**
  * Matches that can be simulated.
  */
@@ -26,7 +30,7 @@ scenarios: Array<string>, plugins: Array<PluginView>, catalog: CatalogView, jour
 /**
  * What changes afterwards.
  */
-export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "journal", "data": Array<Entry> } | { "type": "downloaded", "data": boolean };
+export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "journal", "data": Array<Entry> } | { "type": "downloaded", "data": boolean };
 
 export type Simulation = { scenario: string, speed: number, };
 
@@ -56,7 +60,15 @@ export type PageView = { name: string, title: string, kind: PageKindView,
  * What the user made of a scene, in an editor for example. These are what
  * to offer for OBS, rather than the scene itself.
  */
-variants: Array<VariantView>, };
+variants: Array<VariantView>, 
+/**
+ * Without variants, there is nothing to offer.
+ */
+onlyVariants: boolean, 
+/**
+ * The panel where the user edits this scene.
+ */
+editor: string | null, };
 
 export type PageKindView = "panel" | "scene";
 
@@ -226,6 +238,40 @@ sharesGame: boolean, } | { "type": "waiting" } | { "type": "unreachable" } | { "
  */
 export type NearbyPc = { id: string, name: string, address: string, };
 
+/**
+ * How the window is doing.
+ */
+export type InGame = { place: Place, 
+/**
+ * The mouse goes to the window rather than to the game.
+ */
+editing: boolean, 
+/**
+ * The shortcut can be used. Another program may have taken it.
+ */
+shortcut: boolean, 
+/**
+ * Why the window cannot open, when `place` is `failed`.
+ */
+reason: string | null, };
+
+export type Place = "off" | "noScene" | "starting" | "waiting" | "behind" | "shown" | "fullScreen" | "failed";
+
+/**
+ * What the user chose to show.
+ */
+export type InGameSettings = { 
+/**
+ * Nothing is shown without a scene.
+ */
+scene: SceneId | null, 
+/**
+ * Makes the window clickable, and back. Written as in web pages.
+ */
+shortcut: string, };
+
+export type SceneId = { plugin: string, page: string, variant: string | null, };
+
 export type Settings = { language: Language, theme: Theme, 
 /**
  * Closing the window leaves the app in the tray, so that plugins and the
@@ -235,7 +281,7 @@ keepRunning: boolean,
 /**
  * Where the game is, when the app does not find it by itself.
  */
-gameFolder: string | null, };
+gameFolder: string | null, inGame: InGameSettings, };
 
 export type Language = "system" | "english" | "french";
 
@@ -247,4 +293,4 @@ export type Theme = "system" | "dark" | "light";
  */
 export type Problem = { code: Code, detail: string, };
 
-export type Code = "portInUse" | "notStarted" | "notAPlugin" | "wrongApi" | "invalidPlugin" | "catalogUnreachable" | "catalogAltered" | "planChanged" | "planMissing" | "planConflict" | "notTheGame" | "noBackup" | "pcAddress" | "pcUnreachable" | "pcNotPairing" | "pcCodeRefused" | "pcItself" | "pcVersion" | "file" | "other";
+export type Code = "portInUse" | "notStarted" | "notAPlugin" | "wrongApi" | "invalidPlugin" | "catalogUnreachable" | "catalogAltered" | "planChanged" | "planMissing" | "planConflict" | "notTheGame" | "noBackup" | "pcAddress" | "pcUnreachable" | "pcNotPairing" | "pcCodeRefused" | "pcItself" | "pcVersion" | "shortcut" | "file" | "other";

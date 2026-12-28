@@ -60,13 +60,23 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkitgtk-webdriver xvfb
+          sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkitgtk-webdriver xvfb openbox picom
       - run: rustup toolchain install
       - run: npm ci
       - run: npm run check
       - run: npm run build:test
       - run: cargo clippy --locked --package bakingcore-app --all-targets -- -D warnings
       - run: cargo test --locked --package bakingcore-app
+      - run: cargo clippy --locked --package bakingcore-overlay --all-targets -- -D warnings
+      - run: cargo test --locked --package bakingcore-overlay --lib
+      # Opens the in-game window above a stand-in for the game, with real clicks.
+      - if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24" app/overlay/tests/with-desktop.sh cargo test --locked --package bakingcore-overlay --test window
+        working-directory: .
+        timeout-minutes: 5
+      - if: runner.os == 'Windows'
+        run: cargo test --locked --package bakingcore-overlay --test window
+        timeout-minutes: 5
       # Opens the real app and checks that a plugin's page cannot reach it.
       - if: runner.os == 'Linux'
         run: dbus-run-session -- xvfb-run --auto-servernum npm test

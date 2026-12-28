@@ -52,6 +52,8 @@ pub enum Code {
     /// The address is the one of this PC.
     PcItself,
     PcVersion,
+    /// The shortcut is not one, or would take a key that the game needs.
+    Shortcut,
     /// A file cannot be read or written.
     File,
     Other,

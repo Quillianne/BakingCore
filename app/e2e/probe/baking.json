@@ -6,6 +6,14 @@
   "author": "Quillianne",
   "license": "MIT",
   "pages": {
-    "panel": { "kind": "panel", "title": "Probe panel", "file": "panel.html" }
+    "panel": { "kind": "panel", "title": "Probe panel", "file": "panel.html" },
+    "scene": { "kind": "scene", "title": "Probe scene", "file": "scene.html", "editor": "panel" },
+    "made": {
+      "kind": "scene",
+      "title": "Made scene",
+      "file": "scene.html",
+      "editor": "panel",
+      "onlyVariants": true
+    }
   }
 }

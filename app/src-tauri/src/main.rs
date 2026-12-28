@@ -9,6 +9,7 @@
 mod backend;
 mod commands;
 mod game;
+mod in_game;
 mod journal;
 mod pcs;
 mod problem;
@@ -25,11 +26,18 @@ use tauri::{Manager, RunEvent, WindowEvent};
 use crate::{backend::Backend, journal::Journal};
 
 fn main() {
+    in_game::run_if_asked();
     let journal = Journal::start();
     let app = tauri::Builder::default()
         // First, so that a second launch does nothing but show the window.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            window::show(app);
+        .plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
+            if arguments.iter().any(|one| one == in_game::EDIT_ARGUMENT) {
+                let backend = app.state::<Arc<Backend>>();
+                let editing = backend.in_game.borrow().editing;
+                backend.edit_in_game(!editing);
+            } else {
+                window::show(app);
+            }
         }))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
@@ -37,6 +45,7 @@ fn main() {
         .invoke_handler(commands::handler())
         .setup(move |app| {
             let data_folder = app.path().app_local_data_dir()?;
+            let in_game_folder = data_folder.join("in-game");
             let backend = Arc::new(Backend::new(data_folder, journal));
             app.manage(Arc::clone(&backend));
             app.manage(commands::Shown::default());
@@ -44,6 +53,11 @@ fn main() {
             tauri::async_runtime::block_on(backend.start());
             window::open(app.handle())?;
             window::add_tray(app.handle())?;
+            tauri::async_runtime::spawn(in_game::run(
+                Arc::clone(&backend),
+                std::env::current_exe()?,
+                in_game_folder,
+            ));
             tauri::async_runtime::spawn(window::forward(app.handle().clone(), backend));
             Ok(())
         })
