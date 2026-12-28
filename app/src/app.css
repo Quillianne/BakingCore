@@ -152,6 +152,26 @@ select {
     no-repeat right 12px center;
 }
 
+input[type="text"] {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 500;
+}
+
 .card {
   padding: 20px;
   border: 1px solid var(--line);

@@ -1,27 +1,42 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { app } from "../lib/app.svelte";
+  import Notice from "./Notice.svelte";
 
   interface Props {
     title: string;
     confirm: string;
     danger?: boolean;
+    disabled?: boolean;
     children: Snippet;
+    /** The dialog stays open if this gives `false`. */
     onconfirm: () => Promise<unknown>;
     onclose: () => void;
   }
-  let { title, confirm, danger = false, children, onconfirm, onclose }: Props = $props();
+  let {
+    title,
+    confirm,
+    danger = false,
+    disabled = false,
+    children,
+    onconfirm,
+    onclose,
+  }: Props = $props();
 
   let busy = $state(false);
 
   function open(dialog: HTMLDialogElement) {
     dialog.showModal();
+    app.inDialog = true;
+    return () => (app.inDialog = false);
   }
 
   async function accept() {
     busy = true;
-    await onconfirm();
-    onclose();
+    app.dismiss();
+    const done = await onconfirm();
+    busy = false;
+    if (done !== false) onclose();
   }
 </script>
 
@@ -37,10 +52,11 @@
   <div class="body stack">{@render children()}</div>
   <footer>
     <button class="button" disabled={busy} onclick={onclose}>{app.t.common.cancel}</button>
-    <button class={["button", danger ? "danger" : "main"]} disabled={busy} onclick={accept}>
+    <button class={["button", danger ? "danger" : "main"]} disabled={busy || disabled} onclick={accept}>
       {confirm}
     </button>
   </footer>
+  <Notice />
 </dialog>
 
 <style>
