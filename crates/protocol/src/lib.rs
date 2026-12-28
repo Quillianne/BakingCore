@@ -9,6 +9,7 @@ pub mod command;
 mod envelope;
 mod framing;
 pub mod message;
+pub mod recording;
 
 pub use command::Command;
 pub use envelope::{DataEncoding, EnvelopeError, RawMessage};
