@@ -1,0 +1,113 @@
+# Plugin protocol
+
+You only need this page to write a plugin without one of the SDKs. The types are
+in [`rpc.rs`](../crates/api/src/rpc.rs).
+
+## Connection
+
+The app starts the process of a plugin with three environment variables:
+
+| Variable | Content |
+| --- | --- |
+| `BAKING_URL` | Address of a local WebSocket |
+| `BAKING_TOKEN` | Secret that identifies the plugin, different at each start |
+| `BAKING_DATA` | Folder for the plugin's files, kept between updates |
+
+A page finds its token after `#token=` in its own address, and connects to `/api`
+on the same host.
+
+Both sides send [JSON-RPC 2.0](https://www.jsonrpc.org/specification) messages,
+one per text frame, without batches. A frame holds 16 MiB at most. The first
+message must be `hello`, within five seconds:
+
+```json
+{ "jsonrpc": "2.0", "id": 1, "method": "hello", "params": { "token": "...", "protocol": 1 } }
+{ "jsonrpc": "2.0", "id": 1, "result": { "plugin": "example.echo", "role": "logic", "version": "0.1.0" } }
+```
+
+The process then subscribes to what it needs and calls `ready`, within 20
+seconds of its start.
+
+The app sends a WebSocket ping every ten seconds. Most libraries answer by
+themselves. The app closes a connection that stays silent for 35 seconds, and a
+process that loses its connection is started again.
+
+## Methods
+
+An item is written `contract@major/item`, such as `example.goals@1/count`.
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `ready` | | `null` |
+| `game.subscribe` | `source?`, `maxRate?`, `raw?` | `{ subscription }` |
+| `game.send` | `command`, `source?` | `null` |
+| `data.publish` | `item`, `value` | `null` |
+| `data.subscribe` | `item` | `{ subscription }` |
+| `functions.call` | `item`, `input?`, `timeoutMs?` | What the function returned |
+| `extensions.subscribe` | `point` | `{ subscription }` |
+| `unsubscribe` | `subscription` | `null` |
+| `storage.get` | `key` | The value, or `null` |
+| `storage.set` | `key`, `value` | `null` |
+| `storage.delete` | `key` | Whether it existed |
+| `storage.keys` | `prefix?` | List of keys |
+| `log` | `level`, `message` | `null` |
+
+- `source` is `active` (by default), `all`, or the identifier of a game.
+- `maxRate` is the most states per second: all of them if absent, none if zero.
+- `command` has the format of the game: `{ "Command": "...", "Data": { ... } }`.
+- `timeoutMs` is 10 seconds by default and 60 at most.
+- `level` is `debug`, `info`, `warn` or `error`.
+
+[Pages have fewer rights](plugins.md#pages) than the process.
+
+## Notifications
+
+Those of a subscription hold its number and never come before the answer that
+gives it.
+
+| Method | Parameters |
+| --- | --- |
+| `game.state` | `subscription`, `source`, `state` |
+| `game.event` | `subscription`, `source`, `event` |
+| `game.raw` | `subscription`, `source`, `event`, `data` |
+| `game.lost` | `subscription`, `count`: the reader was too slow and missed updates |
+| `data.changed` | `subscription`, `item`, `value` |
+| `extensions.changed` | `subscription`, `point`, `entries` |
+| `stop` | None. The process has three seconds to end |
+| `reload` | None. For pages, when their files changed |
+
+`game.state`, `data.changed` and `extensions.changed` start with the current
+value, if there is one. When values change faster than they are read, a reader
+skips some and always ends up with the last one.
+
+## Requests from the app
+
+There is one, sent to the process that provides a function:
+
+```json
+{
+  "jsonrpc": "2.0", "id": 7, "method": "functions.invoke",
+  "params": {
+    "item": "example.goals@1/reset",
+    "input": null,
+    "caller": { "plugin": "example.goal-overlay", "role": "panel" }
+  }
+}
+```
+
+Answer with a `result` or an `error`. The app has already checked `input`
+against the contract.
+
+## Errors
+
+Besides the usual JSON-RPC codes:
+
+| Code | Meaning |
+| --- | --- |
+| 1 | This page or plugin is not allowed to do this |
+| 2 | The contract is not in the manifest, or has no such item |
+| 3 | Nobody provides it at the moment |
+| 4 | The other plugin did not answer in time |
+| 5 | The value does not match the contract |
+| 6 | The other plugin answered with an error |
+| 7 | The game is not connected |
