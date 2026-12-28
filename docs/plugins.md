@@ -335,6 +335,28 @@ baking.extensions("example.goals@1/sounds", (entries) => {
 });
 ```
 
+A plugin can have its own scene and also add elements to the overlay editor. Make
+the editor optional, so that the scene works without it:
+
+```json
+"pages": { "main": { "kind": "scene", "title": "Scoreboard", "file": "main.html" } },
+"uses": { "baking.overlay": { "version": "1.0", "optional": true } },
+"extends": [
+  {
+    "point": "baking.overlay@1/elements",
+    "entry": {
+      "id": "score",
+      "title": "Score",
+      "module": "score.js",
+      "size": { "width": 400, "height": 90 }
+    }
+  }
+]
+```
+
+The elements wait until the user has the editor. The scene does not appear in it
+by itself: to offer it there too, add it as an element.
+
 An element that runs inside your page may need contracts that your manifest does
 not mention. Say which plugin it comes from, and the manifest of that plugin is
 checked instead:
