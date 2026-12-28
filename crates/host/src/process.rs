@@ -207,7 +207,7 @@ fn spawn(shared: &Shared, package: &Package, token: &str) -> Result<Child, Strin
         command.creation_flags(CREATE_NO_WINDOW);
     }
     #[cfg(target_os = "linux")]
-    leave_app_image(&mut command);
+    leave_app_image(command.as_std_mut());
     let child = command
         .spawn()
         .map_err(|error| format!("{} cannot be started: {error}", program.display()))?;
@@ -240,12 +240,14 @@ fn die_with_the_app(child: &Child) {
 }
 
 /// An AppImage makes programs look for libraries in its own folder, which can
-/// break those that plugins contain or start.
+/// break those that are not part of it, plugins included.
 #[cfg(target_os = "linux")]
-fn leave_app_image(command: &mut Command) {
+pub fn leave_app_image(command: &mut std::process::Command) {
     let Some(folder) = std::env::var_os("APPDIR") else {
         return;
     };
+    // It is the one of the AppImage, whatever the user chose.
+    command.env_remove("GTK_THEME");
     for (name, value) in std::env::vars_os() {
         match outside(&folder, &value) {
             Some(kept) if kept.is_empty() => command.env_remove(name),

@@ -13,12 +13,12 @@ use serde::Deserialize;
 use tauri::{AppHandle, State, Wry, ipc::Invoke};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::{DialogExt, FilePath};
-use tauri_plugin_opener::OpenerExt;
 use tokio::{sync::oneshot, task::JoinHandle};
 
 use crate::{
     backend::Backend,
     game::{self, Installation},
+    open,
     pcs::{Allowed, NearbyPc, Reach},
     problem::{Code, Problem},
     settings::Settings,
@@ -162,7 +162,7 @@ async fn open_page(app: AppHandle, page: ProjectPage) -> Result<(), Problem> {
         ProjectPage::Issues => format!("{PROJECT}/issues"),
         ProjectPage::Releases => format!("{PROJECT}/releases/latest"),
     };
-    app.opener().open_url(url, None::<&str>).map_err(other)
+    open::url(&app, &url).map_err(other)
 }
 
 #[tauri::command]
@@ -198,9 +198,7 @@ async fn open_plugin_folder(
         .plugin_folder(&plugin)
         .await
         .ok_or_else(|| Problem::new(Code::Other, "there is no such plugin"))?;
-    app.opener()
-        .open_path(folder.to_string_lossy(), None::<&str>)
-        .map_err(other)
+    open::folder(&app, &folder.to_string_lossy()).map_err(other)
 }
 
 /// Lets the user pick a plugin and describes it. Nothing is installed yet.
@@ -310,9 +308,7 @@ async fn open_source(app: AppHandle, backend: Shared<'_>, plugin: Name) -> Resul
         .find(|offer| offer.details.id == plugin.as_str())
         .filter(|offer| offer.repository.starts_with("https://"))
         .ok_or_else(|| Problem::new(Code::Other, "its source code has no address"))?;
-    app.opener()
-        .open_url(offer.repository, None::<&str>)
-        .map_err(other)
+    open::url(&app, &offer.repository).map_err(other)
 }
 
 #[tauri::command]

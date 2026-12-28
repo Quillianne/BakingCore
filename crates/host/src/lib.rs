@@ -17,6 +17,8 @@ pub use catalog::{Catalog, CatalogError, CatalogSource};
 pub use host::{DEFAULT_PORT, Host, HostError, HostOptions, Offer, PluginInfo};
 pub use package::{LoadedContract, Package, PackageError, PackageFile};
 pub use plan::{Plan, PlanError, Step};
+#[cfg(target_os = "linux")]
+pub use process::leave_app_image;
 pub use resolve::Block;
 pub use shared::Status;
 pub use store::StoreError;

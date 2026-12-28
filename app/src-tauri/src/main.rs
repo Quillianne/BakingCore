@@ -10,6 +10,7 @@ mod backend;
 mod commands;
 mod game;
 mod journal;
+mod open;
 mod pcs;
 mod problem;
 mod settings;

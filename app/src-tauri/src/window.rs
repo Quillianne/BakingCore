@@ -12,9 +12,8 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{DownloadEvent, NewWindowResponse},
 };
-use tauri_plugin_opener::OpenerExt;
 
-use crate::{backend::Backend, pcs::NearbyPc, settings::Theme, view::News};
+use crate::{backend::Backend, open, pcs::NearbyPc, settings::Theme, view::News};
 
 const MAIN: &str = "main";
 const TRAY: &str = "main";
@@ -32,7 +31,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         // Links of plugins open in the browser, never in a window of the app.
         .on_new_window(move |url, _| {
             if matches!(url.scheme(), "http" | "https") {
-                let _ = opener.opener().open_url(url, None::<&str>);
+                let _ = open::url(&opener, url.as_str());
             }
             NewWindowResponse::Deny
         })
