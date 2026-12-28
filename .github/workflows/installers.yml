@@ -92,32 +92,24 @@ jobs:
           Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$folder.zip"
           Expand-Archive "$folder.zip" $folder
           $folder >> $env:GITHUB_PATH
+      # Neither WebView2 nor the installer behave with an administrator as they do
+      # with a user, so these rights are taken away. `runas` does not wait.
       - if: runner.os == 'Windows'
         run: |
-          choco install gsudo --version=2.6.1 --yes --no-progress
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
           icacls $env:GITHUB_WORKSPACE /grant "*${user}:(OI)(CI)M" | Out-Null
-          C:\tools\gsudo\Current\gsudo.exe --integrity Medium npm.cmd run test:installed nsis
+          $log = "$env:RUNNER_TEMP\installed.log"
+          $code = "$env:RUNNER_TEMP\installed.code"
+          $script = "$env:RUNNER_TEMP\installed.cmd"
+          Set-Content $script @"
+          @cd /d "$PWD"
+          @set "PATH=$env:PATH"
+          @call npm run test:installed nsis > "$log" 2>&1
+          @echo %ERRORLEVEL% > "$code"
+          "@
+          runas /machine:amd64 /trustlevel:0x20000 "cmd /c $script"
+          for ($i = 0; $i -lt 400 -and -not (Test-Path $code); $i++) { Start-Sleep 1 }
+          Get-Content $log -Encoding utf8
+          if (-not (Test-Path $code)) { throw 'the tests did not end' }
+          exit [int](Get-Content $code)
         timeout-minutes: 8
-      - if: failure() && runner.os == 'Windows'
-        run: |
-          $app = "$env:LOCALAPPDATA\BakingCore\BakingCore.exe"
-          Get-Process | Where-Object { $_.Path -match 'Baking|node|setup|explorer' } | Format-Table Id, Path
-          Get-ChildItem $env:TEMP -Recurse -Include *setup*,BakingCore* -ErrorAction SilentlyContinue | Format-Table FullName, LastWriteTime
-          $new = (Get-ChildItem ../target/release/bundle/nsis/*.exe).FullName
-          foreach ($arguments in '/P /UPDATE /R /ARGS', '/S /R') {
-            Start-Process $new $arguments
-            Start-Sleep 25
-            Write-Output "after $arguments"
-            Get-Process | Where-Object { $_.Path -match 'Baking|setup' } | Format-Table Id, Path, MainWindowTitle
-            (Get-Item $app -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
-            taskkill /F /IM BakingCore.exe
-          }
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $image = New-Object Drawing.Bitmap $size.Width, $size.Height
-          [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
-          $image.Save("$env:RUNNER_TEMP\screen.png")
-          exit 0
-        shell: powershell

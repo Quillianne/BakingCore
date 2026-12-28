@@ -92,6 +92,15 @@ function isAlive(pid) {
   }
 }
 
+function isUpdated() {
+  try {
+    return version() === newVersion;
+  } catch {
+    // The program is being replaced.
+    return false;
+  }
+}
+
 const isOpen = () => fetch(APP).then(() => true, () => false);
 
 function kill() {
@@ -219,10 +228,10 @@ test("updates itself when asked", async () => {
   await until(() => window.run(`return document.querySelectorAll(".update").length === 2`), 30);
   // The page goes away with the app, so its answer may never come.
   window.click(".card .button.main", "").catch(() => {});
-  await until(() => plugin()?.pid !== old, 120).finally(() => window.leave());
+  await until(isUpdated, 60).finally(() => window.leave());
   window = undefined;
+  await until(() => plugin()?.pid !== old, 60);
   await until(isOpen, 30);
-  assert.equal(version(), newVersion);
   assert.ok(!isAlive(old));
 });
 
