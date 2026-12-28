@@ -487,7 +487,7 @@ async fn a_slow_connection_loses_states_but_no_event() {
     let mut game = Pc::waiting("Gaming").await;
     let stream = Pc::new("Stream");
     // Sixty states per second would need several times more.
-    let cable = Cable::to(game.address(), Some(100_000)).await;
+    let cable = Cable::to(game.address(), Some(50_000)).await;
     let id = stream.pair_at(cable.address, &game, SHARE, FOLLOW).await;
 
     let mut there = game.subscribe(Sources::Only(SourceId::local()));
