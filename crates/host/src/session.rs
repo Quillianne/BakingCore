@@ -14,8 +14,8 @@ use bakingcore::{CommandError, Sources, SubscribeOptions, Update, model::SourceI
 use bakingcore_api::rpc::{
     Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
     FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
-    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, Role, RpcError, SourcesChanged,
-    StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code, params,
+    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PcsSuggest, Role, RpcError,
+    SourcesChanged, StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code, params,
 };
 use futures_util::{
     SinkExt, StreamExt,
@@ -43,6 +43,7 @@ const QUEUE: usize = 256;
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const LONGEST_CALL: Duration = Duration::from_secs(60);
 const LONGEST_KEY: usize = 512;
+const MOST_SUGGESTED_PCS: usize = 256;
 
 type Pending = HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>;
 
@@ -147,7 +148,15 @@ pub(crate) async fn serve(mut socket: WebSocket, shared: Arc<Shared>) {
             current
         });
     }
+    let suggested = session.identity.role == Role::Logic
+        && state
+            .suggested_pcs
+            .remove(&session.identity.plugin)
+            .is_some();
     drop(state);
+    if suggested {
+        shared.changed();
+    }
     // Those who wait for an answer learn that it will not come.
     let mut pending = session
         .pending
@@ -359,6 +368,17 @@ impl Client {
                         error => RpcError::new(code::NO_GAME, error.to_string()),
                     },
                 )?;
+                Ok(Value::Null)
+            }
+
+            "pcs.suggest" => {
+                if role != Role::Logic {
+                    return refuse();
+                }
+                let PcsSuggest { mut pcs } = params(input)?;
+                pcs.truncate(MOST_SUGGESTED_PCS);
+                self.shared.lock().suggested_pcs.insert(plugin, pcs);
+                self.shared.changed();
                 Ok(Value::Null)
             }
 

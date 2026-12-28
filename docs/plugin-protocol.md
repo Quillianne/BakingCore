@@ -42,6 +42,7 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 | `game.subscribe` | `source?`, `maxRate?`, `raw?` | `{ subscription }` |
 | `sources.subscribe` | | `{ subscription }` |
 | `game.send` | `command`, `source?` | `null` |
+| `pcs.suggest` | `pcs`: each has `name` and `address` | `null` |
 | `data.publish` | `item`, `value` | `null` |
 | `data.subscribe` | `item` | `{ subscription }` |
 | `functions.call` | `item`, `input?`, `timeoutMs?` | What the function returned |

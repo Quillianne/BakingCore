@@ -14,7 +14,7 @@ use bakingcore::{
 };
 use bakingcore_api::{
     names::Name,
-    rpc::{Packet, RpcError, code},
+    rpc::{Packet, RpcError, SuggestedPc, code},
 };
 use bakingcore_host::{Block, Host, HostError, HostOptions, Status};
 use bakingcore_simulator::{Options, Program, Scenario, Simulator};
@@ -388,6 +388,33 @@ async fn a_plugin_that_crashes_is_restarted_then_left_alone() {
         .await;
     assert!(matches!(status, Status::Failed { reason } if reason.contains('3')));
     assert_eq!(bench.host.status(&counter), Some(Status::Running));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_suggests_pcs_while_it_runs() {
+    let bench = Bench::new().await;
+    let script = r#"
+import { connect } from "@bakingcore/sdk";
+const baking = await connect();
+await baking.suggestPcs([{ name: "Studio", address: "100.64.0.7" }]);
+await baking.ready();
+"#;
+    let folder = bench.plugin("test.vpn", json!({}), script);
+    let vpn = bench.host.install(&folder).await.unwrap();
+    bench.running(&vpn).await;
+    let studio = SuggestedPc {
+        name: "Studio".into(),
+        address: "100.64.0.7".into(),
+    };
+    assert_eq!(bench.host.suggested_pcs(), [(vpn.clone(), studio)]);
+    bench.host.set_enabled(&vpn, false).await.unwrap();
+    let mut changes = bench.host.changes();
+    let gone = async {
+        while !bench.host.suggested_pcs().is_empty() {
+            changes.changed().await.unwrap();
+        }
+    };
+    timeout(PATIENCE, gone).await.unwrap();
 }
 
 const CALLS: &str = r#"

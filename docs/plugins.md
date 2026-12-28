@@ -127,6 +127,11 @@ the game of this PC:
 - `onRaw` gives nothing.
 - Commands are refused unless the user of the other PC allows them.
 
+A plugin that knows other PCs, for instance those of a VPN, can suggest them with
+`baking.suggestPcs([{ name, address }])`. The user still chooses one and types its
+code. Nothing else of a plugin reaches another PC: its functions, its data and its
+storage stay on its own.
+
 ## Pages
 
 A page imports the SDK from the app, with no build step:
@@ -150,7 +155,7 @@ rights:
 | Call functions | yes | yes | only those marked `"scene": true` |
 | Send commands to the game | yes | yes | no |
 | Use the storage | yes | yes | no |
-| Publish values and answer calls | yes | no | no |
+| Publish values, answer calls and suggest PCs | yes | no | no |
 
 ## Offer something to other plugins
 

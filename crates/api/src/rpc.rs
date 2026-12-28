@@ -229,6 +229,19 @@ shapes! {
         sources: Vec<SourceInfo>,
     }
 
+    /// `pcs.suggest`. Replaces what this plugin suggested before.
+    PcsSuggest {
+        pcs: Vec<SuggestedPc>,
+    }
+
+    /// A PC that the user may want to pair with.
+    SuggestedPc {
+        name: String,
+        /// Name on the network or IP address, with a port if it is not the usual
+        /// one.
+        address: String,
+    }
+
     /// `data.publish`
     DataPublish {
         item: ItemId,

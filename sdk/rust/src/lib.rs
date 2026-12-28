@@ -34,15 +34,15 @@ use std::{
 pub use bakingcore_api::{
     command,
     rl::{self, GameEvent, GameState, SourceId, SourceInfo},
-    rpc::{Caller, ExtensionEntry, LogLevel, Role, RpcError, code},
+    rpc::{Caller, ExtensionEntry, LogLevel, Role, RpcError, SuggestedPc, code},
 };
 use bakingcore_api::{
     names::{InvalidName, ItemId},
     rpc::{
         DataChanged, DataPublish, ENV_DATA, ENV_TOKEN, ENV_URL, ExtensionsChanged,
         ExtensionsSubscribe, FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw,
-        GameSend, GameStateChanged, GameSubscribe, Hello, Log, PROTOCOL, Packet, SourcesChanged,
-        Subscribed, Welcome,
+        GameSend, GameStateChanged, GameSubscribe, Hello, Log, PROTOCOL, Packet, PcsSuggest,
+        SourcesChanged, Subscribed, Welcome,
     },
 };
 use futures_util::{SinkExt, StreamExt};
@@ -270,6 +270,13 @@ impl Baking {
     pub async fn send(&self, source: Option<SourceId>, command: command::Command) -> Result<()> {
         let params = json!(GameSend { source, command });
         self.request("game.send", params).await.map(drop)
+    }
+
+    /// Suggests other PCs to pair with, for instance those of a VPN, in place of
+    /// the previous ones. The user still chooses one and types its code.
+    pub async fn suggest_pcs(&self, pcs: Vec<SuggestedPc>) -> Result<()> {
+        let params = json!(PcsSuggest { pcs });
+        self.request("pcs.suggest", params).await.map(drop)
     }
 
     /// Publishes a value of a contract that this plugin provides.

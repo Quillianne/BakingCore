@@ -278,6 +278,15 @@ export class Baking {
     return this.#subscribe("data.subscribe", { item }, (_, params) => listener(params.value as T));
   }
 
+  /**
+   * Suggests other PCs to pair with, for instance those of a VPN, in place of
+   * the previous ones. The user still chooses one and types its code. Only for
+   * the plugin's process.
+   */
+  async suggestPcs(pcs: { name: string; address: string }[]): Promise<void> {
+    await this.request("pcs.suggest", { pcs });
+  }
+
   /** Calls a function of another plugin. */
   async call<T = unknown>(item: string, input?: unknown, timeoutMs?: number): Promise<T> {
     return (await this.request("functions.call", { item, input, timeoutMs })) as T;
