@@ -13,11 +13,12 @@ use bakingcore_api::{
     names::Name,
     rpc::{Role, Variant},
 };
+use bakingcore_catalog::archive::ArchiveError;
 use serde_json::Value;
 use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 
 use crate::{
-    package::{Package, PackageError},
+    package::{Package, PackageError, PackageFile},
     process::Supervisor,
     resolve::resolve,
     server,
@@ -55,6 +56,8 @@ pub enum HostError {
     #[error(transparent)]
     Package(#[from] PackageError),
     #[error(transparent)]
+    Archive(#[from] ArchiveError),
+    #[error(transparent)]
     Store(#[from] StoreError),
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: io::Error },
@@ -90,6 +93,11 @@ pub struct PluginInfo {
     /// What the user made of each scene, such as those of an overlay editor.
     /// When a scene is here, its variants are what to offer for OBS.
     pub variants: BTreeMap<String, Vec<Variant>>,
+}
+
+/// A plugin whose files are ready in the `.incoming` folder.
+struct Incoming<'a> {
+    id: &'a Name,
 }
 
 /// Runs plugins until it is stopped or dropped.
@@ -176,29 +184,26 @@ impl Host {
     }
 
     /// Copies a plugin into the app and enables it. Replaces the version already
-    /// installed, if any, and keeps its data.
+    /// installed, if any, and keeps its data. Nobody reviewed what a folder
+    /// holds: the user must be warned first.
     pub async fn install(&self, folder: &Path) -> Result<Name, HostError> {
         let _operation = self.operation.lock().await;
         let id = Package::load(folder)?.manifest.id;
-        let plugins = self.plugins_folder();
-        let target = plugins.join(id.as_str());
-        // No plugin can have this name, since it has no dot inside.
-        let temporary = plugins.join(".incoming");
-
-        remove_folder(&temporary)?;
-        copy_folder(folder, &temporary)?;
-        // Checks the copy, which is what will run.
-        Package::load(&temporary)?;
-
-        // Windows does not let go of the files of a running program.
-        self.stop_process(&id).await;
-        remove_folder(&target)?;
-        fs::rename(&temporary, &target).map_err(at(&target))?;
-        self.shared.registry.set_enabled(&id, true)?;
-        self.insert(Package::load(&target)?, true);
-        self.apply().await;
-        self.reload_pages(&id);
+        let incoming = self.incoming_folder()?;
+        copy_folder(folder, &incoming.join(id.as_str()))?;
+        self.replace_all(&[Incoming { id: &id }]).await?;
         Ok(id)
+    }
+
+    /// Like [`install`](Self::install), for a package that was opened to be
+    /// shown to the user.
+    pub async fn install_package(&self, package: &PackageFile) -> Result<Name, HostError> {
+        let _operation = self.operation.lock().await;
+        let id = &package.manifest().id;
+        let incoming = self.incoming_folder()?;
+        package.archive.unpack(&incoming.join(id.as_str()))?;
+        self.replace_all(&[Incoming { id }]).await?;
+        Ok(id.clone())
     }
 
     /// Uses a plugin from the folder where it is being written, without keeping
@@ -315,6 +320,64 @@ impl Host {
 
     fn plugins_folder(&self) -> PathBuf {
         self.shared.data_folder.join("plugins")
+    }
+
+    /// An empty folder, where plugins are prepared before they replace others.
+    /// No plugin can have this name, since it has no dot inside.
+    fn incoming_folder(&self) -> Result<PathBuf, HostError> {
+        let folder = self.plugins_folder().join(".incoming");
+        remove_folder(&folder)?;
+        fs::create_dir_all(&folder).map_err(at(&folder))?;
+        Ok(folder)
+    }
+
+    /// Puts prepared plugins in place, all together. Nothing changes if one of
+    /// them is not right.
+    async fn replace_all(&self, plugins: &[Incoming<'_>]) -> Result<(), HostError> {
+        let incoming = self.plugins_folder().join(".incoming");
+        for plugin in plugins {
+            // Checks the copy, which is what will run.
+            Package::load(&incoming.join(plugin.id.as_str()))?;
+        }
+        let mut result = Ok(());
+        for plugin in plugins {
+            result = self.replace(plugin).await;
+            if result.is_err() {
+                break;
+            }
+        }
+        self.apply().await;
+        for plugin in plugins {
+            self.reload_pages(plugin.id);
+        }
+        result
+    }
+
+    /// If this fails, the version already installed stays.
+    async fn replace(&self, plugin: &Incoming<'_>) -> Result<(), HostError> {
+        let id = plugin.id;
+        let plugins = self.plugins_folder();
+        let (target, outgoing) = (plugins.join(id.as_str()), plugins.join(".outgoing"));
+        remove_folder(&outgoing)?;
+        // Windows does not let go of the files of a running program.
+        self.stop_process(id).await;
+        let replaces = target.exists();
+        if replaces {
+            fs::rename(&target, &outgoing).map_err(at(&target))?;
+        }
+        let source = plugins.join(".incoming").join(id.as_str());
+        if let Err(error) = fs::rename(&source, &target) {
+            if replaces && let Err(error) = fs::rename(&outgoing, &target) {
+                tracing::error!(plugin = %id, %error, "the previous version cannot be put back");
+            }
+            return Err(at(&target)(error));
+        }
+        self.shared.registry.set_enabled(id, true)?;
+        self.insert(Package::load(&target)?, true);
+        if let Err(error) = remove_folder(&outgoing) {
+            tracing::warn!(%error, "the previous version of {id} cannot be deleted");
+        }
+        Ok(())
     }
 
     fn load_installed(&self) -> Result<(), HostError> {

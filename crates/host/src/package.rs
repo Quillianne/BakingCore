@@ -8,6 +8,7 @@ use std::{
 };
 
 use bakingcore_api::manifest::{Contract, InvalidManifest, Logic, MANIFEST_FILE, Manifest};
+use bakingcore_catalog::archive::{Archive, ArchiveError, MAX_SIZE};
 use jsonschema::Validator;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -107,6 +108,36 @@ impl Package {
             .chain(pages.map(|page| web.join(page.file.as_str())))
             .filter(|file| !file.is_file())
             .collect()
+    }
+}
+
+/// A plugin in a single file, read once so that what the user is shown is what
+/// gets installed.
+#[derive(Debug, Clone)]
+pub struct PackageFile {
+    pub(crate) archive: Archive,
+}
+
+impl PackageFile {
+    pub fn open(path: &Path) -> Result<Self, ArchiveError> {
+        let at = |source| ArchiveError::Io {
+            path: path.to_owned(),
+            source,
+        };
+        if fs::metadata(path).map_err(at)?.len() > MAX_SIZE {
+            return Err(ArchiveError::TooLarge);
+        }
+        Self::from_bytes(&fs::read(path).map_err(at)?)
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ArchiveError> {
+        Ok(Self {
+            archive: Archive::from_bytes(bytes)?,
+        })
+    }
+
+    pub fn manifest(&self) -> &Manifest {
+        &self.archive.manifest
     }
 }
 

@@ -10,8 +10,9 @@ mod session;
 mod shared;
 mod store;
 
+pub use bakingcore_catalog::archive::ArchiveError;
 pub use host::{DEFAULT_PORT, Host, HostError, HostOptions, PluginInfo};
-pub use package::{LoadedContract, Package, PackageError};
+pub use package::{LoadedContract, Package, PackageError, PackageFile};
 pub use resolve::Block;
 pub use shared::Status;
 pub use store::StoreError;

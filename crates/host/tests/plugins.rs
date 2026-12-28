@@ -13,7 +13,8 @@ use bakingcore_api::{
     names::Name,
     rpc::{Packet, RpcError, code},
 };
-use bakingcore_host::{Block, Host, HostError, HostOptions, Status};
+use bakingcore_catalog::archive::Archive;
+use bakingcore_host::{Block, Host, HostError, HostOptions, PackageFile, Status};
 use bakingcore_simulator::{Options, Program, Scenario, Simulator};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -326,6 +327,44 @@ async fn plugins_follow_those_they_need() {
         bench.host.set_enabled(&counter, true).await,
         Err(HostError::UnknownPlugin(_))
     ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn installs_a_plugin_from_a_file() {
+    let bench = Bench::new().await;
+    let pack = |version: &str, script: &str| {
+        let folder = bench.plugin("test.file", json!({ "version": version }), script);
+        // Bundled, as a real package would be.
+        fs::copy(
+            folder.join("node_modules/@bakingcore/sdk/index.js"),
+            folder.join("sdk.mjs"),
+        )
+        .unwrap();
+        let mut manifest: Value =
+            serde_json::from_slice(&fs::read(folder.join("baking.json")).unwrap()).unwrap();
+        manifest["files"] = json!(["sdk.mjs"]);
+        fs::write(folder.join("baking.json"), manifest.to_string()).unwrap();
+        let bytes = Archive::from_folder(&folder).unwrap().to_bytes().unwrap();
+        PackageFile::from_bytes(&bytes).unwrap()
+    };
+    let script = r#"import { connect } from "./sdk.mjs"; await (await connect()).ready();"#;
+    let first = pack("1.0.0", script);
+    let id = bench.host.install_package(&first).await.unwrap();
+    bench.running(&id).await;
+
+    let second = pack("1.1.0", script);
+    bench.host.install_package(&second).await.unwrap();
+    bench.running(&id).await;
+    assert_eq!(bench.host.plugins()[0].manifest.version.minor, 1);
+
+    // One that is not right changes nothing.
+    let folder = bench.plugin("test.file", json!({ "version": "1.2.0" }), script);
+    fs::remove_file(folder.join("main.mjs")).unwrap();
+    let bytes = Archive::from_folder(&folder).unwrap().to_bytes().unwrap();
+    let broken = PackageFile::from_bytes(&bytes).unwrap();
+    assert!(bench.host.install_package(&broken).await.is_err());
+    assert_eq!(bench.host.plugins()[0].manifest.version.minor, 1);
+    assert_eq!(bench.host.status(&id), Some(Status::Running));
 }
 
 #[tokio::test(flavor = "multi_thread")]
