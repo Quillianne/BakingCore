@@ -31,6 +31,29 @@ npm ci --prefix sdk/typescript
 npm install --install-links --prefix examples/goal-counter
 ```
 
+## Above the game
+
+On the *Overlays* page, *In game* shows an overlay in a transparent window above
+Rocket League. Clicks go through it, until the shortcut makes it clickable to edit
+it: Ctrl+Shift+O at first. The window only looks at where the game's window is. It
+adds nothing to the game and never opens its process.
+
+| System | What to expect |
+| --- | --- |
+| Windows, *Borderless* or *Windowed* | Follows the game's window |
+| Windows, *Fullscreen* | May stay hidden: the app then asks to choose *Borderless* |
+| Linux, X11 | Follows the game's window |
+| Linux, Wayland with KDE, Sway and others that have layer-shell | Covers the screen of the game. Needs the library `gtk-layer-shell` |
+| Linux, Wayland with GNOME, or without this library | Goes through XWayland, without guarantee |
+| macOS | Covers the screen during a simulated match, to try it |
+
+On Wayland, the shortcut works while the game runs through XWayland, as it does with
+Proton. If it does not, give the desktop a shortcut of its own that runs
+`BakingCore --edit-in-game`.
+
+Nothing here was tried with the real game yet, only with a window that stands in for
+it, on Windows, X11 and Sway.
+
 ## From a terminal
 
 The `baking` tool does the same without a window. Start a simulated match:
@@ -98,6 +121,7 @@ explains how, with two examples to start from.
 | Folder | Content |
 | --- | --- |
 | `app` | The app: its interface in Svelte, and the Tauri program around it |
+| `app/overlay` | The window above the game, which runs in its own process |
 | `crates/protocol` | The game's messages, commands and recordings |
 | `crates/core` | Connection, match model `rl@1`, distribution to subscribers |
 | `crates/simulator` | Stands in for Rocket League |
@@ -118,6 +142,16 @@ npm run build:test
 cargo test --package bakingcore-app
 npm test
 ```
+
+And for the window above the game, which takes the mouse and the keyboard for a few
+seconds, on Windows or X11:
+
+```sh
+cargo test --package bakingcore-overlay
+```
+
+On Linux without a desktop, [`with-desktop.sh`](app/overlay/tests/with-desktop.sh)
+starts what it needs, as [the CI](.github/workflows/ci.yml) does.
 
 The last one opens the real app, on Linux only. It needs `WebKitWebDriver`, from
 the package `webkitgtk-webdriver`, or `webkit2gtk-driver` before Ubuntu 26.04.

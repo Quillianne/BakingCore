@@ -69,7 +69,8 @@ fn test() {
 
     step("covers the game, and only it");
     let mut game = Game::start(&folder);
-    let (x, y) = game.wait_for_corner(|_| true);
+    // It begins in the corner, before the desktop places it.
+    let (x, y) = game.wait_for_corner(|corner| corner != (0, 0));
     overlay.wait(Where::Shown, false);
     desktop.wait_for_color(x + 200, y + 200, RED);
     desktop.wait_for_color(x + 400, y + 200, BLUE);
