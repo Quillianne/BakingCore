@@ -345,6 +345,7 @@ impl Client {
                         CommandError::Invalid(error) => {
                             RpcError::new(code::INVALID_PARAMS, error.to_string())
                         }
+                        CommandError::Refused => RpcError::new(code::FORBIDDEN, error.to_string()),
                         error => RpcError::new(code::NO_GAME, error.to_string()),
                     },
                 )?;

@@ -21,12 +21,14 @@
 
 mod connection;
 mod engine;
+mod feed;
 pub mod game_config;
 mod subscription;
 mod tracker;
 
 pub use bakingcore_api::rl as model;
 pub use connection::GameAddress;
-pub use engine::{CommandError, Core, FollowError};
+pub use engine::{CommandError, CommandRequest, Core, FollowError};
+pub use feed::Feed;
 pub use subscription::{Sources, SubscribeOptions, Subscription, Update};
 pub use tracker::Tracker;
