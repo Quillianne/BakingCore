@@ -16,7 +16,7 @@ use bakingcore_api::{
     rpc::{Role, ShortcutInfo, SuggestedPc, Variant},
 };
 use bakingcore_catalog::{
-    archive::ArchiveError,
+    archive::{Archive, ArchiveError},
     index::{Provided, Release},
 };
 use semver::Version;
@@ -82,8 +82,6 @@ pub enum HostError {
     Store(#[from] StoreError),
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: io::Error },
-    #[error("{0} contains a link to another place, which a plugin cannot have")]
-    Link(PathBuf),
     #[error("there is no plugin {0}")]
     UnknownPlugin(Name),
     #[error("{from} is now called {to}, which makes it another plugin")]
@@ -256,13 +254,14 @@ impl Host {
     }
 
     /// Copies a plugin into the app and enables it. Replaces the version already
-    /// installed, if any, and keeps its data. Nobody reviewed what a folder
-    /// holds: the user must be warned first.
+    /// installed, if any, and keeps its data. Only takes what a package would
+    /// hold, since a folder may also have the source code and its tools. Nobody
+    /// reviewed what a folder holds: the user must be warned first.
     pub async fn install(&self, folder: &Path) -> Result<Name, HostError> {
         let _operation = self.shared.operation.lock().await;
         let id = Package::load(folder)?.manifest.id;
         let incoming = self.incoming_folder()?;
-        copy_folder(folder, &incoming.join(id.as_str()))?;
+        Archive::from_folder(folder)?.unpack(&incoming.join(id.as_str()))?;
         let plugin = Incoming {
             id: &id,
             enabled: true,
@@ -787,21 +786,4 @@ fn remove_folder(path: &Path) -> Result<(), HostError> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(at(path)(error)),
         _ => Ok(()),
     }
-}
-
-fn copy_folder(from: &Path, to: &Path) -> Result<(), HostError> {
-    fs::create_dir_all(to).map_err(at(to))?;
-    for entry in fs::read_dir(from).map_err(at(from))? {
-        let entry = entry.map_err(at(from))?;
-        let (source, target) = (entry.path(), to.join(entry.file_name()));
-        let kind = entry.file_type().map_err(at(&source))?;
-        if kind.is_symlink() {
-            return Err(HostError::Link(source));
-        } else if kind.is_dir() {
-            copy_folder(&source, &target)?;
-        } else {
-            fs::copy(&source, &target).map_err(at(&source))?;
-        }
-    }
-    Ok(())
 }

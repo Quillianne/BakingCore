@@ -370,6 +370,11 @@ is not fixed.
 3. It starts the result once, away from the source code, to be sure that nothing
    is missing.
 
+To use the plugin in your own app, build it, then add its folder from the
+*Plugins* page. The app copies the files that `pack` would take, so add it again
+after a change. A JavaScript process that is not bundled needs its dependencies
+in `files`, as in `goal-counter`.
+
 A program is built on each system. Pack the plugin on Windows and on Linux, then
 join both with `baking pack . --add other.baking`.
 
