@@ -223,6 +223,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "bakingcore-sdk"
+version = "0.1.0"
+dependencies = [
+ "bakingcore",
+ "bakingcore-api",
+ "bakingcore-host",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+]
+
+[[package]]
 name = "bakingcore-simulator"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Goals of the session</title>
+  <p>Goals of the session: <output id="count">none yet</output></p>
+  <button id="reset">Start again from zero</button>
+  <script type="module">
+    import { connect } from "/sdk.js";
+
+    const baking = await connect();
+    baking.watch("example.goals@1/count", ({ blue, orange }) => {
+      document.getElementById("count").value = `${blue} - ${orange}`;
+    });
+    document.getElementById("reset").onclick = () => baking.call("example.goals@1/reset");
+  </script>
+</html>
