@@ -2,11 +2,10 @@
   <defs>
     <linearGradient id="crust" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffd27a" />
-      <stop offset="1" stop-color="#d98a26" />
+      <stop offset="1" stop-color="#dc9130" />
     </linearGradient>
   </defs>
   <rect x="64" y="64" width="896" height="896" rx="208" fill="#241c17" />
-  <path d="M512 226c-196 0-330 92-330 208 0 62 34 104 74 130v178c0 32 24 56 56 56h400c32 0 56-24 56-56V564c40-26 74-68 74-130 0-116-134-208-330-208z" fill="url(#crust)" />
-  <circle cx="512" cy="528" r="138" fill="#241c17" />
-  <circle cx="512" cy="528" r="66" fill="#fff3dc" />
+  <circle cx="512" cy="512" r="330" fill="url(#crust)" />
+  <path d="M376 340q79 172 0 344M526 282q108 230 0 460M677 340q79 172 0 344" fill="none" stroke="#261a05" stroke-width="56" stroke-linecap="round" />
 </svg>

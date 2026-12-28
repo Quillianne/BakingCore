@@ -1,8 +1,10 @@
-<svg width="30" height="30" viewBox="0 0 1024 1024" aria-hidden="true">
+<svg width="30" height="30" viewBox="0 0 100 100" aria-hidden="true">
+  <circle cx="50" cy="50" r="46" fill="var(--accent)" />
   <path
-    d="M512 146c-240 0-404 112-404 255 0 76 42 127 91 159v218c0 38 29 68 68 68h490c39 0 68-30 68-68V560c49-32 91-83 91-159 0-143-164-255-404-255z"
-    fill="var(--accent)"
+    d="M31 26q11 24 0 48M52 18q15 32 0 64M73 26q11 24 0 48"
+    fill="none"
+    stroke="var(--on-accent)"
+    stroke-width="8"
+    stroke-linecap="round"
   />
-  <circle cx="512" cy="516" r="168" fill="var(--side)" />
-  <circle cx="512" cy="516" r="80" fill="var(--text)" />
 </svg>
