@@ -1,0 +1,154 @@
+<script lang="ts">
+  import { app, type View } from "../lib/app.svelte";
+  import Icon from "./Icon.svelte";
+  import Logo from "./Logo.svelte";
+
+  type Simple = "match" | "plugins" | "overlays" | "journal" | "settings";
+
+  const t = $derived(app.t);
+  const game = $derived(
+    app.simulation ? "simulated" : app.game.connection === "connected" ? "connected" : "searching",
+  );
+
+  function isCurrent(view: View): boolean {
+    const current = app.view;
+    if (view.name === "panel") {
+      return (
+        current.name === "panel" && current.plugin === view.plugin && current.page === view.page
+      );
+    }
+    return current.name === view.name || (current.name === "plugin" && view.name === "plugins");
+  }
+</script>
+
+{#snippet link(view: View, icon: Simple | "panel", text: string)}
+  <button
+    class="link"
+    aria-current={isCurrent(view) ? "page" : undefined}
+    onclick={() => app.open(view)}
+  >
+    <Icon name={icon} /><span>{text}</span>
+  </button>
+{/snippet}
+
+<nav>
+  <div class="brand"><Logo />BakingCore</div>
+
+  {#each ["match", "plugins", "overlays"] as const as name (name)}
+    {@render link({ name }, name, t.nav[name])}
+  {/each}
+
+  <div class="tools">
+    {#if app.panels.length > 0}
+      <p class="soft">{t.nav.panels}</p>
+      {#each app.panels as { plugin, page } (`${plugin.details.id}/${page.name}`)}
+        {@render link(
+          { name: "panel", plugin: plugin.details.id, page: page.name },
+          "panel",
+          page.title,
+        )}
+      {/each}
+    {/if}
+  </div>
+
+  {#each ["journal", "settings"] as const as name (name)}
+    {@render link({ name }, name, t.nav[name])}
+  {/each}
+
+  <p class="game {game}">{t.game[game]}</p>
+</nav>
+
+<style>
+  nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 220px;
+    padding: 18px 12px 12px;
+    background: var(--side);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 8px 18px;
+    font: 700 24px/1 var(--title);
+  }
+
+  .link {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    height: 38px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--soft);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .link span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .link:hover {
+    color: var(--text);
+  }
+
+  .link[aria-current] {
+    background: var(--raised);
+    color: var(--text);
+  }
+
+  .link[aria-current] :global(svg) {
+    color: var(--accent);
+  }
+
+  .tools {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    margin: 14px 0;
+    overflow-y: auto;
+  }
+
+  .tools p {
+    padding: 0 12px 4px;
+    font-size: 13px;
+  }
+
+  .game {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    padding: 12px 12px 2px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+  }
+
+  .game::before {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--soft);
+    content: "";
+  }
+
+  .connected::before {
+    background: var(--good);
+  }
+
+  .simulated::before {
+    background: var(--accent);
+  }
+</style>
