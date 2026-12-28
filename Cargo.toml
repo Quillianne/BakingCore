@@ -14,6 +14,7 @@ publish = false
 [workspace.dependencies]
 bakingcore-api = { path = "crates/api" }
 bakingcore = { path = "crates/core" }
+bakingcore-host = { path = "crates/host" }
 bakingcore-protocol = { path = "crates/protocol" }
 bakingcore-simulator = { path = "crates/simulator" }
 
