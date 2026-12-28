@@ -8,13 +8,14 @@ use std::{
 
 use bakingcore_protocol::{Command, Message, RawMessage, command::InvalidCommand};
 use tokio::{
-    sync::{mpsc, oneshot},
+    sync::{mpsc, oneshot, watch},
     task::JoinHandle,
 };
 
 use crate::{
     connection::{GameAddress, Link, LinkError},
-    model::{GameState, SourceId},
+    feed::Feed,
+    model::{GameState, SourceId, SourceInfo},
     subscription::{Mailbox, SubscribeOptions, Subscription, Update},
     tracker::Tracker,
 };
@@ -22,7 +23,7 @@ use crate::{
 /// Pause between two attempts to reach a game that is not there.
 const FIRST_RETRY: Duration = Duration::from_millis(500);
 const LAST_RETRY: Duration = Duration::from_secs(3);
-const COMMAND_QUEUE: usize = 32;
+pub(crate) const COMMAND_QUEUE: usize = 32;
 
 /// The running core. Cheap to clone; everything stops with the last clone.
 #[derive(Clone, Default)]
@@ -31,27 +32,52 @@ pub struct Core {
 }
 
 #[derive(Default)]
-struct Inner {
+pub(crate) struct Inner {
     shared: Mutex<Shared>,
 }
 
 #[derive(Default)]
-struct Shared {
+pub(crate) struct Shared {
     games: BTreeMap<SourceId, Game>,
     active: Option<SourceId>,
     mailboxes: Vec<Weak<Mailbox>>,
+    /// What [`Core::sources`] says, for those who wait for a change.
+    listed: watch::Sender<Vec<SourceInfo>>,
 }
 
 struct Game {
+    /// Empty when nobody gave one.
+    name: String,
     state: Arc<GameState>,
     /// Present while connected.
-    commands: Option<mpsc::Sender<PendingCommand>>,
-    task: JoinHandle<()>,
+    commands: Option<mpsc::Sender<CommandRequest>>,
+    /// Absent for a game that a [`Feed`] describes.
+    task: Option<JoinHandle<()>>,
 }
 
-struct PendingCommand {
-    command: Command,
-    sent: oneshot::Sender<()>,
+impl Game {
+    fn stop(&self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
+    }
+}
+
+/// A command on its way to a game.
+#[derive(Debug)]
+pub struct CommandRequest {
+    pub command: Command,
+    /// Who asked, for the log.
+    pub origin: String,
+    pub(crate) answer: oneshot::Sender<Result<(), CommandError>>,
+}
+
+impl CommandRequest {
+    /// Tells who asked what became of the command. Without an answer, they are
+    /// told that the game is not connected.
+    pub fn answer(self, outcome: Result<(), CommandError>) {
+        let _ = self.answer.send(outcome);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -60,6 +86,8 @@ pub enum CommandError {
     UnknownSource,
     #[error("the game is not connected")]
     NotConnected,
+    #[error("the PC of this game does not accept commands from here")]
+    Refused,
     #[error(transparent)]
     Invalid(#[from] InvalidCommand),
 }
@@ -91,40 +119,57 @@ impl Core {
             complaints: HashSet::new(),
         };
         let game = Game {
+            name: String::new(),
             state: Arc::default(),
             commands: None,
-            task: tokio::spawn(follower.run(address)),
+            task: Some(tokio::spawn(follower.run(address))),
         };
-        shared.games.insert(source.clone(), game);
-        if shared.active.is_none() {
-            shared.set_active(source);
-        } else {
-            shared.publish_state(&source);
-        }
+        shared.add(source, game);
         Ok(())
+    }
+
+    /// Adds a game whose state and events come from elsewhere than a socket of
+    /// the game, such as another PC. It stays until the feed is dropped.
+    pub fn feed(&self, source: SourceId, name: &str) -> Result<Feed, FollowError> {
+        let mut shared = self.inner.lock();
+        if shared.games.contains_key(&source) {
+            return Err(FollowError::AlreadyFollowed(source));
+        }
+        let game = Game {
+            name: name.into(),
+            state: Arc::default(),
+            commands: None,
+            task: None,
+        };
+        shared.add(source.clone(), game);
+        Ok(Feed::new(Arc::downgrade(&self.inner), source))
     }
 
     /// Stops following a game. Subscribers see it disconnected, with no match.
     pub fn unfollow(&self, source: &SourceId) -> bool {
+        self.inner.lock().remove(source)
+    }
+
+    /// The games followed.
+    pub fn sources(&self) -> Vec<SourceInfo> {
+        self.inner.lock().list()
+    }
+
+    /// The games followed, now and after each change to this list. The state of
+    /// a match is not part of it.
+    pub fn watch_sources(&self) -> watch::Receiver<Vec<SourceInfo>> {
+        self.inner.lock().listed.subscribe()
+    }
+
+    /// Gives a game the name shown to the user.
+    pub fn set_name(&self, source: &SourceId, name: &str) -> bool {
         let mut shared = self.inner.lock();
         let Some(game) = shared.games.get_mut(source) else {
             return false;
         };
-        game.task.abort();
-        game.state = Arc::default();
-        shared.publish_state(source);
-        shared.games.remove(source);
-        if shared.active.as_ref() == Some(source) {
-            shared.active = None;
-            if let Some(next) = shared.games.keys().next().cloned() {
-                shared.set_active(next);
-            }
-        }
+        game.name = name.into();
+        shared.refresh_list();
         true
-    }
-
-    pub fn sources(&self) -> Vec<SourceId> {
-        self.inner.lock().games.keys().cloned().collect()
     }
 
     pub fn active(&self) -> Option<SourceId> {
@@ -157,7 +202,7 @@ impl Core {
             }
         }
         shared.mailboxes.push(Arc::downgrade(&mailbox));
-        Subscription { mailbox }
+        Subscription::new(mailbox)
     }
 
     /// Sends a command to a game. `origin` names who asked, for the log.
@@ -181,18 +226,23 @@ impl Core {
         };
         tracing::info!(%source, origin, ?command, "command sent to the game");
 
-        let (sent, confirmation) = oneshot::channel();
+        let (answer, outcome) = oneshot::channel();
+        let request = CommandRequest {
+            command,
+            origin: origin.into(),
+            answer,
+        };
         commands
-            .send(PendingCommand { command, sent })
+            .send(request)
             .await
             .map_err(|_| CommandError::NotConnected)?;
-        confirmation.await.map_err(|_| CommandError::NotConnected)
+        outcome.await.map_err(|_| CommandError::NotConnected)?
     }
 }
 
 impl Inner {
     /// The content stays coherent even if a thread panicked while holding it.
-    fn lock(&self) -> MutexGuard<'_, Shared> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Shared> {
         self.shared.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -201,7 +251,7 @@ impl Drop for Inner {
     fn drop(&mut self) {
         let mut shared = self.lock();
         for game in shared.games.values() {
-            game.task.abort();
+            game.stop();
         }
         shared.for_each_mailbox(|mailbox, _| mailbox.close());
     }
@@ -219,9 +269,89 @@ impl Shared {
         });
     }
 
+    fn add(&mut self, source: SourceId, game: Game) {
+        self.games.insert(source.clone(), game);
+        if self.active.is_none() {
+            self.set_active(source);
+        } else {
+            self.publish_state(&source);
+            self.refresh_list();
+        }
+    }
+
+    pub(crate) fn remove(&mut self, source: &SourceId) -> bool {
+        let Some(game) = self.games.get_mut(source) else {
+            return false;
+        };
+        game.stop();
+        game.state = Arc::default();
+        self.publish_state(source);
+        self.games.remove(source);
+        if self.active.as_ref() == Some(source) {
+            self.active = None;
+            if let Some(next) = self.games.keys().next().cloned() {
+                self.set_active(next);
+            }
+        }
+        self.refresh_list();
+        true
+    }
+
     fn set_active(&mut self, source: SourceId) {
         self.active = Some(source.clone());
         self.publish_state(&source);
+        self.refresh_list();
+    }
+
+    fn list(&self) -> Vec<SourceInfo> {
+        let games = self.games.iter();
+        games
+            .map(|(id, game)| SourceInfo {
+                id: id.clone(),
+                name: game.name.clone(),
+                active: self.active.as_ref() == Some(id),
+                connection: game.state.connection,
+            })
+            .collect()
+    }
+
+    fn refresh_list(&self) {
+        let list = self.list();
+        self.listed.send_if_modified(|listed| {
+            let changed = *listed != list;
+            *listed = list;
+            changed
+        });
+    }
+
+    pub(crate) fn set_commands(
+        &mut self,
+        source: &SourceId,
+        commands: Option<mpsc::Sender<CommandRequest>>,
+    ) {
+        if let Some(game) = self.games.get_mut(source) {
+            game.commands = commands;
+        }
+    }
+
+    /// Gives subscribers what happened, then the state that results.
+    pub(crate) fn share(&mut self, source: &SourceId, updates: &[Update], state: &GameState) {
+        // Absent when the game was unfollowed a moment ago.
+        let Some(game) = self.games.get_mut(source) else {
+            return;
+        };
+        let changed = *game.state != *state;
+        let connection_changed = game.state.connection != state.connection;
+        if changed {
+            game.state = Arc::new(state.clone());
+        }
+        self.publish(source, updates);
+        if changed {
+            self.publish_state(source);
+        }
+        if connection_changed {
+            self.refresh_list();
+        }
     }
 
     fn publish_state(&mut self, source: &SourceId) {
@@ -306,9 +436,9 @@ impl Follower {
                     Some(frame) => self.receive(&frame),
                     None => return Ok(()),
                 },
-                Some(PendingCommand { command, sent }) = commands.recv() => {
-                    link.send(command.encode()).await?;
-                    let _ = sent.send(());
+                Some(request) = commands.recv() => {
+                    link.send(request.command.encode()).await?;
+                    request.answer(Ok(()));
                 }
             }
         }
@@ -332,11 +462,9 @@ impl Follower {
         }
     }
 
-    fn set_commands(&self, commands: Option<mpsc::Sender<PendingCommand>>) {
-        if let Some(inner) = self.inner.upgrade()
-            && let Some(game) = inner.lock().games.get_mut(&self.source)
-        {
-            game.commands = commands;
+    fn set_commands(&self, commands: Option<mpsc::Sender<CommandRequest>>) {
+        if let Some(inner) = self.inner.upgrade() {
+            inner.lock().set_commands(&self.source, commands);
         }
     }
 
@@ -357,26 +485,14 @@ impl Follower {
             });
         let updates: Vec<_> = raw.into_iter().chain(events).collect();
 
-        let Some(inner) = self.inner.upgrade() else {
-            return;
-        };
-        let mut shared = inner.lock();
-        // Absent when the game was unfollowed a moment ago.
-        let Some(game) = shared.games.get_mut(&self.source) else {
-            return;
-        };
-        let changed = *game.state != *self.tracker.state();
-        if changed {
-            game.state = Arc::new(self.tracker.state().clone());
-        }
-        shared.publish(&self.source, &updates);
-        if changed {
-            shared.publish_state(&self.source);
+        if let Some(inner) = self.inner.upgrade() {
+            let mut shared = inner.lock();
+            shared.share(&self.source, &updates, self.tracker.state());
         }
     }
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

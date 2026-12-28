@@ -19,7 +19,7 @@ use crate::model::{
 /// Messages of a match may still arrive just after the game said it is over.
 const LATE_MESSAGES: Duration = Duration::from_secs(2);
 /// How long a match is kept after the connection drops, in case it comes back.
-const RECONNECTION_GRACE: Duration = Duration::from_secs(15);
+pub(crate) const RECONNECTION_GRACE: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Default)]
 pub struct Tracker {
