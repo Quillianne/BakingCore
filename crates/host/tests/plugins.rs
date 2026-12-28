@@ -482,3 +482,70 @@ async fn get(port: u16, path: &str) -> String {
     stream.read_to_string(&mut answer).await.unwrap();
     answer
 }
+
+/// A plugin whose page shows elements of others, and one that adds an element.
+async fn overlay_and_element(bench: &Bench) -> (Name, Name, PathBuf) {
+    let folder = bench.plugin(
+        "test.overlay",
+        json!({
+            "logic": null,
+            "provides": ["overlay.json"],
+            "pages": { "main": { "kind": "scene", "title": "Main", "file": "index.html" } }
+        }),
+        "",
+    );
+    let contract =
+        json!({ "name": "test.overlay", "version": "1.0", "points": { "elements": {} } });
+    fs::write(folder.join("overlay.json"), contract.to_string()).unwrap();
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/index.html"), "").unwrap();
+    let overlay = bench.host.install(&folder).await.unwrap();
+
+    let folder = bench.plugin(
+        "test.element",
+        json!({
+            "logic": null,
+            "uses": { "example.goals": "1.0" },
+            "extends": [{ "point": "test.overlay@1/elements", "entry": "score.js" }]
+        }),
+        "",
+    );
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/score.js"), "first").unwrap();
+    let counter = bench.example("goal-counter");
+    let counter = bench.host.install(&counter).await.unwrap();
+    bench.running(&counter).await;
+    let element = bench.host.load_from(&folder).await.unwrap();
+    (overlay, element, folder)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_element_has_a_new_address_once_reloaded() {
+    let bench = Bench::new().await;
+    let (overlay, element, folder) = overlay_and_element(&bench).await;
+    let mut page = Page::open(&bench.host.scene_url(&overlay, "main").unwrap()).await;
+    page.request(
+        "extensions.subscribe",
+        json!({ "point": "test.overlay@1/elements" }),
+    )
+    .await
+    .unwrap();
+    let address = |params: &Value| params["entries"][0]["baseUrl"].as_str().map(str::to_owned);
+    let before = address(&page.until("extensions.changed", |_| true).await).unwrap();
+    let port = bench.host.port();
+    let served = get(port, &format!("{before}score.js")).await;
+    assert!(served.ends_with("first"), "{served}");
+
+    fs::write(folder.join("web/score.js"), "second").unwrap();
+    bench.host.reload(&element).await.unwrap();
+    let changed = page
+        .until("extensions.changed", |params| {
+            address(params).is_some_and(|address| address != before)
+        })
+        .await;
+    let after = address(&changed).unwrap();
+    let served = get(port, &format!("{after}score.js")).await;
+    assert!(served.ends_with("second"), "{served}");
+    let outside = get(port, &format!("{after}../baking.json")).await;
+    assert!(outside.starts_with("HTTP/1.1 404"));
+}

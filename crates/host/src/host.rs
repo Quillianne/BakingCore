@@ -331,9 +331,11 @@ impl Host {
         Ok(())
     }
 
-    fn insert(&self, package: Package, enabled: bool) {
+    fn insert(&self, mut package: Package, enabled: bool) {
         let id = package.manifest.id.clone();
         let mut state = self.shared.lock();
+        state.loads += 1;
+        package.load = state.loads;
         if !state.order.contains(&id) {
             state.order.push(id.clone());
         }

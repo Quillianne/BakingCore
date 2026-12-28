@@ -169,7 +169,8 @@ fn add_extensions(plugin: &Package, resolution: &mut Resolution) {
             .push(ExtensionEntry {
                 plugin: manifest.id.clone(),
                 plugin_version: manifest.version.to_string(),
-                base_url: format!("/plugins/{}/", manifest.id),
+                // The number makes browsers load the files again after a change.
+                base_url: format!("/plugins/{}/~{}/", manifest.id, plugin.load),
                 entry: extension.entry.clone(),
             });
     }
@@ -270,7 +271,7 @@ mod tests {
         let resolution = resolve(&plugins);
         let entries = &resolution.extensions[&"c.over@1/elements".parse().unwrap()];
         assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].base_url, "/plugins/t.good/");
+        assert_eq!(entries[0].base_url, "/plugins/t.good/~0/");
         assert_eq!(resolution.problems.len(), 1);
         assert!(resolve(&plugins[..1]).extensions.is_empty());
     }

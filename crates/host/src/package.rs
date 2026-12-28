@@ -42,6 +42,8 @@ pub struct Package {
     pub folder: PathBuf,
     pub manifest: Manifest,
     pub contracts: Vec<Arc<LoadedContract>>,
+    /// Different each time the app reads the plugin again.
+    pub(crate) load: u64,
 }
 
 /// A contract with its schemas ready to use.
@@ -95,6 +97,7 @@ impl Package {
             folder,
             manifest,
             contracts,
+            load: 0,
         })
     }
 }

@@ -60,6 +60,8 @@ pub(crate) struct State {
     /// Priority in case of conflict.
     pub(crate) order: Vec<Name>,
     pub(crate) sessions: Vec<Arc<Session>>,
+    /// How many times a plugin was loaded, all plugins together.
+    pub(crate) loads: u64,
     /// Those of processes and panels, which last until the app closes.
     tokens: HashMap<String, Identity>,
     data: HashMap<ItemId, watch::Sender<Option<Arc<Value>>>>,

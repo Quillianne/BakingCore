@@ -103,7 +103,7 @@ async fn file(
 ) -> Response {
     let find = || {
         let plugin: Name = plugin.parse().ok()?;
-        let path: InnerPath = path.parse().ok()?;
+        let path: InnerPath = without_load(&path).parse().ok()?;
         let state = shared.lock();
         let plugin = state.plugins.get(&plugin)?;
         if matches!(plugin.status, Status::Disabled | Status::Blocked(_)) {
@@ -125,6 +125,14 @@ async fn file(
         Ok(response) => response.into_response(),
         Err(never) => match never {},
     }
+}
+
+/// Removes the number that addresses given to other plugins begin with.
+fn without_load(path: &str) -> &str {
+    path.strip_prefix('~')
+        .and_then(|path| path.split_once('/'))
+        .filter(|(load, _)| load.bytes().all(|byte| byte.is_ascii_digit()))
+        .map_or(path, |(_, path)| path)
 }
 
 /// Follows links, which could lead out of the folder.

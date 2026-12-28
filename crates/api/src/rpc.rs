@@ -279,7 +279,8 @@ shapes! {
     ExtensionEntry {
         plugin: Name,
         plugin_version: String,
-        /// Where the plugin's `web` folder is served, ending with `/`.
+        /// Where the plugin's `web` folder is served, ending with `/`. Changes
+        /// each time the plugin is loaded.
         base_url: String,
         entry: Value,
     }

@@ -54,7 +54,10 @@ export interface Caller {
 export interface ExtensionEntry<T> {
   plugin: string;
   pluginVersion: string;
-  /** Where the files of its `web` folder are, ending with `/`. */
+  /**
+   * Where the files of its `web` folder are, ending with `/`. Changes each time
+   * the plugin is loaded, so that modules imported from it are never outdated.
+   */
   baseUrl: string;
   entry: T;
 }
