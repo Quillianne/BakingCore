@@ -119,8 +119,8 @@ cargo test --package bakingcore-app
 npm test
 ```
 
-The last one opens the real app, on Linux only, with `webkit2gtk-driver`
-installed.
+The last one opens the real app, on Linux only. It needs `WebKitWebDriver`, from
+the package `webkitgtk-webdriver`, or `webkit2gtk-driver` before Ubuntu 26.04.
 
 ## Licence
 
