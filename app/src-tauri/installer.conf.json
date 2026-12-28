@@ -3,6 +3,7 @@
   "bundle": {
     "resources": {
       "../../LICENSE": "LICENSE",
+      "THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt",
       "node/": "node/"
     },
     "linux": {

@@ -26,14 +26,18 @@ least as recent as the one that built them, so the CI uses Ubuntu 22.04.
 `src-tauri/installer.conf.json` has what only installers need. `npm run app` does
 not read it, and runs plugins with the Node.js of the computer.
 
+`scripts/list-licenses.mjs` writes `THIRD-PARTY-LICENSES.txt`, with the licence of
+each package that the app contains. If a new one comes without the text of its
+licence, the build stops: add this text to `scripts/licenses`.
+
 `scripts/node.json` chooses the version of Node.js and the digests of its files.
 `node scripts/get-node.mjs --latest` moves to the latest of the same major, to do
 before each release. A new major is a change for plugins.
 
 ## Test them
 
-[`installers.yml`](../.github/workflows/installers.yml) builds them for each pull
-request that may change them, and
+[`installers.yml`](../.github/workflows/installers.yml) builds them for each
+change that may break them, and
 [`installed.test.mjs`](../app/e2e/installed/installed.test.mjs) then installs an
 older version, runs a plugin, updates the app from a local server and removes it.
 The installers can be downloaded from the page of the run.

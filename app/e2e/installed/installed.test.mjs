@@ -215,6 +215,9 @@ test("runs plugins with the Node.js it brings", async () => {
   const wanted = JSON.parse(readFileSync(join(app, "scripts/node.json"), "utf8")).version;
   assert.equal(version, `v${wanted}`);
   assert.match(execPath, /BakingCore[\\/]node[\\/]node(\.exe)?$/i);
+  // Next to the folder of Node.js, wherever the system puts it.
+  const licenses = readFileSync(join(dirname(execPath), "../THIRD-PARTY-LICENSES.txt"), "utf8");
+  assert.match(licenses, /^svelte \d.+^tauri \d/ms);
   assert.doesNotMatch(libraries, /\.mount_|appimage_extracted/);
 });
 

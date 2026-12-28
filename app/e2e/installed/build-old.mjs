@@ -16,7 +16,9 @@ rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 const key = join(work, "test.key");
 tauri("signer", "generate", "--ci", "--password", "test", "--write-keys", key);
-execFileSync(process.execPath, [join(app, "scripts/get-node.mjs")], { stdio: "inherit" });
+for (const script of ["get-node.mjs", "list-licenses.mjs"]) {
+  execFileSync(process.execPath, [join(app, "scripts", script)], { stdio: "inherit" });
+}
 const config = {
   version: OLD_VERSION,
   plugins: {
