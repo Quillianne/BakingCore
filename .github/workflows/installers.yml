@@ -92,7 +92,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: dbus-run-session -- xvfb-run --auto-servernum npm run test:installed appimage
         timeout-minutes: 6
-      # See ci.yml for the driver and the rights.
+      # See ci.yml for the driver.
       - if: runner.os == 'Windows'
         run: |
           $ProgressPreference = 'SilentlyContinue'
@@ -102,24 +102,37 @@ jobs:
           Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$folder.zip"
           Expand-Archive "$folder.zip" $folder
           $folder >> $env:GITHUB_PATH
-      # Neither WebView2 nor the installer behave with an administrator as they do
-      # with a user, so these rights are taken away. `runas` does not wait.
+      # Neither WebView2 nor the installer behave with an administrator, which the
+      # runner is, as they do with most people. So the tests have their own user.
       - if: runner.os == 'Windows'
         run: |
-          $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $name = 'player'
+          $password = ConvertTo-SecureString "Aa1!$(New-Guid)" -AsPlainText
+          New-LocalUser $name -Password $password | Out-Null
+          Add-LocalGroupMember Users -Member $name
           foreach ($folder in $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP) {
-            icacls $folder /grant "*${user}:(OI)(CI)M" | Out-Null
+            icacls $folder /grant "${name}:(OI)(CI)M" | Out-Null
           }
           $log = "$env:RUNNER_TEMP\installed.log"
           $code = "$env:RUNNER_TEMP\installed.code"
           $script = "$env:RUNNER_TEMP\installed.cmd"
+          $userFolder = "C:\Users\$name"
           Set-Content $script @"
-          @cd /d "$PWD"
+          @set "CI=true"
           @set "PATH=$env:PATH"
+          @set "USERNAME=$name"
+          @set "USERPROFILE=$userFolder"
+          @set "APPDATA=$userFolder\AppData\Roaming"
+          @set "LOCALAPPDATA=$userFolder\AppData\Local"
+          @set "TEMP=$userFolder\AppData\Local\Temp"
+          @set "TMP=$userFolder\AppData\Local\Temp"
+          @cd /d "$PWD"
           @call npm run test:installed nsis > "$log" 2>&1
           @echo %ERRORLEVEL% > "$code"
           "@
-          runas /machine:amd64 /trustlevel:0x20000 "cmd /c $script"
+          # Waiting for it would also wait for the app that an update opens.
+          Start-Process cmd.exe "/c $script" -LoadUserProfile -WorkingDirectory $env:RUNNER_TEMP `
+            -Credential ([PSCredential]::new($name, $password))
           for ($i = 0; $i -lt 400 -and -not (Test-Path $code); $i++) { Start-Sleep 1 }
           Get-Content $log -Encoding utf8
           if (-not (Test-Path $code)) { throw 'the tests did not end' }
