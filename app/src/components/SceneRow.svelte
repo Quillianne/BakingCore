@@ -15,6 +15,15 @@
   const t = $derived(app.t.overlays);
   const inGame = $derived(app.sceneInGame?.key === scene.key);
   const id = $derived(scene.plugin.details.id);
+  const editor = $derived(scene.editor);
+
+  const edit = (panel: string) =>
+    app.open({
+      name: "panel",
+      plugin: id,
+      page: panel,
+      edit: { page: scene.page, variant: scene.variant },
+    });
 
   // The address is never shown, since the screen may be on stream.
   async function copy(address: Promise<string>, message: string) {
@@ -30,6 +39,9 @@
     <strong>{scene.title}</strong>
     {#if source}<span class="soft">{t.from(scene.plugin.details.name)}</span>{/if}
   </div>
+  {#if editor !== null}
+    <button class="button" onclick={() => edit(editor)}>{t.edit}</button>
+  {/if}
   <button
     class={["button", { chosen: inGame }]}
     aria-pressed={inGame}

@@ -80,7 +80,7 @@ folder.
 | `access` | What the plugin uses on the computer, and why. It informs the user and blocks nothing |
 | `logic` | `{ "node": "main.js" }`, or `{ "executable": { "windows": "a.exe", "linux": "a" } }` |
 | `web` | The folder of the pages, `web` by default. Nothing else is served |
-| `pages` | Panels and scenes. `file` is relative to `web`. `editor` is for [scenes edited above the game](#above-the-game) |
+| `pages` | Panels and scenes. `file` is relative to `web`. `editor` is for [scenes that the user can edit](#edit-a-scene) |
 | `provides` | Contract files |
 | `uses` | Contracts it needs, with the lowest version that is enough |
 | `shortcuts` | [Keyboard shortcuts](#keyboard-shortcuts) that work even when the game is in front |
@@ -205,28 +205,40 @@ If the page shows nothing on its own, add `"onlyVariants": true` to it in
 `baking.json`. While the list is empty, the app then offers to open the `editor` of
 the page, if it names one, rather than an address that shows nothing.
 
+### Edit a scene
+
+If the user can change a scene, name the panel that does it as its `editor`:
+
+```json
+"pages": {
+  "scene": { "kind": "scene", "title": "Overlay", "file": "scene.html", "editor": "editor" },
+  "editor": { "kind": "panel", "title": "Overlay editor", "file": "editor.html" }
+}
+```
+
+The *Overlays* page of the app then shows *Edit* next to the scene, or next to each
+of its variants. The address of the panel holds `edit`, the name of the scene page,
+and `variant` when there is one: `editor.html?language=en&edit=scene&variant=match`.
+The panel loads again each time, so it should save as the user goes. It opens without
+`edit` from the menu of the app.
+
+Without an `editor`, the app only offers to show the scene.
+
 ### Above the game
 
 The user can show one scene above the game, in a transparent window that lets
 clicks through. It is the same page as in OBS. Keep the background of the page
 transparent, and expect the size of the game, which is not always 16:9.
 
-A shortcut makes the window clickable. If the scene names an `editor`, the window
-then opens this panel in place of the scene:
+A shortcut makes the window clickable. If the scene names an
+[`editor`](#edit-a-scene), the window then opens this panel in place of the scene.
 
-```json
-"pages": {
-  "scene": { "kind": "scene", "title": "Overlay", "file": "scene.html", "editor": "editor" },
-  "editor": { "kind": "panel", "title": "Overlays", "file": "editor.html" }
-}
-```
-
-The address of the panel then holds `inGame`, the name of the scene page, and
-`variant` when there is one: `editor.html?language=en&inGame=scene&variant=match`.
-The panel keeps its usual rights. It should have a transparent background, draw the
-scene at the same place, and save as the user goes: the shortcut can close it at any
-time. `window.close()` gives the hand back to the game. So does Escape, unless the
-page calls `preventDefault()` on it.
+The address of the panel then holds `inGame` instead of `edit`:
+`editor.html?language=en&inGame=scene&variant=match`. The panel keeps its usual
+rights. It should have a transparent background, draw the scene at the same place,
+and save as the user goes: the shortcut can close it at any time. `window.close()`
+gives the hand back to the game. So does Escape, unless the page calls
+`preventDefault()` on it.
 
 Without an `editor`, the scene itself becomes clickable, with the rights of a scene.
 

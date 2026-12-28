@@ -99,6 +99,29 @@ test("offers to make a scene rather than an empty one", async () => {
   await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
 });
 
+test("opens the page that edits a scene", async () => {
+  const address = () => app.run(`return document.querySelector("iframe:not([hidden])")?.src ?? ""`);
+  const edited = async () => new URL((await address()) || "none:").searchParams.get("edit");
+  await app.click(".tools button", "Probe panel");
+  await until(async () => (await address()) !== "" && (await edited()) === null);
+
+  // The page was already open, without a scene.
+  await app.click("nav button", "Overlays");
+  await app.click(".scene button", "Modifier");
+  await until(async () => (await edited()) === "scene");
+  await app.enter("iframe");
+  await until(() => app.run(`return Boolean(window.baking)`));
+  await app.run(`window.kept = true`);
+  await app.enter(null);
+
+  // Coming back from the menu keeps the page as it was.
+  await app.click("nav button", "Plugins");
+  await app.click(".tools button", "Probe panel");
+  await app.enter("iframe");
+  assert.equal(await app.run(`return window.kept`), true);
+  await app.enter(null);
+});
+
 test("listens to the shortcuts of plugins", async () => {
   const shortcut = async () => {
     const { plugins } = await app.run(`return window.__TAURI_INTERNALS__.invoke("overview")`);

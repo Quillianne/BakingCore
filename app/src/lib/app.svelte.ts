@@ -23,7 +23,13 @@ import type {
 export type View =
   | { name: "match" | "plugins" | "catalog" | "overlays" | "pcs" | "journal" | "settings" }
   | { name: "plugin"; plugin: string }
-  | { name: "panel"; plugin: string; page: string };
+  | { name: "panel"; plugin: string; page: string; edit?: SceneToEdit };
+
+/** The scene that a panel should open. */
+export interface SceneToEdit {
+  page: string;
+  variant: string | null;
+}
 
 export interface PageOfPlugin {
   plugin: PluginView;
@@ -37,6 +43,8 @@ export interface Scene {
   page: string;
   variant: string | null;
   title: string;
+  /** The panel of the same plugin that edits it, if there is one. */
+  editor: string | null;
 }
 
 export interface FeedItem {
@@ -315,7 +323,14 @@ export function scenesOf(plugin: PluginView): Scene[] {
     .filter((page) => page.kind === "scene")
     .flatMap((page) => {
       const key = `${plugin.details.id}/${page.name}`;
-      const scene: Scene = { key, plugin, page: page.name, variant: null, title: page.title };
+      const scene: Scene = {
+        key,
+        plugin,
+        page: page.name,
+        variant: null,
+        title: page.title,
+        editor: page.editor,
+      };
       if (page.variants.length === 0) return page.onlyVariants ? [] : [scene];
       return page.variants.map(({ id, title }) => ({
         ...scene,

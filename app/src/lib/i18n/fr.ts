@@ -209,6 +209,7 @@ export const fr: Texts = {
     emptyTitle: "Aucun overlay pour l’instant",
     emptyText: "Les overlays viennent des plugins. Ils s’affichent ici dès que leur plugin est actif.",
     seePlugins: "Voir les plugins",
+    edit: "Modifier",
     copy: "Copier l’adresse",
     copied: "Adresse copiée. Colle-la dans une source « Navigateur » d’OBS.",
     renew: "Nouvelle adresse",

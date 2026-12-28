@@ -209,6 +209,7 @@ export const en = {
     emptyTitle: "No overlay yet",
     emptyText: "Overlays come from plugins. They appear here once their plugin is on.",
     seePlugins: "See plugins",
+    edit: "Edit",
     copy: "Copy the address",
     copied: "Address copied. Paste it in a “Browser” source in OBS.",
     renew: "New address",
