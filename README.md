@@ -7,7 +7,8 @@ opens its process.
 
 The project is at an early stage. The app, the connection to the game, the match
 simulator, the plugins and the link between PCs work, all tested with simulated
-matches. There is no installer yet.
+matches. The installers for Windows and Linux are ready but not published yet:
+[Installers and versions](docs/release.md) says what is left to do.
 
 ## Open the app
 
@@ -123,6 +124,7 @@ already works, and [Write a plugin](docs/plugins.md) explains the rest.
 | `examples` | Two small plugins without a build step |
 | `docs/stats-api.md` | What we learned about the game's API |
 | `docs/catalog.md` | How plugins are published, updated and withdrawn |
+| `docs/release.md` | How installers are made, tested and published |
 | `docs/plugin-protocol.md` | To write plugins in any other language |
 
 `cargo test` runs every test but those of the app, without the game. Some need
