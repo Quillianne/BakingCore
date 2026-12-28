@@ -1,0 +1,24 @@
+[package]
+name = "baking"
+description = "Command line tool for BakingCore"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+bakingcore.workspace = true
+bakingcore-protocol.workspace = true
+bakingcore-simulator.workspace = true
+clap = { version = "4.6.10", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "signal"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }

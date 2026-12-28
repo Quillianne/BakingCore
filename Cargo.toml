@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+authors = ["Quillianne"]
+repository = "https://github.com/Quillianne/BakingCore"
+publish = false
+
+[workspace.dependencies]
+bakingcore = { path = "crates/core" }
+bakingcore-protocol = { path = "crates/protocol" }
+bakingcore-simulator = { path = "crates/simulator" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
