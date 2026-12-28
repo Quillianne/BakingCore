@@ -63,6 +63,19 @@ impl Keys {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Every key that a shortcut can use, each held with Control.
+    pub fn all() -> impl Iterator<Item = Self> {
+        let letters = ('A'..='Z').map(|letter| format!("Key{letter}"));
+        let functions = (1..=24).map(|number| format!("F{number}"));
+        let numbers = (0..=9).flat_map(|n| [format!("Digit{n}"), format!("Numpad{n}")]);
+        let others = OTHERS.map(String::from);
+        letters
+            .chain(functions)
+            .chain(numbers)
+            .chain(others)
+            .map(|key| Self(format!("Control+{key}")))
+    }
 }
 
 impl fmt::Display for Keys {
@@ -97,8 +110,9 @@ fn read(text: &str) -> Option<Keys> {
     let mut held: Vec<&str> = text.split('+').collect();
     let key = held.pop()?;
     let is_function = numbered(key, "F").is_some_and(|number| (1..=24).contains(&number));
+    let letter = key.strip_prefix("Key").map(str::as_bytes);
     let is_known = is_function
-        || matches!(key.strip_prefix("Key"), Some(letter) if letter.len() == 1 && letter.as_bytes()[0].is_ascii_uppercase())
+        || matches!(letter, Some([b'A'..=b'Z']))
         || ["Digit", "Numpad"]
             .iter()
             .any(|kind| numbered(key, kind).is_some_and(|number| number <= 9))
@@ -134,6 +148,13 @@ mod tests {
             "Control+Numpad0",
         ] {
             assert_eq!(good.parse::<Keys>().unwrap().as_str(), good);
+        }
+    }
+
+    #[test]
+    fn reads_all_it_can_write() {
+        for keys in Keys::all() {
+            assert_eq!(keys.as_str().parse(), Ok(keys.clone()));
         }
     }
 

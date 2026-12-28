@@ -570,6 +570,7 @@ dependencies = [
 name = "bakingcore-overlay"
 version = "0.1.0"
 dependencies = [
+ "bakingcore-api",
  "gdkx11",
  "global-hotkey",
  "gtk",

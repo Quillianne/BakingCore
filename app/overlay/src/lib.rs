@@ -15,5 +15,5 @@ mod shortcut;
 mod window;
 
 pub use message::{News, Order, State, Where};
-pub use shortcut::is_shortcut;
+pub use shortcut::{Shortcuts, is_same_shortcut, is_shortcut};
 pub use window::{Options, run};
