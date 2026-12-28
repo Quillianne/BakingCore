@@ -209,6 +209,8 @@ export const fr: Texts = {
       "C’est utile si l’adresse a été vue en stream. L’ancienne ne marchera plus : il faudra coller la nouvelle dans OBS.",
     renewed: "La nouvelle adresse est copiée. Remplace l’ancienne dans OBS.",
     from: (plugin) => `Fourni par ${plugin}`,
+    nothingMade: (plugin) => `Tu n’en as pas encore créé avec ${plugin}.`,
+    make: "Créer un overlay",
   },
   pcs: {
     title: "Autres PC",
@@ -262,6 +264,34 @@ export const fr: Texts = {
     hideCode: "Masquer le code",
     codeText: (time) => `Saisis-le sur l’autre PC avant ${time}. Il sert une seule fois.`,
     thisName: "Nom de ce PC",
+  },
+  inGame: {
+    title: "Par-dessus le jeu",
+    show: "En jeu",
+    hide: "Masquer",
+    edit: "Modifier par-dessus le jeu",
+    done: "Rendre la main au jeu",
+    choose:
+      "Choisis un overlay ci-dessous avec « En jeu ». Il s’affiche par-dessus Rocket League, et les clics le traversent.",
+    chooseMac:
+      "Choisis un overlay ci-dessous avec « En jeu ». Rocket League ne fonctionne pas sur macOS, mais l’overlay couvre l’écran pendant un match simulé.",
+    places: {
+      noScene: "Cet overlay n’est plus disponible. Son plugin est peut-être désactivé.",
+      starting: "Ouverture…",
+      waiting: "S’affiche dès que Rocket League est ouvert.",
+      behind: "Masqué tant qu’une autre fenêtre est devant le jeu.",
+      shown: "Affiché. Les clics traversent jusqu’au jeu.",
+      fullScreen:
+        "Le jeu est en « Plein écran », ce qui peut cacher l’overlay. Dans ses réglages vidéo, choisis « Sans bordure ».",
+      failed: "La fenêtre ne peut pas s’ouvrir.",
+    },
+    waitingMac: "S’affiche pendant un match simulé.",
+    onScreen: "Couvre l’écran, puisque le match est simulé. Les clics le traversent.",
+    editing: "Tu peux utiliser la souris sur l’overlay.",
+    shortcut: "Raccourci pour le modifier",
+    shortcutText: "Rend l’overlay cliquable, puis redonne la souris au jeu.",
+    shortcutTaken: "Un autre programme utilise déjà ce raccourci. Choisis-en un autre.",
+    shortcutPress: "Appuie sur les touches…",
   },
   panel: {
     unavailable: "Cet outil n’est pas disponible",
@@ -350,6 +380,7 @@ export const fr: Texts = {
     updateRefused:
       "Ce qui a été reçu ne vient pas de BakingCore, donc rien n’a été installé. Réessaie plus tard.",
     updateFailed: "La nouvelle version n’a pas pu être installée. La tienne est toujours là.",
+    shortcut: "Utilise Ctrl, Alt ou Cmd avec une autre touche, ou une touche de F1 à F12.",
     file: "Un fichier ne peut pas être lu ou écrit.",
     other: "Ça n’a pas marché.",
   },

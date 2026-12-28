@@ -53,6 +53,51 @@ test("shows a code to link another PC", async () => {
   await app.click("main button", "Masquer le code");
 });
 
+test("shows a scene above the screen during a simulated match", async () => {
+  const inGame = async () => {
+    const overview = await app.run(`return window.__TAURI_INTERNALS__.invoke("overview")`);
+    return overview.inGame;
+  };
+  const isAt = (place, editing) => async () => {
+    const now = await inGame();
+    return now.place === place && now.editing === editing;
+  };
+  await app.click("nav button", "Match");
+  await app.click("main button", "Lancer un match simulé");
+  await app.click("nav button", "Overlays");
+  await app.click(".scene button", "En jeu");
+  await until(isAt("shown", false), 30);
+  await app.click("main button", "Modifier par-dessus le jeu");
+  await until(isAt("shown", true));
+  await app.click("main button", "Rendre la main au jeu");
+  await until(isAt("shown", false));
+
+  // On an AZERTY keyboard, the letter A is where a QWERTY one has Q.
+  await app.click("main button", "Ctrl + Maj + O");
+  await app.run(`
+    document.querySelector('[aria-label="Raccourci pour le modifier"]').dispatchEvent(
+      new KeyboardEvent("keydown", { key: "a", code: "KeyQ", ctrlKey: true, altKey: true, bubbles: true }),
+    );`);
+  await app.click("main button", "Ctrl + Alt + A");
+  await app.run(`document.activeElement.blur()`);
+  await until(isAt("shown", false), 30);
+
+  await app.click("main button", "Masquer");
+  await until(isAt("off", false));
+  await app.click("nav button", "Match");
+  await app.click("main button", "Arrêter la simulation");
+});
+
+test("offers to make a scene rather than an empty one", async () => {
+  await app.click("nav button", "Overlays");
+  await until(() => app.run(`return document.querySelectorAll(".scene").length === 2`));
+  const text = await app.run(`return document.querySelectorAll(".scene")[1].textContent`);
+  assert.match(text, /Made scene/);
+  assert.doesNotMatch(text, /En jeu|Copier/);
+  await app.click(".scene button", "Créer un overlay");
+  await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
+});
+
 test("the page of a plugin cannot reach the app", async () => {
   await app.click(".tools button", "Probe panel");
   await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));

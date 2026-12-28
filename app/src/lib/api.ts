@@ -8,6 +8,7 @@ import type {
   Overview,
   PlanView,
   Problem,
+  SceneId,
   Reach,
   Settings,
   Simulation,
@@ -19,7 +20,8 @@ export const api = {
   overview: () => invoke<Overview>("overview"),
   startAgain: () => invoke<Overview>("start_again"),
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
-  labelTray: (show: string, quit: string) => invoke<void>("label_tray", { show, quit }),
+  labelTray: (language: string, show: string, quit: string) =>
+    invoke<void>("label_tray", { language, show, quit }),
   copyText: (text: string) => invoke<void>("copy_text", { text }),
   openPage: (page: "home" | "writePlugins" | "issues" | "releases") => invoke<void>("open_page", { page }),
 
@@ -46,6 +48,10 @@ export const api = {
   chooseGameFolder: (title: string) => invoke<Installation[]>("choose_game_folder", { title }),
   enableGameApi: (folder: string) => invoke<Installation[]>("enable_game_api", { folder }),
   restoreGameFile: (folder: string) => invoke<Installation[]>("restore_game_file", { folder }),
+
+  showInGame: (scene: SceneId | null) => invoke<void>("show_in_game", { scene }),
+  setInGameShortcut: (shortcut: string) => invoke<void>("set_in_game_shortcut", { shortcut }),
+  editInGame: (on: boolean) => invoke<void>("edit_in_game", { on }),
 
   startSimulation: (simulation: Simulation) => invoke<void>("start_simulation", { simulation }),
   stopSimulation: () => invoke<void>("stop_simulation"),

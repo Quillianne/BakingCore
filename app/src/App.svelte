@@ -30,7 +30,7 @@
   });
   $effect(() => {
     const { show, quit } = app.t.tray;
-    if (app.ready) void api.labelTray(show, quit);
+    if (app.ready) void api.labelTray(app.locale, show, quit);
   });
 </script>
 

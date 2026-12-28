@@ -9,6 +9,7 @@ use bakingcore_host::{Block, Host, Offer, Plan, PluginInfo, Status, index::Relea
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    in_game::InGame,
     journal::Entry,
     pcs::{NearbyPc, Pcs},
     problem::Problem,
@@ -31,6 +32,8 @@ pub struct Overview {
     pub sources: Vec<SourceInfo>,
     /// Absent if the app could not start.
     pub pcs: Option<Pcs>,
+    /// The window that shows a scene above the game.
+    pub in_game: InGame,
     pub simulation: Option<Simulation>,
     /// Matches that can be simulated.
     pub scenarios: Vec<String>,
@@ -53,6 +56,7 @@ pub enum News {
     Pcs(Option<Pcs>),
     /// PCs found on the network during a search.
     Nearby(Vec<NearbyPc>),
+    InGame(InGame),
     Journal(Vec<Entry>),
     Update(UpdateView),
     /// A page saved a file in the downloads folder, or failed to.
@@ -163,6 +167,10 @@ pub struct PageView {
     /// What the user made of a scene, in an editor for example. These are what
     /// to offer for OBS, rather than the scene itself.
     pub variants: Vec<VariantView>,
+    /// Without variants, there is nothing to offer.
+    pub only_variants: bool,
+    /// The panel where the user edits this scene.
+    pub editor: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -324,6 +332,8 @@ impl From<&Manifest> for PluginDetails {
                         PageKind::Scene => PageKindView::Scene,
                     },
                     variants: Vec::new(),
+                    only_variants: page.only_variants,
+                    editor: page.editor.clone(),
                 })
                 .collect(),
             uses: uses(&manifest.uses),

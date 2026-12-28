@@ -7,7 +7,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::problem::{Code, Problem};
+use crate::{
+    in_game::InGameSettings,
+    problem::{Code, Problem},
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -20,6 +23,7 @@ pub struct Settings {
     pub keep_running: bool,
     /// Where the game is, when the app does not find it by itself.
     pub game_folder: Option<PathBuf>,
+    pub in_game: InGameSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -49,6 +53,7 @@ impl Default for Settings {
             theme: Theme::default(),
             keep_running: true,
             game_folder: None,
+            in_game: InGameSettings::default(),
         }
     }
 }

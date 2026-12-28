@@ -57,6 +57,8 @@ pub enum Code {
     /// The new version is not signed by the project.
     UpdateRefused,
     UpdateFailed,
+    /// The shortcut is not one, or would take a key that the game needs.
+    Shortcut,
     /// A file cannot be read or written.
     File,
     Other,

@@ -5,6 +5,7 @@ import { fr } from "./i18n/fr";
 import type {
   CatalogView,
   Entry,
+  InGame,
   Installation,
   NearbyPc,
   News,
@@ -70,7 +71,9 @@ class App {
     theme: "system",
     keepRunning: true,
     gameFolder: null,
+    inGame: { scene: null, shortcut: "" },
   });
+  inGame = $state.raw<InGame>({ place: "off", editing: false, shortcut: true, reason: null });
   // Replaced as a whole ten times per second, so it need not be observed deeply.
   game = $state.raw<GameState>({ connection: "searching", match: null });
   sources = $state.raw<SourceInfo[]>([]);
@@ -100,6 +103,18 @@ class App {
 
   readonly panels = $derived(this.#pages("panel"));
   readonly scenes = $derived(this.plugins.filter(isActive).flatMap(scenesOf));
+  /** The scenes that wait for the user to make something of them. */
+  readonly emptyScenes = $derived(
+    this.#pages("scene").filter(({ page }) => page.onlyVariants && page.variants.length === 0),
+  );
+  /** The scene shown above the game, if it can be. */
+  readonly sceneInGame = $derived.by(() => {
+    const id = this.settings.inGame.scene;
+    return this.scenes.find(
+      ({ plugin, page, variant }) =>
+        plugin.details.id === id?.plugin && page === id.page && variant === id.variant,
+    );
+  });
 
   #noticeTimer: ReturnType<typeof setTimeout> | undefined;
   #events = 0;
@@ -164,6 +179,24 @@ class App {
     await this.attempt(() => api.saveSettings(this.settings));
   }
 
+  /** Shows a scene above the game, or nothing. */
+  async showInGame(scene: Scene | null) {
+    const id = scene && {
+      plugin: scene.plugin.details.id,
+      page: scene.page,
+      variant: scene.variant,
+    };
+    if (await this.attempt(() => api.showInGame(id))) {
+      this.settings.inGame.scene = id;
+    }
+  }
+
+  async setInGameShortcut(shortcut: string) {
+    if (await this.attempt(() => api.setInGameShortcut(shortcut))) {
+      this.settings.inGame.shortcut = shortcut;
+    }
+  }
+
   /** Installs the plugin that the user was shown. */
   install({ id, name }: PluginDetails): Promise<boolean> {
     return this.attempt(async () => {
@@ -200,6 +233,7 @@ class App {
     this.game = overview.game;
     this.sources = overview.sources;
     this.pcs = overview.pcs;
+    this.inGame = overview.inGame;
     this.simulation = overview.simulation;
     this.scenarios = overview.scenarios;
     this.plugins = overview.plugins;
@@ -212,6 +246,9 @@ class App {
     switch (news.type) {
       case "game":
         this.game = news.data;
+        break;
+      case "inGame":
+        this.inGame = news.data;
         break;
       case "plugins":
         this.plugins = news.data;
@@ -273,7 +310,7 @@ export function scenesOf(plugin: PluginView): Scene[] {
     .flatMap((page) => {
       const key = `${plugin.details.id}/${page.name}`;
       const scene: Scene = { key, plugin, page: page.name, variant: null, title: page.title };
-      if (page.variants.length === 0) return [scene];
+      if (page.variants.length === 0) return page.onlyVariants ? [] : [scene];
       return page.variants.map(({ id, title }) => ({
         ...scene,
         key: `${key}/${id}`,

@@ -55,6 +55,7 @@
     "linux": {
       "deb": {
         "depends": ["libatomic1", "libstdc++6"],
+        "recommends": ["libgtk-layer-shell0"],
         "section": "games"
       }
     }

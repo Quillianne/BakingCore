@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Probe scene</title>
+<body style="margin: 0; color: #f0f">
+  <script type="module">
+    import { connect } from "/sdk.js";
+    const baking = await connect();
+    document.body.textContent = baking.role;
+  </script>
+</body>
