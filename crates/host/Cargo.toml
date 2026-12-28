@@ -31,6 +31,9 @@ tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
 tracing = "0.1.45"
 
+[target.'cfg(windows)'.dependencies]
+win32job = "2.1.0"
+
 [dev-dependencies]
 bakingcore-simulator.workspace = true
 tempfile = "3.27.0"
