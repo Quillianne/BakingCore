@@ -1,5 +1,6 @@
 //! Other PCs, as the interface receives them.
 
+use bakingcore_api::{names::Name, rpc::SuggestedPc};
 use bakingcore_link::{
     Link, LinkError, Listening, Nearby, Network, PairError, Peer, PeerStatus, Permissions,
     interfaces,
@@ -25,6 +26,18 @@ pub struct Pcs {
     /// To type on the other PC too, while it is shown.
     pub code: Option<PairingCode>,
     pub linked: Vec<Pc>,
+    /// PCs that plugins know. The user still has to type their code.
+    pub suggested: Vec<SuggestedPcView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestedPcView {
+    /// Which plugin suggests it.
+    pub plugin: String,
+    pub name: String,
+    pub address: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,7 +125,7 @@ pub struct NearbyPc {
     pub address: String,
 }
 
-pub fn describe(link: &Link) -> Pcs {
+pub fn describe(link: &Link, suggested: Vec<(Name, SuggestedPc)>) -> Pcs {
     let status = link.listening();
     Pcs {
         name: link.name(),
@@ -131,6 +144,14 @@ pub fn describe(link: &Link) -> Pcs {
             expires_at: pairing.expires_at,
         }),
         linked: link.peers().into_iter().map(Pc::from).collect(),
+        suggested: suggested
+            .into_iter()
+            .map(|(plugin, pc)| SuggestedPcView {
+                plugin: plugin.to_string(),
+                name: pc.name,
+                address: pc.address,
+            })
+            .collect(),
     }
 }
 

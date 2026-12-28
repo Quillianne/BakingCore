@@ -14,6 +14,14 @@
   const known = $derived(new Set(app.pcs?.linked.map((pc) => pc.id)));
   const nearby = $derived(app.nearby.filter((pc) => !known.has(pc.id)));
 
+  /** Those of plugins, which no search on this network finds. */
+  const suggested = $derived(
+    (app.pcs?.suggested ?? []).map((pc) => ({
+      ...pc,
+      from: app.plugin(pc.plugin)?.details.name ?? pc.plugin,
+    })),
+  );
+
   // Without a search, the address can still be typed.
   $effect(() => {
     app.nearby = [];
@@ -50,6 +58,23 @@
       {/each}
     </div>
   </div>
+  {#if suggested.length > 0}
+    <div>
+      <p class="soft">{t.suggested}</p>
+      <div class="row">
+        {#each suggested as pc (`${pc.plugin} ${pc.address}`)}
+          <button
+            class="button"
+            aria-pressed={address === pc.address}
+            title={pc.from}
+            onclick={() => (address = pc.address)}
+          >
+            {pc.name}
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
   <label class="field">
     {t.address}<input type="text" placeholder={t.addressHint} bind:value={address} />
   </label>

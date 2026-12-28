@@ -211,6 +211,7 @@ export const en = {
     linkText:
       "On the other PC, open this same page, let other PCs link to it and show a code. Then copy here what it shows.",
     nearby: "Seen on this network",
+    suggested: "Suggested by your plugins",
     searching: "Looking for PCs on this network…",
     addressHint: "PC name or IP address",
     code: "Code",

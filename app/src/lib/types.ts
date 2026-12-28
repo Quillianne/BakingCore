@@ -119,7 +119,17 @@ reachProblem: string | null, networks: Array<NetworkView>,
 /**
  * To type on the other PC too, while it is shown.
  */
-code: PairingCode | null, linked: Array<Pc>, };
+code: PairingCode | null, linked: Array<Pc>, 
+/**
+ * PCs that plugins know. The user still has to type their code.
+ */
+suggested: Array<SuggestedPcView>, };
+
+export type SuggestedPcView = { 
+/**
+ * Which plugin suggests it.
+ */
+plugin: string, name: string, address: string, };
 
 export type Reach = { "type": "all" } | { "type": "tailscale" } | { "type": "network", name: string, };
 
