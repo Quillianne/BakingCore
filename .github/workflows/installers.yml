@@ -2,8 +2,9 @@ name: Installers
 
 # Builds the installers and tries them. Nothing is published.
 on:
-  pull_request:
-    paths:
+  push:
+    branches: [main]
+    paths: &paths
       - .github/workflows/installers.yml
       - Cargo.lock
       - Cargo.toml
@@ -13,6 +14,8 @@ on:
       - app/scripts/**
       - app/src-tauri/**
       - crates/host/src/process.rs
+  pull_request:
+    paths: *paths
   workflow_call:
   workflow_dispatch:
 
@@ -54,7 +57,7 @@ jobs:
           sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkit2gtk-driver xvfb
       - run: rustup toolchain install
       # Never for a release, which must only contain what it has just built.
-      - if: github.event_name == 'pull_request'
+      - if: github.ref_type != 'tag'
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -69,7 +72,7 @@ jobs:
       - run: node e2e/installed/build-old.mjs
       - run: npm run installer
       # Before the tests, so that trying again after a failure is quick.
-      - if: github.event_name == 'pull_request'
+      - if: github.ref_type != 'tag'
         uses: actions/cache/save@v6
         with:
           path: |
