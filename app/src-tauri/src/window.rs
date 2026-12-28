@@ -14,7 +14,7 @@ use tauri::{
 };
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{backend::Backend, settings::Theme, view::News};
+use crate::{backend::Backend, pcs::NearbyPc, settings::Theme, view::News};
 
 const MAIN: &str = "main";
 const TRAY: &str = "main";
@@ -45,6 +45,11 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         })
         .build()?;
     Ok(())
+}
+
+/// Tells the interface about PCs found on the network.
+pub fn send_nearby(app: &AppHandle, nearby: Vec<NearbyPc>) {
+    let _ = app.emit_to(MAIN, NEWS, News::Nearby(nearby));
 }
 
 pub fn show(app: &AppHandle) {
@@ -130,6 +135,8 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
         ..SubscribeOptions::default()
     });
     let mut plugins = backend.plugin_changes.subscribe();
+    let mut pcs = backend.pc_changes.subscribe();
+    let mut sources = backend.core.watch_sources();
     let mut journal = backend.journal.changes();
     let mut last_entry = 0;
     let hidden = || {
@@ -148,6 +155,10 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
                 None => return,
             },
             Ok(()) = plugins.changed() => News::Plugins(backend.plugins().await),
+            Ok(()) = pcs.changed() => News::Pcs(backend.pcs().await),
+            Ok(()) = sources.changed() => {
+                News::Sources(sources.borrow_and_update().clone())
+            }
             Ok(()) = journal.changed() => {
                 journal.borrow_and_update();
                 let entries = backend.journal.after(last_entry);

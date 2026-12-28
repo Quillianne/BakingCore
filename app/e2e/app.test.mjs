@@ -41,6 +41,18 @@ test("shows a simulated match", async () => {
   await until(() => app.run(`return !document.querySelector("main table")`));
 });
 
+test("shows a code to link another PC", async () => {
+  await app.click("nav button", "Autres PC");
+  await app.run(`
+    const select = document.querySelector("main select");
+    select.value = "1";
+    select.dispatchEvent(new Event("change", { bubbles: true }));`);
+  await app.click("main button", "Afficher un code");
+  const code = () => app.run(`return document.querySelector("main output")?.textContent ?? ""`);
+  await until(async () => /^\d{4}-\d{4}$/.test(await code()));
+  await app.click("main button", "Masquer le code");
+});
+
 test("the page of a plugin cannot reach the app", async () => {
   await app.click(".tools button", "Probe panel");
   await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));

@@ -62,16 +62,30 @@ pub struct SubscribeOptions {
 /// Receives updates, in the order they happened. Dropping it unsubscribes.
 #[derive(Debug)]
 pub struct Subscription {
-    pub(crate) mailbox: Arc<Mailbox>,
+    mailbox: Arc<Mailbox>,
+    states_held: bool,
 }
 
 impl Subscription {
+    pub(crate) fn new(mailbox: Arc<Mailbox>) -> Self {
+        Self {
+            mailbox,
+            states_held: false,
+        }
+    }
+
+    /// While held, states do not come and keep replacing one another. Events
+    /// still come. For a reader that sends them further, and has to wait.
+    pub fn hold_states(&mut self, held: bool) {
+        self.states_held = held;
+    }
+
     /// Waits for the next update. Returns `None` once the core has stopped.
     ///
     /// Safe to use in `select!`: nothing is lost if the wait is abandoned.
     pub async fn next(&mut self) -> Option<Update> {
         loop {
-            let wait_until = match self.mailbox.take(Instant::now()) {
+            let wait_until = match self.mailbox.take(Instant::now(), self.states_held) {
                 Take::Ready(update) => return Some(update),
                 Take::Closed => return None,
                 Take::Wait(until) => until,
@@ -160,7 +174,7 @@ impl Mailbox {
         self.notify.notify_one();
     }
 
-    fn take(&self, now: Instant) -> Take {
+    fn take(&self, now: Instant, states_held: bool) -> Take {
         let mut content = self.lock();
         if content.lost > 0 {
             return Take::Ready(Update::Lost(std::mem::take(&mut content.lost)));
@@ -170,6 +184,7 @@ impl Mailbox {
         let next_state = content
             .states
             .iter()
+            .filter(|_| !states_held)
             .filter(|(_, slot)| slot.next_allowed.is_none_or(|allowed| allowed <= now))
             .filter_map(|(source, slot)| Some((slot.waiting.as_ref()?.0, source.clone())))
             .min();
@@ -192,7 +207,7 @@ impl Mailbox {
             content
                 .states
                 .values()
-                .filter(|slot| slot.waiting.is_some())
+                .filter(|slot| !states_held && slot.waiting.is_some())
                 .filter_map(|slot| slot.next_allowed)
                 .min(),
         )
@@ -210,13 +225,11 @@ mod tests {
     use crate::model::{Connection, EventKind};
 
     fn subscription(state_interval: Duration) -> Subscription {
-        Subscription {
-            mailbox: Arc::new(Mailbox::new(SubscribeOptions {
-                sources: Sources::All,
-                state_interval,
-                raw: false,
-            })),
-        }
+        Subscription::new(Arc::new(Mailbox::new(SubscribeOptions {
+            sources: Sources::All,
+            state_interval,
+            raw: false,
+        })))
     }
 
     fn event(at: u64) -> Update {
@@ -280,6 +293,28 @@ mod tests {
             Some(Update::State { .. })
         ));
         assert!(start.elapsed() >= interval);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn holds_states_and_lets_events_through() {
+        let mut subscription = subscription(Duration::ZERO);
+        let mailbox = Arc::clone(&subscription.mailbox);
+        let local = SourceId::local();
+        subscription.hold_states(true);
+        mailbox.put_state(&local, &state(Connection::Searching));
+        mailbox.put(event(1));
+        assert_eq!(subscription.next().await, Some(event(1)));
+        let nothing = tokio::time::timeout(Duration::from_secs(1), subscription.next()).await;
+        assert!(nothing.is_err());
+
+        let latest = state(Connection::Connected);
+        mailbox.put_state(&local, &latest);
+        subscription.hold_states(false);
+        let expected = Update::State {
+            source: local,
+            state: latest,
+        };
+        assert_eq!(subscription.next().await, Some(expected));
     }
 
     #[tokio::test]

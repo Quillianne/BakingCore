@@ -3,11 +3,11 @@
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
 
-  type Simple = "match" | "plugins" | "overlays" | "journal" | "settings";
+  type Simple = "match" | "plugins" | "overlays" | "pcs" | "journal" | "settings";
 
   const t = $derived(app.t);
   const game = $derived(
-    app.simulation ? "simulated" : app.game.connection === "connected" ? "connected" : "searching",
+    app.simulation && !app.otherPc ? "simulated" : app.game.connection === "connected" ? "connected" : "searching",
   );
 
   function isCurrent(view: View): boolean {
@@ -34,7 +34,7 @@
 <nav>
   <div class="brand"><Logo />BakingCore</div>
 
-  {#each ["match", "plugins", "overlays"] as const as name (name)}
+  {#each ["match", "plugins", "overlays", "pcs"] as const as name (name)}
     {@render link({ name }, name, t.nav[name])}
   {/each}
 
@@ -55,7 +55,12 @@
     {@render link({ name }, name, t.nav[name])}
   {/each}
 
-  <p class="game {game}">{t.game[game]}</p>
+  <p class="game {game}">
+    <span>
+      {t.game[game]}
+      {#if app.otherPc}<br /><span class="soft">{app.otherPc.name}</span>{/if}
+    </span>
+  </p>
 </nav>
 
 <style>

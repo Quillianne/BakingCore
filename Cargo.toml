@@ -18,6 +18,7 @@ bakingcore-api = { path = "crates/api" }
 bakingcore = { path = "crates/core" }
 bakingcore-host = { path = "crates/host" }
 bakingcore-overlay = { path = "app/overlay" }
+bakingcore-link = { path = "crates/link" }
 bakingcore-protocol = { path = "crates/protocol" }
 bakingcore-simulator = { path = "crates/simulator" }
 

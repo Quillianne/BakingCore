@@ -1,13 +1,15 @@
-import type { GameEvent, GameState } from "../../../sdk/typescript/src/rl.ts";
+import type { GameEvent, GameState, SourceInfo } from "../../../sdk/typescript/src/rl.ts";
 import { api, onNews, toProblem } from "./api";
 import { en, type Texts } from "./i18n/en";
 import { fr } from "./i18n/fr";
 import type {
   Entry,
   Installation,
+  NearbyPc,
   News,
   Overview,
   PageView,
+  Pcs,
   PluginView,
   Problem,
   Settings,
@@ -15,7 +17,7 @@ import type {
 } from "./types";
 
 export type View =
-  | { name: "match" | "plugins" | "overlays" | "journal" | "settings" }
+  | { name: "match" | "plugins" | "overlays" | "pcs" | "journal" | "settings" }
   | { name: "plugin"; plugin: string }
   | { name: "panel"; plugin: string; page: string };
 
@@ -43,6 +45,8 @@ interface Notice {
   problem: Problem | null;
 }
 
+/** The name of the game of this PC in the core. */
+export const LOCAL = "local";
 const KEPT_EVENTS = 40;
 const KEPT_ENTRIES = 1000;
 const NOTICE_TIME = 5000;
@@ -52,6 +56,8 @@ class App {
   ready = $state(false);
   view = $state<View>({ name: "match" });
   notice = $state<Notice | null>(null);
+  /** An open dialog covers the page, so it shows the notices itself. */
+  inDialog = $state(false);
 
   version = $state("");
   system = $state("");
@@ -64,6 +70,9 @@ class App {
   });
   // Replaced as a whole ten times per second, so it need not be observed deeply.
   game = $state.raw<GameState>({ connection: "searching", match: null });
+  sources = $state.raw<SourceInfo[]>([]);
+  pcs = $state.raw<Pcs | null>(null);
+  nearby = $state.raw<NearbyPc[]>([]);
   simulation = $state<Simulation | null>(null);
   scenarios = $state<string[]>([]);
   plugins = $state.raw<PluginView[]>([]);
@@ -78,6 +87,11 @@ class App {
     return navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en";
   });
   readonly t: Texts = $derived(this.locale === "fr" ? fr : en);
+
+  /** The game shown, unless it is the one of this PC. */
+  readonly otherPc = $derived(
+    this.sources.find((source) => source.active && source.id !== LOCAL) ?? null,
+  );
 
   readonly panels = $derived(this.#pages("panel"));
   readonly scenes = $derived(this.plugins.filter(isActive).flatMap(scenesOf));
@@ -171,6 +185,8 @@ class App {
     this.problem = overview.problem;
     this.settings = overview.settings;
     this.game = overview.game;
+    this.sources = overview.sources;
+    this.pcs = overview.pcs;
     this.simulation = overview.simulation;
     this.scenarios = overview.scenarios;
     this.plugins = overview.plugins;
@@ -184,6 +200,19 @@ class App {
         break;
       case "plugins":
         this.plugins = news.data;
+        break;
+      case "sources": {
+        const before = this.otherPc?.id;
+        this.sources = news.data;
+        // What happened belongs to the match of the other PC.
+        if (this.otherPc?.id !== before) this.feed = [];
+        break;
+      }
+      case "pcs":
+        this.pcs = news.data;
+        break;
+      case "nearby":
+        this.nearby = news.data;
         break;
       case "event":
         this.feed = [{ number: ++this.#events, event: news.data }, ...this.feed].slice(

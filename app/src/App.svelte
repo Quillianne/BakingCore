@@ -7,6 +7,7 @@
   import Match from "./pages/Match.svelte";
   import Overlays from "./pages/Overlays.svelte";
   import Panels from "./pages/Panels.svelte";
+  import Pcs from "./pages/Pcs.svelte";
   import Plugin from "./pages/Plugin.svelte";
   import Plugins from "./pages/Plugins.svelte";
   import Settings from "./pages/Settings.svelte";
@@ -59,6 +60,8 @@
                 <Plugins />
               {:else if app.view.name === "overlays"}
                 <Overlays />
+              {:else if app.view.name === "pcs"}
+                <Pcs />
               {:else if app.view.name === "journal"}
                 <Journal />
               {:else}
@@ -71,7 +74,7 @@
     {/if}
   </main>
 </div>
-<Notice />
+{#if !app.inDialog}<Notice />{/if}
 
 <style>
   .layout {

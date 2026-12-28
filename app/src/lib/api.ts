@@ -1,11 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  Allowed,
   Installation,
   News,
   Overview,
   PluginDetails,
   Problem,
+  Reach,
   Settings,
   Simulation,
 } from "./types";
@@ -39,6 +41,19 @@ export const api = {
 
   startSimulation: (simulation: Simulation) => invoke<void>("start_simulation", { simulation }),
   stopSimulation: () => invoke<void>("stop_simulation"),
+
+  setActiveGame: (source: string) => invoke<void>("set_active_game", { source }),
+  nameThisPc: (name: string) => invoke<void>("name_this_pc", { name }),
+  openToPcs: (reach: Reach | null) => invoke<void>("open_to_pcs", { reach }),
+  showCode: (allowed: Allowed) => invoke<void>("show_code", { allowed }),
+  hideCode: () => invoke<void>("hide_code"),
+  linkPc: (address: string, code: string, allowed: Allowed) =>
+    invoke<void>("link_pc", { address, code, allowed }),
+  allowPc: (pc: string, allowed: Allowed) => invoke<void>("allow_pc", { pc, allowed }),
+  renamePc: (pc: string, name: string) => invoke<void>("rename_pc", { pc, name }),
+  movePc: (pc: string, address: string | null) => invoke<void>("move_pc", { pc, address }),
+  forgetPc: (pc: string) => invoke<void>("forget_pc", { pc }),
+  searchPcs: (active: boolean) => invoke<void>("search_pcs", { active }),
 };
 
 export function onNews(action: (news: News) => void) {

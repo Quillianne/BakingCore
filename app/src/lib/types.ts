@@ -1,6 +1,6 @@
 // Written by src-tauri/src/types.rs. Do not edit.
 
-import type { GameEvent, GameState } from "../../../sdk/typescript/src/rl.ts";
+import type { GameEvent, GameState, SourceInfo } from "../../../sdk/typescript/src/rl.ts";
 
 /**
  * Everything the interface shows when it opens.
@@ -9,7 +9,15 @@ export type Overview = { version: string, system: string,
 /**
  * Why there are no plugins, if the app could not start.
  */
-problem: Problem | null, settings: Settings, game: GameState, simulation: Simulation | null, 
+problem: Problem | null, settings: Settings, game: GameState, 
+/**
+ * The games that can be followed, here and on other PCs.
+ */
+sources: Array<SourceInfo>, 
+/**
+ * Absent if the app could not start.
+ */
+pcs: Pcs | null, simulation: Simulation | null, 
 /**
  * Matches that can be simulated.
  */
@@ -18,7 +26,7 @@ scenarios: Array<string>, plugins: Array<PluginView>, journal: Array<Entry>, };
 /**
  * What changes afterwards.
  */
-export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "journal", "data": Array<Entry> } | { "type": "downloaded", "data": boolean };
+export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "journal", "data": Array<Entry> } | { "type": "downloaded", "data": boolean };
 
 export type Simulation = { scenario: string, speed: number, };
 
@@ -88,6 +96,75 @@ file: string | null, enabled: boolean, packetRate: number,
  */
 hasBackup: boolean, problem: Problem | null, };
 
+/**
+ * This PC and those linked to it.
+ */
+export type Pcs = { 
+/**
+ * Name of this PC, as the others see it.
+ */
+name: string, 
+/**
+ * From where other PCs can reach this one. Nothing is open without it.
+ */
+reach: Reach | null, 
+/**
+ * To type on the other PC.
+ */
+addresses: Array<string>, 
+/**
+ * Why the others cannot reach this PC, although it was asked.
+ */
+reachProblem: string | null, networks: Array<NetworkView>, 
+/**
+ * To type on the other PC too, while it is shown.
+ */
+code: PairingCode | null, linked: Array<Pc>, };
+
+export type Reach = { "type": "all" } | { "type": "tailscale" } | { "type": "network", name: string, };
+
+export type NetworkView = { name: string, tailscale: boolean, };
+
+export type PairingCode = { code: string, 
+/**
+ * Milliseconds since the Unix epoch.
+ */
+expiresAt: number, };
+
+export type Pc = { id: string, name: string, 
+/**
+ * Without one, the other PC is the one that connects.
+ */
+address: string | null, allowed: Allowed, status: PcStatus, };
+
+/**
+ * What this PC and another do for each other. Each decides for itself.
+ */
+export type Allowed = { 
+/**
+ * The other PC receives the match played here.
+ */
+shareGame: boolean, 
+/**
+ * It can also send commands to the game.
+ */
+acceptCommands: boolean, 
+/**
+ * This PC receives the match played there.
+ */
+followGame: boolean, };
+
+export type PcStatus = { "type": "connected", 
+/**
+ * The other PC lets this one follow its match.
+ */
+sharesGame: boolean, } | { "type": "waiting" } | { "type": "unreachable" } | { "type": "wrongPc" } | { "type": "forgotten" } | { "type": "wrongVersion" };
+
+/**
+ * A PC seen on the same network, not linked yet.
+ */
+export type NearbyPc = { id: string, name: string, address: string, };
+
 export type Settings = { language: Language, theme: Theme, 
 /**
  * Closing the window leaves the app in the tray, so that plugins and the
@@ -109,4 +186,4 @@ export type Theme = "system" | "dark" | "light";
  */
 export type Problem = { code: Code, detail: string, };
 
-export type Code = "portInUse" | "notStarted" | "notAPlugin" | "wrongApi" | "invalidPlugin" | "notTheGame" | "noBackup" | "file" | "other";
+export type Code = "portInUse" | "notStarted" | "notAPlugin" | "wrongApi" | "invalidPlugin" | "notTheGame" | "noBackup" | "pcAddress" | "pcUnreachable" | "pcNotPairing" | "pcCodeRefused" | "pcItself" | "pcVersion" | "file" | "other";

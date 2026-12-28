@@ -22,6 +22,17 @@ const COMMANDS: &[&str] = &[
     "restore_game_file",
     "start_simulation",
     "stop_simulation",
+    "set_active_game",
+    "name_this_pc",
+    "open_to_pcs",
+    "show_code",
+    "hide_code",
+    "link_pc",
+    "allow_pc",
+    "rename_pc",
+    "move_pc",
+    "forget_pc",
+    "search_pcs",
 ];
 
 fn main() {
