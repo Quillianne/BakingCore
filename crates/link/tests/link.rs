@@ -20,7 +20,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
     sync::watch,
-    time::{sleep, timeout},
+    time::{Instant, sleep, sleep_until, timeout},
 };
 
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -230,9 +230,15 @@ async fn carry(
     bytes_per_second: Option<u64>,
 ) {
     let mut buffer = [0; 1024];
+    let mut free = Instant::now();
     while let Ok(length @ 1..) = from.read(&mut buffer).await {
         if let Some(rate) = bytes_per_second {
-            sleep(Duration::from_secs_f64(length as f64 / rate as f64)).await;
+            // Follows the clock, as pauses last more or less than asked from one
+            // system to another.
+            free = free.max(Instant::now()) + Duration::from_secs_f64(length as f64 / rate as f64);
+            while Instant::now() < free {
+                sleep_until(free).await;
+            }
         }
         if to.write_all(&buffer[..length]).await.is_err() {
             return;
