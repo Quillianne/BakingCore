@@ -20,6 +20,7 @@ use tokio::{
 use crate::{
     address::{Address, InvalidAddress},
     connect,
+    discovery::{Discovery, DiscoveryError},
     identity::{Identity, IdentityError, PeerId},
     listen,
     network::Listening,
@@ -330,6 +331,13 @@ impl Link {
         }
     }
 
+    /// Looks for PCs that wait for connections on the same local network, while
+    /// the user chooses one. Those reached through Tailscale do not show up:
+    /// their address has to be typed.
+    pub fn discover(&self) -> Result<Discovery, DiscoveryError> {
+        Discovery::start(self.id().clone())
+    }
+
     /// Shows a code to type on the other PC, together with one of the addresses
     /// of [`listening`](Self::listening). It works once, for ten minutes, and
     /// replaces the previous one. `permissions` will apply to the PC that uses
@@ -540,6 +548,26 @@ impl Shared {
         })?;
         self.bring_to_life(id);
         Ok(())
+    }
+
+    /// Remembers where a PC was found, if it moved.
+    pub(crate) fn keep_address(&self, id: &PeerId, address: &Address) {
+        let address = address.to_string();
+        let moved = {
+            let state = self.lock();
+            let known = state.saved.peer(id).and_then(|peer| peer.address.as_ref());
+            known.is_some_and(|known| *known != address)
+        };
+        if moved {
+            let kept = self.edit(|saved| {
+                if let Some(peer) = saved.peer_mut(id) {
+                    peer.address = Some(address);
+                }
+            });
+            if let Err(error) = kept {
+                tracing::warn!(%error, "the new address of a PC was not kept");
+            }
+        }
     }
 
     /// Follows the game of a paired PC if asked, and connects to it.

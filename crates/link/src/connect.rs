@@ -10,8 +10,10 @@ use tokio::{
 
 use crate::{
     address::Address,
+    discovery,
     identity::{Channel, PeerId},
     link::{PairError, Permissions, Problem, Shared},
+    network::is_home_address,
     pairing::Exchange,
     session,
     store::clean,
@@ -21,6 +23,8 @@ use crate::{
 const PATIENCE: Duration = Duration::from_secs(8);
 const FIRST_RETRY: Duration = Duration::from_secs(1);
 const LAST_RETRY: Duration = Duration::from_secs(15);
+/// Failures in a row before looking for the PC elsewhere on the network.
+const FAILURES_BEFORE_SEARCH: u32 = 3;
 
 async fn in_time<T>(action: impl Future<Output = io::Result<T>>) -> io::Result<T> {
     timeout(PATIENCE, action)
@@ -64,6 +68,7 @@ pub(crate) async fn keep_connected(shared: Arc<Shared>, peer: PeerId, number: u6
     let mut changes = shared.changes();
     let mut tried: Option<(String, Instant)> = None;
     let mut pause = FIRST_RETRY;
+    let mut failures = 0;
     loop {
         changes.borrow_and_update();
         let address = {
@@ -99,10 +104,21 @@ pub(crate) async fn keep_connected(shared: Arc<Shared>, peer: PeerId, number: u6
         let Some(text) = address else { continue };
         if next.is_none() {
             pause = FIRST_RETRY;
+            failures = 0;
         }
         let start = Instant::now();
-        let outcome = match text.parse() {
-            Ok(address) => connect(&shared, &peer, &address).await,
+        let outcome = match text.parse::<Address>() {
+            Ok(address) => {
+                // At home, a PC may get another address after a restart.
+                let moved = if failures >= FAILURES_BEFORE_SEARCH && is_home_address(&address.host)
+                {
+                    failures = 0;
+                    discovery::find(&shared.identity.id, &peer).await
+                } else {
+                    None
+                };
+                connect(&shared, &peer, &moved.unwrap_or(address)).await
+            }
             Err(error) => Err(Problem::Unreachable(format!("{error}"))),
         };
         if start.elapsed() > LAST_RETRY {
@@ -110,6 +126,7 @@ pub(crate) async fn keep_connected(shared: Arc<Shared>, peer: PeerId, number: u6
         }
         tried = Some((text, Instant::now() + pause));
         pause = (pause * 2).min(LAST_RETRY);
+        failures = if outcome.is_ok() { 0 } else { failures + 1 };
         if let Err(problem) = outcome {
             let news = {
                 let mut state = shared.lock();
@@ -141,7 +158,10 @@ async fn connect(shared: &Arc<Shared>, peer: &PeerId, address: &Address) -> Resu
         _ => return Err(unreachable(unexpected())),
     };
     match shared.register(peer, true, reached, &name) {
-        Some(registered) => session::run(channel, registered).await,
+        Some(registered) => {
+            shared.keep_address(peer, address);
+            session::run(channel, registered).await
+        }
         None => Ok(()),
     }
 }

@@ -15,7 +15,7 @@ use tokio::{
     time::{sleep, timeout},
 };
 
-use crate::{connect, link::Shared};
+use crate::{connect, discovery::Announcement, link::Shared};
 
 /// Networks come and go, for instance when a VPN starts.
 const CHECK_EVERY: Duration = Duration::from_secs(5);
@@ -35,6 +35,8 @@ pub(crate) async fn run(shared: Arc<Shared>) {
     let mut tasks = JoinSet::new();
     let mut open: HashMap<IpAddr, Open> = HashMap::new();
     let strangers = Arc::new(Semaphore::new(MOST_STRANGERS));
+    let mut announced = (Vec::new(), String::new());
+    let mut _announcement = None;
     loop {
         changes.borrow_and_update();
         let listening = shared.lock().saved.listening.clone();
@@ -76,6 +78,15 @@ pub(crate) async fn run(shared: Arc<Shared>) {
 
         let mut bound: Vec<_> = open.values().map(|open| open.address).collect();
         bound.sort();
+        let name = shared.lock().saved.name.clone();
+        if announced != (bound.clone(), name.clone()) {
+            // Without it, an address can still be typed.
+            _announcement = Announcement::start(&shared.identity.id, &name, &bound)
+                .inspect_err(|error| tracing::warn!(%error, "this PC is not announced"))
+                .ok()
+                .flatten();
+            announced = (bound.clone(), name);
+        }
         let news = {
             let mut state = shared.lock();
             let news = state.bound != bound || state.listen_problem != problem;

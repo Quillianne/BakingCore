@@ -4,7 +4,7 @@
 //! vouches for them: pairing does. The fingerprint of the certificate is then
 //! enough to recognise the PC, whatever its name or address.
 
-use std::{fmt, sync::Arc};
+use std::{fmt, str::FromStr, sync::Arc};
 
 use rustls::{
     ClientConfig, DigitallySignedStruct, DistinguishedName, ServerConfig, SignatureScheme,
@@ -30,7 +30,7 @@ const EXPORTER_LABEL: &[u8] = b"EXPORTER-bakingcore-pairing";
 
 /// Recognises a PC: the SHA-256 fingerprint of its certificate.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(transparent)]
+#[serde(try_from = "String", into = "String")]
 pub struct PeerId(String);
 
 impl PeerId {
@@ -44,7 +44,38 @@ impl PeerId {
 
     /// How the core and the plugins call the game of this PC.
     pub fn source(&self) -> SourceId {
-        SourceId(format!("pc-{}", &self.0[..self.0.len().min(12)]))
+        SourceId(format!("pc-{}", &self.0[..12]))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the identifier of a PC has 64 hexadecimal digits")]
+pub struct InvalidPeerId;
+
+impl FromStr for PeerId {
+    type Err = InvalidPeerId;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let valid = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+        if text.len() == 64 && text.bytes().all(valid) {
+            Ok(Self(text.into()))
+        } else {
+            Err(InvalidPeerId)
+        }
+    }
+}
+
+impl TryFrom<String> for PeerId {
+    type Error = InvalidPeerId;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        text.parse()
+    }
+}
+
+impl From<PeerId> for String {
+    fn from(id: PeerId) -> Self {
+        id.0
     }
 }
 

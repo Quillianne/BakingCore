@@ -611,6 +611,44 @@ async fn remembers_everything_after_a_restart() {
     assert_eq!(stream.peer(&id).name, "Living room");
 }
 
+/// Multicast does not work everywhere tests run.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn finds_pcs_on_the_same_network() {
+    let game = Pc::waiting("Gaming").await;
+    let stream = Pc::new("Stream");
+    let mut discovery = stream.link.discover().unwrap();
+    let seen = async |discovery: &mut bakingcore_link::Discovery| {
+        let nearby = timeout(PATIENCE, discovery.next()).await.unwrap().unwrap();
+        let game = nearby.into_iter().find(|pc| pc.id == *game.link.id());
+        game.map(|pc| (pc.name, pc.addresses))
+    };
+    let expected = ("Gaming".to_owned(), vec![game.address().to_string()]);
+    while seen(&mut discovery).await.as_ref() != Some(&expected) {}
+    game.link.listen(None).unwrap();
+    while seen(&mut discovery).await.is_some() {}
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn finds_a_paired_pc_that_moved() {
+    let game = Pc::waiting("Gaming").await;
+    let stream = Pc::new("Stream");
+    let id = stream.pair_with(&game, SHARE, FOLLOW).await;
+    let before = game.address();
+    game.link.listen(None).unwrap();
+    game.until(|link| link.listening().addresses.is_empty())
+        .await;
+    // Another PC got the old address.
+    let other = Pc::new("Other");
+    other.wait_on(before.port()).await;
+    game.wait_on(0).await;
+    stream
+        .until(|_| stream.peer(&id).address == Some(game.address().to_string()))
+        .await;
+    stream.until_connected(&id).await;
+}
+
 #[tokio::test]
 async fn opens_no_port_unless_asked() {
     let pc = Pc::new("Alone");

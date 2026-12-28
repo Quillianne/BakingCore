@@ -76,7 +76,7 @@ pub fn interfaces() -> Vec<Interface> {
 }
 
 /// Link-local IPv6 addresses mean nothing without the name of an interface.
-fn is_useful(address: &IpAddr) -> bool {
+pub(crate) fn is_useful(address: &IpAddr) -> bool {
     let link_local = match address {
         IpAddr::V4(address) => address.is_link_local(),
         IpAddr::V6(address) => address.is_unicast_link_local(),
@@ -117,6 +117,12 @@ impl Network {
     }
 }
 
+/// Whether an address only means something on the network at home, where a PC
+/// may get another one tomorrow.
+pub(crate) fn is_home_address(host: &str) -> bool {
+    matches!(host.parse(), Ok(IpAddr::V4(address)) if address.is_private() || address.is_loopback())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,6 +156,13 @@ mod tests {
         let one = Network::Address("127.0.0.1".parse().unwrap());
         assert_eq!(pick(one), ["127.0.0.1"]);
         assert!(pick(Network::Interface("gone".into())).is_empty());
+    }
+
+    #[test]
+    fn knows_home_addresses() {
+        assert!(is_home_address("192.168.1.5"));
+        assert!(!is_home_address("100.64.0.7"));
+        assert!(!is_home_address("studio"));
     }
 
     #[test]

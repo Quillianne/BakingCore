@@ -117,7 +117,7 @@ mod tests {
     use super::*;
 
     fn id(text: &str) -> PeerId {
-        serde_json::from_value(text.into()).unwrap()
+        text.repeat(64).parse().unwrap()
     }
 
     /// Runs an exchange, and says whether each side believes the other.
@@ -142,7 +142,7 @@ mod tests {
     #[test]
     fn nobody_can_stand_in_the_middle() {
         // Each side sees the certificate of the one in the middle.
-        assert_eq!(run(["12345678"; 2], ["m", "m"], [1, 1]), [false, false]);
+        assert_eq!(run(["12345678"; 2], ["c", "c"], [1, 1]), [false, false]);
         assert_eq!(run(["12345678"; 2], ["b", "a"], [1, 2]), [false, false]);
     }
 

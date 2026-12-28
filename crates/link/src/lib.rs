@@ -25,6 +25,7 @@
 
 mod address;
 mod connect;
+mod discovery;
 mod identity;
 mod link;
 mod listen;
@@ -35,6 +36,7 @@ mod store;
 mod wire;
 
 pub use address::{Address, DEFAULT_PORT, InvalidAddress};
+pub use discovery::{Discovery, DiscoveryError, Nearby};
 pub use identity::PeerId;
 pub use link::{
     Link, LinkError, ListenStatus, PairError, PairingCode, Peer, PeerStatus, Permissions, Problem,
