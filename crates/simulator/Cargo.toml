@@ -24,3 +24,4 @@ tracing = "0.1.45"
 
 [dev-dependencies]
 bakingcore.workspace = true
+tokio = { version = "1.55.1", features = ["rt-multi-thread"] }

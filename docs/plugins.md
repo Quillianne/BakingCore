@@ -1,0 +1,228 @@
+# Write a plugin
+
+A plugin is a folder with a `baking.json` file. It can hold:
+
+- a **process**, in JavaScript or as a program in any language, that follows the
+  game and answers other plugins;
+- **panels**, web pages shown in the app;
+- **scenes**, web pages shown in OBS or above the game;
+- **contracts**, which describe what it offers to other plugins;
+- **extensions**, which it adds to a place that another plugin opened.
+
+Everything is optional. [`goal-counter`](../examples/goal-counter) has a process
+and a contract. [`goal-overlay`](../examples/goal-overlay) only has pages, and
+uses what the first one provides.
+
+## Try the examples
+
+You need Rust, and Node.js 22 or later. The game is not needed: `baking dev`
+simulates a match.
+
+```sh
+npm ci --prefix sdk/typescript
+npm install --prefix examples/goal-counter
+cargo run -- dev examples/goal-counter examples/goal-overlay
+```
+
+This prints the address of each page. Open them in a browser, or add the scene
+to OBS as a browser source. When you save a file, its plugin starts again and its
+pages reload.
+
+- `--scenario overtime` and `--speed 10` choose the match, as with `simulate`.
+- `--game` follows the real game.
+- `baking check <folder>` looks for mistakes in `baking.json` and in the
+  contracts, without running anything.
+
+The SDK is not published on npm yet, which is why the example refers to its
+folder.
+
+## `baking.json`
+
+```json
+{
+  "id": "quillianne.session",
+  "name": "Session",
+  "version": "1.0.0",
+  "api": 1,
+  "author": "Quillianne",
+  "license": "MIT",
+  "logic": { "node": "dist/main.js" },
+  "pages": {
+    "main": { "kind": "scene", "title": "Session", "file": "main.html" }
+  },
+  "provides": ["contracts/session.json"],
+  "uses": { "example.goals": "1.0" }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Unique name with at least one dot, such as `author.plugin` |
+| `name`, `description`, `author` | Shown to users. `description` is optional |
+| `version` | Version of the plugin, such as `1.2.0` |
+| `api` | Version of the plugin API: `1` |
+| `license` | [SPDX identifier](https://spdx.org/licenses/) |
+| `access` | What the plugin uses on the computer, and why. It informs the user and blocks nothing |
+| `logic` | `{ "node": "main.js" }`, or `{ "executable": { "windows": "a.exe", "linux": "a" } }` |
+| `web` | The folder of the pages, `web` by default. Nothing else is served |
+| `pages` | Panels and scenes. `file` is relative to `web` |
+| `provides` | Contract files |
+| `uses` | Contracts it needs, with the lowest version that is enough |
+| `extends` | Entries added to the places of other plugins |
+
+A plugin has the same rights on the computer as any program the user starts.
+There is no sandbox.
+
+## The process
+
+```js
+import { connect } from "@bakingcore/sdk";
+
+const baking = await connect();
+
+baking.game.onState((state) => { /* score, clock, players... */ }, { maxRate: 10 });
+baking.game.onEvent((event) => {
+  if (event.type === "goalScored") baking.log.info("Goal!");
+});
+
+await baking.ready();
+```
+
+Call `ready` once everything is set up: other plugins' calls wait until then. A
+process that is not ready after 20 seconds is stopped. One that crashes starts
+again, up to five times in a row.
+
+The types in [`rl.ts`](../sdk/typescript/src/rl.ts) describe the state and the
+events. `baking.storage` keeps values between two launches, and the folder named
+by the `BAKING_DATA` environment variable is there for files.
+
+[`echo.rs`](../sdk/rust/examples/echo.rs) shows the same thing in Rust. For
+another language, see [the protocol](plugin-protocol.md).
+
+## Pages
+
+A page imports the SDK from the app, with no build step:
+
+```html
+<script type="module">
+  import { connect } from "/sdk.js";
+  const baking = await connect();
+</script>
+```
+
+Use relative addresses for the page's own files. It reconnects by itself when the
+app restarts.
+
+The address of a scene may be seen on a stream. This is why scenes have fewer
+rights:
+
+| | Process | Panel | Scene |
+| --- | --- | --- | --- |
+| Follow the game, contracts and extensions | yes | yes | yes |
+| Call functions | yes | yes | only those marked `"scene": true` |
+| Send commands to the game | yes | yes | no |
+| Use the storage | yes | yes | no |
+| Publish values and answer calls | yes | no | no |
+| Get and renew the addresses of its scenes | yes | yes | no |
+| Set the variants of its scenes | yes | no | no |
+
+### Several scenes from one page
+
+An editor lets the user make scenes that `baking.json` cannot know. The process
+gives the list, and each scene gets its own address:
+
+```js
+await baking.pages.setVariants("main", [
+  { id: "match", title: "During the match" },
+  { id: "break", title: "Between matches" },
+]);
+```
+
+The page reads `baking.variant` to know which one it shows. The app keeps the
+list between launches and offers these scenes instead of the page alone. Scenes
+that stay in the list keep their address, and those that leave it are closed.
+`baking.pages.address("main", "match")` gives the address, and `renewAddress`
+replaces it when it was seen on stream. Panels can call these two as well.
+
+## Offer something to other plugins
+
+A contract is a file that says what others can use, with
+[JSON Schemas](https://json-schema.org). The app checks every value against it.
+
+```json
+{
+  "name": "example.goals",
+  "version": "1.0",
+  "data": {
+    "count": { "type": "object", "required": ["blue", "orange"] }
+  },
+  "functions": {
+    "reset": { "description": "Goes back to zero." }
+  },
+  "points": {
+    "sounds": { "type": "object", "required": ["file"] }
+  }
+}
+```
+
+The provider lists the file in `provides`, then:
+
+```js
+await baking.publish("example.goals@1/count", { blue: 1, orange: 0 });
+baking.handle("example.goals@1/reset", (input, caller) => { /* ... */ });
+```
+
+Another plugin adds `"uses": { "example.goals": "1.0" }`, then:
+
+```js
+baking.watch("example.goals@1/count", ({ blue, orange }) => { /* ... */ });
+await baking.call("example.goals@1/reset");
+```
+
+- `1` in `example.goals@1` is the major version. Raise the minor version when you
+  add something, and the major one when you change or remove something.
+- A plugin whose contract is missing does not run. To run without it, write
+  `{ "version": "1.0", "optional": true }`.
+- Only one active plugin can provide a contract. Anyone can write another
+  provider for the same one.
+
+### Extensions
+
+A **point** is a place where other plugins add entries, for example the elements
+an overlay editor can show. An entry is plain data in `baking.json`, so it works
+even without a process:
+
+```json
+"extends": [
+  { "point": "example.goals@1/sounds", "entry": { "file": "horn.ogg" } }
+]
+```
+
+The plugin that opened the place receives all the entries, and again at each
+change. `baseUrl` is where the files of the other plugin's `web` folder are. It
+is different each time that plugin is loaded, so an update of its files counts as
+a change too:
+
+```js
+baking.extensions("example.goals@1/sounds", (entries) => {
+  for (const { plugin, baseUrl, entry } of entries) {
+    console.log(plugin, baseUrl + entry.file);
+  }
+});
+```
+
+An element that runs inside your page may need contracts that your manifest does
+not mention. Say which plugin it comes from, and the manifest of that plugin is
+checked instead:
+
+```js
+baking.watch("example.goals@1/count", listener, { for: plugin });
+await baking.call("example.goals@1/reset", null, { for: plugin });
+```
+
+This only works for plugins that extend a point you opened. The limits of scenes
+stay the same.
+
+## Licence
+
+The SDKs and the `bakingcore-api` crate are under the MIT licence.

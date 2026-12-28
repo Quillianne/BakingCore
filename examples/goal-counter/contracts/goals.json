@@ -1,0 +1,18 @@
+{
+  "name": "example.goals",
+  "version": "1.0",
+  "description": "Goals scored since the last reset.",
+  "data": {
+    "count": {
+      "type": "object",
+      "properties": {
+        "blue": { "type": "integer", "minimum": 0 },
+        "orange": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["blue", "orange"]
+    }
+  },
+  "functions": {
+    "reset": { "description": "Goes back to zero." }
+  }
+}

@@ -1,0 +1,757 @@
+//! One connection of a plugin's process, or of one of its pages.
+
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use axum::extract::ws::{Message, WebSocket};
+use bakingcore::{CommandError, Sources, SubscribeOptions, Update, model::SourceId};
+use bakingcore_api::rpc::{
+    Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
+    FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
+    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PageAddress, PageVariants, Role,
+    RpcError, StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code, params,
+};
+use futures_util::{
+    SinkExt, StreamExt,
+    stream::{SplitSink, SplitStream},
+};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::{
+    sync::{Notify, mpsc, oneshot, watch},
+    task::{AbortHandle, JoinSet},
+    time::{Instant, interval, timeout, timeout_at},
+};
+
+use crate::{
+    package::mismatch,
+    shared::{Identity, Shared, Status},
+    store::StoreError,
+};
+
+const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
+const PING_EVERY: Duration = Duration::from_secs(10);
+/// A client silent for this long, even to pings, is considered stuck.
+const SILENCE: Duration = Duration::from_secs(35);
+const QUEUE: usize = 256;
+const CALL_TIMEOUT: Duration = Duration::from_secs(10);
+const LONGEST_CALL: Duration = Duration::from_secs(60);
+const LONGEST_KEY: usize = 512;
+
+type Pending = HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>;
+
+pub(crate) struct Session {
+    pub(crate) identity: Identity,
+    outgoing: mpsc::Sender<Packet>,
+    /// Requests sent to the client, waiting for an answer. `None` once closed.
+    pending: Mutex<Option<Pending>>,
+    next_id: AtomicU64,
+    closing: Notify,
+}
+
+impl Session {
+    pub(crate) fn close(&self) {
+        self.closing.notify_one();
+    }
+
+    /// Tells the client something, unless it does not keep up.
+    pub(crate) fn notify(&self, method: &str, params: Value) {
+        let _ = self.outgoing.try_send(Packet::notification(method, params));
+    }
+
+    async fn request(&self, method: &str, params: Value) -> Result<Value, RpcError> {
+        let gone = || RpcError::new(code::UNAVAILABLE, "the plugin stopped");
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let (sender, answer) = oneshot::channel();
+        self.with_pending(|pending| pending.insert(id, sender))
+            .ok_or_else(gone)?;
+        // Forgets the request if nobody waits for its answer any more.
+        let _guard = Forget { session: self, id };
+        self.outgoing
+            .send(Packet::request(id, method, params))
+            .await
+            .map_err(|_| gone())?;
+        answer.await.map_err(|_| gone())?
+    }
+
+    fn with_pending<T>(&self, action: impl FnOnce(&mut Pending) -> T) -> Option<T> {
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        pending.as_mut().map(action)
+    }
+}
+
+struct Forget<'a> {
+    session: &'a Session,
+    id: u64,
+}
+
+impl Drop for Forget<'_> {
+    fn drop(&mut self) {
+        self.session
+            .with_pending(|pending| pending.remove(&self.id));
+    }
+}
+
+/// Follows a connection from its first message to its end.
+pub(crate) async fn serve(mut socket: WebSocket, shared: Arc<Shared>) {
+    let identity = match timeout(HELLO_TIMEOUT, greet(&mut socket, &shared)).await {
+        Ok(Some(identity)) => identity,
+        _ => return,
+    };
+    let (outgoing, queue) = mpsc::channel(QUEUE);
+    let session = Arc::new(Session {
+        identity,
+        outgoing,
+        pending: Mutex::new(Some(Pending::new())),
+        next_id: AtomicU64::new(1),
+        closing: Notify::new(),
+    });
+    shared.lock().sessions.push(Arc::clone(&session));
+
+    let (sink, stream) = socket.split();
+    let mut client = Client {
+        shared: Arc::clone(&shared),
+        session: Arc::clone(&session),
+        tasks: JoinSet::new(),
+        subscriptions: HashMap::new(),
+        next_subscription: 1,
+        start: None,
+    };
+    tokio::select! {
+        () = write(sink, queue) => {}
+        () = client.read(stream) => {}
+        () = session.closing.notified() => {}
+    }
+
+    let mut state = shared.lock();
+    state.sessions.retain(|other| !Arc::ptr_eq(other, &session));
+    if session.identity.role == Role::Logic
+        && let Some(plugin) = state.plugins.get(&session.identity.plugin)
+    {
+        plugin.ready.send_if_modified(|ready| {
+            let current = ready.as_ref().is_some_and(|r| Arc::ptr_eq(r, &session));
+            if current {
+                *ready = None;
+            }
+            current
+        });
+    }
+    drop(state);
+    // Those who wait for an answer learn that it will not come.
+    let mut pending = session
+        .pending
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    *pending = None;
+}
+
+/// Reads `hello` and answers it.
+async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<Identity> {
+    let packet = loop {
+        match socket.recv().await?.ok()? {
+            Message::Text(text) => break Packet::parse(&text).ok()?,
+            Message::Close(_) => return None,
+            _ => {}
+        }
+    };
+    let id = packet.id.unwrap_or_default();
+    let outcome = if packet.method.as_deref() == Some("hello") {
+        params::<Hello>(packet.params).and_then(|hello| {
+            if hello.protocol != PROTOCOL {
+                return Err(RpcError::new(
+                    code::INVALID_REQUEST,
+                    format!("this app speaks version {PROTOCOL} of the protocol"),
+                ));
+            }
+            shared
+                .identify(&hello.token)
+                .ok_or_else(|| RpcError::new(code::FORBIDDEN, "this token opens nothing"))
+        })
+    } else {
+        Err(RpcError::new(
+            code::INVALID_REQUEST,
+            "the first message must be `hello`",
+        ))
+    };
+    let answer = outcome.as_ref().map_err(RpcError::clone).map(|identity| {
+        to_value(&Welcome {
+            plugin: identity.plugin.clone(),
+            role: identity.role,
+            version: env!("CARGO_PKG_VERSION").into(),
+            variant: identity.variant.clone(),
+        })
+    });
+    let text = Packet::answer(id, answer).encode();
+    socket.send(Message::text(text)).await.ok()?;
+    outcome.ok()
+}
+
+async fn write(mut sink: SplitSink<WebSocket, Message>, mut queue: mpsc::Receiver<Packet>) {
+    let mut pings = interval(PING_EVERY);
+    loop {
+        let message = tokio::select! {
+            packet = queue.recv() => match packet {
+                Some(packet) => Message::text(packet.encode()),
+                None => return,
+            },
+            _ = pings.tick() => Message::Ping(Default::default()),
+        };
+        if !matches!(timeout(SILENCE, sink.send(message)).await, Ok(Ok(()))) {
+            return;
+        }
+    }
+}
+
+struct Client {
+    shared: Arc<Shared>,
+    session: Arc<Session>,
+    /// Calls in progress and subscriptions, which end with the connection.
+    tasks: JoinSet<()>,
+    subscriptions: HashMap<u64, AbortHandle>,
+    next_subscription: u64,
+    /// Lets a new subscription begin, once the client knows its number.
+    start: Option<oneshot::Sender<()>>,
+}
+
+impl Client {
+    async fn read(&mut self, mut stream: SplitStream<WebSocket>) {
+        loop {
+            // Pongs come here too, so a healthy client is never silent.
+            let message = match timeout(SILENCE, stream.next()).await {
+                Ok(Some(Ok(message))) => message,
+                Ok(_) => return,
+                Err(_) => {
+                    tracing::warn!(plugin = %self.session.identity.plugin, "no longer answers");
+                    return;
+                }
+            };
+            let text = match message {
+                Message::Text(text) => text,
+                Message::Close(_) => return,
+                _ => continue,
+            };
+            // Tasks that ended are of no more use.
+            while self.tasks.try_join_next().is_some() {}
+            match Packet::parse(&text) {
+                Ok(packet) => self.receive(packet).await,
+                Err(error) => {
+                    let error = RpcError::new(code::INVALID_REQUEST, error.to_string());
+                    self.answer(Some(Value::Null), Err(error)).await;
+                }
+            }
+        }
+    }
+
+    async fn receive(&mut self, packet: Packet) {
+        let Some(method) = packet.method else {
+            // An answer to one of our requests.
+            if let Some(id) = packet.id.as_ref().and_then(Value::as_u64)
+                && let Some(Some(waiting)) = self.session.with_pending(|p| p.remove(&id))
+            {
+                let _ = waiting.send(match packet.error {
+                    Some(error) => Err(error),
+                    None => Ok(packet.result.unwrap_or_default()),
+                });
+            }
+            return;
+        };
+
+        // Calls to other plugins can last, so they do not hold the rest. What
+        // remains is quick and is done in order.
+        if method == "functions.call" {
+            let shared = Arc::clone(&self.shared);
+            let session = Arc::clone(&self.session);
+            self.tasks.spawn(async move {
+                let outcome = match params(packet.params) {
+                    Ok(call) => shared.call(&session.identity, call).await,
+                    Err(error) => Err(error),
+                };
+                if let Some(id) = packet.id {
+                    let _ = session.outgoing.send(Packet::answer(id, outcome)).await;
+                }
+            });
+            return;
+        }
+        let outcome = self.perform(&method, packet.params).await;
+        self.answer(packet.id, outcome).await;
+        if let Some(start) = self.start.take() {
+            let _ = start.send(());
+        }
+    }
+
+    /// Notifications get no answer, but their errors are worth a word.
+    async fn answer(&self, id: Option<Value>, outcome: Result<Value, RpcError>) {
+        match (id, outcome) {
+            (Some(id), outcome) => {
+                let _ = self
+                    .session
+                    .outgoing
+                    .send(Packet::answer(id, outcome))
+                    .await;
+            }
+            (None, Err(error)) => {
+                tracing::warn!(plugin = %self.session.identity.plugin, %error, "notification ignored");
+            }
+            (None, Ok(_)) => {}
+        }
+    }
+
+    async fn perform(&mut self, method: &str, input: Value) -> Result<Value, RpcError> {
+        let role = self.session.identity.role;
+        let plugin = self.session.identity.plugin.clone();
+        let refuse = || {
+            Err(RpcError::new(
+                code::FORBIDDEN,
+                format!("a {} cannot use `{method}`", role_name(role)),
+            ))
+        };
+
+        match method {
+            "ready" => {
+                if role != Role::Logic {
+                    return refuse();
+                }
+                if let Some(plugin) = self.shared.lock().plugins.get(&plugin) {
+                    plugin.ready.send_replace(Some(Arc::clone(&self.session)));
+                }
+                self.shared.set_status(&plugin, Status::Running);
+                Ok(Value::Null)
+            }
+            "unsubscribe" => {
+                let Subscribed { subscription } = params(input)?;
+                if let Some(task) = self.subscriptions.remove(&subscription) {
+                    task.abort();
+                }
+                Ok(Value::Null)
+            }
+
+            "game.subscribe" => self.game_subscribe(params(input)?),
+            "game.send" => {
+                if role == Role::Scene {
+                    return refuse();
+                }
+                let GameSend { source, command } = params(input)?;
+                let core = &self.shared.core;
+                let source = source
+                    .or_else(|| core.active())
+                    .ok_or_else(|| RpcError::new(code::NO_GAME, "no game is followed"))?;
+                core.send(&source, plugin.as_str(), command).await.map_err(
+                    |error| match error {
+                        CommandError::Invalid(error) => {
+                            RpcError::new(code::INVALID_PARAMS, error.to_string())
+                        }
+                        error => RpcError::new(code::NO_GAME, error.to_string()),
+                    },
+                )?;
+                Ok(Value::Null)
+            }
+
+            "data.publish" => {
+                if role != Role::Logic {
+                    return refuse();
+                }
+                self.publish(params(input)?)
+            }
+            "data.subscribe" => self.data_subscribe(params(input)?),
+            "extensions.subscribe" => self.extensions_subscribe(params(input)?),
+
+            "storage.get" | "storage.set" | "storage.delete" | "storage.keys" => {
+                if role == Role::Scene {
+                    return refuse();
+                }
+                self.storage(method, input).await
+            }
+            "pages.setVariants" => {
+                if role != Role::Logic {
+                    return refuse();
+                }
+                let PageVariants { page, variants } = params(input)?;
+                let shared = Arc::clone(&self.shared);
+                on_disk(move || {
+                    shared
+                        .set_variants(&plugin, &page, &variants)
+                        .map(|()| Value::Null)
+                })
+                .await
+            }
+            "pages.address" | "pages.renewAddress" => {
+                if role == Role::Scene {
+                    return refuse();
+                }
+                let PageAddress { page, variant } = params(input)?;
+                let shared = Arc::clone(&self.shared);
+                let renew = method == "pages.renewAddress";
+                on_disk(move || {
+                    let variant = variant.as_deref();
+                    let url = if renew {
+                        shared.renew_scene_url(&plugin, &page, variant)
+                    } else {
+                        shared.scene_url(&plugin, &page, variant)
+                    };
+                    Ok(Value::String(url?))
+                })
+                .await
+            }
+            "log" => {
+                let Log { level, message } = params(input)?;
+                let role = role_name(role);
+                match level {
+                    LogLevel::Debug => tracing::debug!(%plugin, role, "{message}"),
+                    LogLevel::Info => tracing::info!(%plugin, role, "{message}"),
+                    LogLevel::Warn => tracing::warn!(%plugin, role, "{message}"),
+                    LogLevel::Error => tracing::error!(%plugin, role, "{message}"),
+                }
+                Ok(Value::Null)
+            }
+            _ => Err(RpcError::new(
+                code::UNKNOWN_METHOD,
+                format!("there is no method `{method}`"),
+            )),
+        }
+    }
+
+    fn subscribe<F>(&mut self, task: impl FnOnce(u64, Notifier) -> F) -> Value
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let subscription = self.next_subscription;
+        self.next_subscription += 1;
+        let task = task(subscription, Notifier(self.session.outgoing.clone()));
+        let (start, started) = oneshot::channel();
+        self.start = Some(start);
+        let task = self.tasks.spawn(async move {
+            if started.await.is_ok() {
+                task.await;
+            }
+        });
+        self.subscriptions.insert(subscription, task);
+        to_value(&Subscribed { subscription })
+    }
+
+    fn game_subscribe(&mut self, options: GameSubscribe) -> Result<Value, RpcError> {
+        let sources = match options.source.as_str() {
+            "active" => Sources::Active,
+            "all" => Sources::All,
+            source => Sources::Only(SourceId(source.into())),
+        };
+        let states = options.max_rate != Some(0.0);
+        let state_interval = match options.max_rate {
+            Some(rate) if rate > 0.0 => Duration::try_from_secs_f64(1.0 / rate)
+                .map_err(|error| RpcError::new(code::INVALID_PARAMS, error.to_string()))?,
+            Some(0.0) => Duration::from_secs(1),
+            None => Duration::ZERO,
+            Some(_) => {
+                return Err(RpcError::new(
+                    code::INVALID_PARAMS,
+                    "`maxRate` cannot be negative",
+                ));
+            }
+        };
+        let mut updates = self.shared.core.subscribe(SubscribeOptions {
+            sources,
+            state_interval,
+            raw: options.raw,
+        });
+        Ok(self.subscribe(|subscription, notifier| async move {
+            while let Some(update) = updates.next().await {
+                let sent = match update {
+                    Update::State { .. } if !states => true,
+                    Update::State { source, state } => {
+                        let state = GameStateChanged {
+                            subscription,
+                            source,
+                            state: (*state).clone(),
+                        };
+                        notifier.send("game.state", &state).await
+                    }
+                    Update::Event { source, event } => {
+                        let event = GameHappened {
+                            subscription,
+                            source,
+                            event: (*event).clone(),
+                        };
+                        notifier.send("game.event", &event).await
+                    }
+                    Update::Raw { source, message } => {
+                        let raw = GameRaw {
+                            subscription,
+                            source,
+                            event: message.event.clone(),
+                            data: message.data.clone(),
+                        };
+                        notifier.send("game.raw", &raw).await
+                    }
+                    Update::Lost(count) => {
+                        let lost = GameLost {
+                            subscription,
+                            count,
+                        };
+                        notifier.send("game.lost", &lost).await
+                    }
+                };
+                if !sent {
+                    return;
+                }
+            }
+        }))
+    }
+
+    fn publish(&self, DataPublish { item, value }: DataPublish) -> Result<Value, RpcError> {
+        let plugin = &self.session.identity.plugin;
+        let provider = self.shared.provider(plugin, None, &item.contract)?;
+        let Some((_, contract)) = provider.filter(|(provider, _)| provider == plugin) else {
+            return Err(RpcError::new(
+                code::FORBIDDEN,
+                format!("{plugin} does not provide {}", item.contract),
+            ));
+        };
+        let schema = contract
+            .data
+            .get(&item.item)
+            .ok_or_else(|| no_such_item(&item))?;
+        if let Some(problem) = mismatch(schema, &value) {
+            return Err(RpcError::new(code::CONTRACT, format!("{item}: {problem}")));
+        }
+        self.shared
+            .data(&item, |data| data.send_replace(Some(Arc::new(value))));
+        Ok(Value::Null)
+    }
+
+    fn data_subscribe(
+        &mut self,
+        DataSubscribe { item, on_behalf_of }: DataSubscribe,
+    ) -> Result<Value, RpcError> {
+        let provider = self.shared.provider(
+            &self.session.identity.plugin,
+            on_behalf_of.as_ref(),
+            &item.contract,
+        )?;
+        if provider.is_some_and(|(_, contract)| !contract.data.contains_key(&item.item)) {
+            return Err(no_such_item(&item));
+        }
+        let mut values = self.shared.data(&item, watch::Sender::subscribe);
+        values.mark_changed();
+        Ok(self.subscribe(|subscription, notifier| async move {
+            // A slow reader skips values, and always ends up with the last one.
+            while values.changed().await.is_ok() {
+                let value = values.borrow_and_update().clone();
+                if let Some(value) = value {
+                    let changed = DataChanged {
+                        subscription,
+                        item: item.clone(),
+                        value: (*value).clone(),
+                    };
+                    if !notifier.send("data.changed", &changed).await {
+                        return;
+                    }
+                }
+            }
+        }))
+    }
+
+    fn extensions_subscribe(
+        &mut self,
+        ExtensionsSubscribe { point }: ExtensionsSubscribe,
+    ) -> Result<Value, RpcError> {
+        let provider =
+            self.shared
+                .provider(&self.session.identity.plugin, None, &point.contract)?;
+        if provider.is_some_and(|(_, contract)| !contract.points.contains_key(&point.item)) {
+            return Err(no_such_item(&point));
+        }
+        let mut resolutions = self.shared.resolution.subscribe();
+        resolutions.mark_changed();
+        Ok(self.subscribe(|subscription, notifier| async move {
+            let mut last = None;
+            while resolutions.changed().await.is_ok() {
+                let resolution = resolutions.borrow_and_update().clone();
+                let entries = resolution
+                    .extensions
+                    .get(&point)
+                    .cloned()
+                    .unwrap_or_default();
+                if last.as_ref() == Some(&entries) {
+                    continue;
+                }
+                last = Some(entries.clone());
+                let changed = ExtensionsChanged {
+                    subscription,
+                    point: point.clone(),
+                    entries,
+                };
+                if !notifier.send("extensions.changed", &changed).await {
+                    return;
+                }
+            }
+        }))
+    }
+
+    async fn storage(&self, method: &str, input: Value) -> Result<Value, RpcError> {
+        let check = |key: &str| {
+            let valid = !key.is_empty() && key.len() <= LONGEST_KEY;
+            valid.then_some(()).ok_or_else(|| {
+                RpcError::new(
+                    code::INVALID_PARAMS,
+                    format!("a key has between 1 and {LONGEST_KEY} bytes"),
+                )
+            })
+        };
+        let shared = Arc::clone(&self.shared);
+        let plugin = self.session.identity.plugin.clone();
+        let work: Box<dyn FnOnce() -> Result<Value, StoreError> + Send> = match method {
+            "storage.set" => {
+                let StorageSet { key, value } = params(input)?;
+                check(&key)?;
+                Box::new(move || {
+                    shared.storage.set(&plugin, &key, &value)?;
+                    Ok(Value::Null)
+                })
+            }
+            "storage.keys" => {
+                let StorageKeys { prefix } = params(input)?;
+                Box::new(move || Ok(json!(shared.storage.keys(&plugin, &prefix)?)))
+            }
+            _ => {
+                let StorageKey { key } = params(input)?;
+                check(&key)?;
+                if method == "storage.get" {
+                    Box::new(move || Ok(shared.storage.get(&plugin, &key)?.unwrap_or_default()))
+                } else {
+                    Box::new(move || Ok(shared.storage.delete(&plugin, &key)?.into()))
+                }
+            }
+        };
+        on_disk(|| work().map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))).await
+    }
+}
+
+/// The disk may be slow, which must not hold up everyone else.
+async fn on_disk(
+    work: impl FnOnce() -> Result<Value, RpcError> + Send + 'static,
+) -> Result<Value, RpcError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))?
+}
+
+/// Sends the updates of a subscription.
+struct Notifier(mpsc::Sender<Packet>);
+
+impl Notifier {
+    /// Waits when the client is slow. Returns `false` once it is gone.
+    async fn send(&self, method: &str, params: &impl Serialize) -> bool {
+        let packet = Packet::notification(method, to_value(params));
+        self.0.send(packet).await.is_ok()
+    }
+}
+
+impl Shared {
+    /// Calls a function of another plugin, waiting for it to start if needed.
+    async fn call(&self, caller: &Identity, call: FunctionCall) -> Result<Value, RpcError> {
+        let item = call.item;
+        let unavailable = |reason: &str| {
+            RpcError::new(
+                code::UNAVAILABLE,
+                format!("{item} is not available: {reason}"),
+            )
+        };
+        let (provider, contract) = self
+            .provider(&caller.plugin, call.on_behalf_of.as_ref(), &item.contract)?
+            .ok_or_else(|| unavailable("no active plugin provides it"))?;
+        let function = contract
+            .contract
+            .functions
+            .get(&item.item)
+            .ok_or_else(|| no_such_item(&item))?;
+        if caller.role == Role::Scene && !function.scene {
+            return Err(RpcError::new(
+                code::FORBIDDEN,
+                format!("{item} is not open to scenes"),
+            ));
+        }
+        if let Some(schema) = contract.inputs.get(&item.item)
+            && let Some(problem) = mismatch(schema, &call.input)
+        {
+            return Err(RpcError::new(
+                code::CONTRACT,
+                format!("input of {item}: {problem}"),
+            ));
+        }
+
+        let mut ready = {
+            let state = self.lock();
+            let plugin = state
+                .plugins
+                .get(&provider)
+                .ok_or_else(|| unavailable("its plugin was removed"))?;
+            if let Status::Failed { reason } = &plugin.status {
+                return Err(unavailable(reason));
+            }
+            plugin.ready.subscribe()
+        };
+        let invoke = FunctionInvoke {
+            item: item.clone(),
+            input: call.input,
+            caller: Caller {
+                plugin: caller.plugin.clone(),
+                role: caller.role,
+                on_behalf_of: call.on_behalf_of,
+            },
+        };
+        let allowed = call
+            .timeout_ms
+            .map_or(CALL_TIMEOUT, Duration::from_millis)
+            .min(LONGEST_CALL);
+        let answer = timeout_at(Instant::now() + allowed, async {
+            let session = ready
+                .wait_for(Option::is_some)
+                .await
+                .ok()
+                .and_then(|session| session.clone())
+                .ok_or_else(|| unavailable("its plugin was removed"))?;
+            session.request("functions.invoke", to_value(&invoke)).await
+        })
+        .await
+        .map_err(|_| RpcError::new(code::TIMEOUT, format!("{provider} did not answer in time")))?;
+
+        let output = answer.map_err(|error| match error.code {
+            code::UNAVAILABLE => error,
+            _ => RpcError::new(code::FAILED, error.message),
+        })?;
+        if let Some(schema) = contract.outputs.get(&item.item)
+            && let Some(problem) = mismatch(schema, &output)
+        {
+            return Err(RpcError::new(
+                code::CONTRACT,
+                format!("{provider} answered something unexpected to {item}: {problem}"),
+            ));
+        }
+        Ok(output)
+    }
+}
+
+fn no_such_item(item: &impl std::fmt::Display) -> RpcError {
+    RpcError::new(
+        code::UNKNOWN_ITEM,
+        format!("the contract has no `{item}` of this kind"),
+    )
+}
+
+fn role_name(role: Role) -> &'static str {
+    match role {
+        Role::Logic => "process",
+        Role::Panel => "panel",
+        Role::Scene => "scene",
+    }
+}
+
+fn to_value(value: &impl Serialize) -> Value {
+    // Everything sent holds only strings, numbers and lists.
+    serde_json::to_value(value).unwrap_or_default()
+}

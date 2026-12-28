@@ -1,0 +1,14 @@
+{
+  "id": "example.goal-overlay",
+  "name": "Goal overlay",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Shows the score and the goals of the session. It has no process of its own.",
+  "author": "Quillianne",
+  "license": "MIT",
+  "pages": {
+    "score": { "kind": "scene", "title": "Score", "file": "score.html" },
+    "settings": { "kind": "panel", "title": "Goals of the session", "file": "settings.html" }
+  },
+  "uses": { "example.goals": "1.0" }
+}

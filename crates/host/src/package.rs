@@ -1,0 +1,161 @@
+//! Reads a plugin from its folder.
+
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use bakingcore_api::manifest::{Contract, InvalidManifest, Logic, MANIFEST_FILE, Manifest};
+use jsonschema::Validator;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+#[derive(Debug, thiserror::Error)]
+pub enum PackageError {
+    #[error("{path}: {source}")]
+    Io { path: PathBuf, source: io::Error },
+    #[error("{path}: {source}")]
+    Json {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+    #[error("{path}: {source}")]
+    Invalid {
+        path: PathBuf,
+        source: InvalidManifest,
+    },
+    #[error("{path}: the schema of `{item}` is not valid: {message}")]
+    Schema {
+        path: PathBuf,
+        item: String,
+        message: String,
+    },
+    #[error("{0} is mentioned in the manifest but is missing")]
+    MissingFile(PathBuf),
+}
+
+/// A plugin whose files have been read and checked.
+#[derive(Debug)]
+pub struct Package {
+    pub folder: PathBuf,
+    pub manifest: Manifest,
+    pub contracts: Vec<Arc<LoadedContract>>,
+    /// Different each time the app reads the plugin again.
+    pub(crate) load: u64,
+}
+
+/// A contract with its schemas ready to use.
+#[derive(Debug)]
+pub struct LoadedContract {
+    pub contract: Contract,
+    pub(crate) data: BTreeMap<String, Validator>,
+    pub(crate) inputs: BTreeMap<String, Validator>,
+    pub(crate) outputs: BTreeMap<String, Validator>,
+    pub(crate) points: BTreeMap<String, Validator>,
+}
+
+impl Package {
+    pub fn load(folder: &Path) -> Result<Self, PackageError> {
+        let folder = std::path::absolute(folder).map_err(|source| PackageError::Io {
+            path: folder.to_owned(),
+            source,
+        })?;
+        let path = folder.join(MANIFEST_FILE);
+        let manifest: Manifest = read(&path)?;
+        manifest
+            .validate()
+            .map_err(|source| PackageError::Invalid { path, source })?;
+
+        // An executable for another system may well be absent.
+        let program = match &manifest.logic {
+            Some(Logic::Node(file)) => Some(file),
+            Some(Logic::Executable(programs)) => programs.current(),
+            None => None,
+        };
+        let pages = manifest
+            .pages
+            .values()
+            .map(|page| folder.join(manifest.web.as_str()).join(page.file.as_str()));
+        for file in program
+            .map(|file| folder.join(file.as_str()))
+            .into_iter()
+            .chain(pages)
+        {
+            if !file.is_file() {
+                return Err(PackageError::MissingFile(file));
+            }
+        }
+
+        let contracts = manifest
+            .provides
+            .iter()
+            .map(|file| LoadedContract::load(&folder.join(file.as_str())).map(Arc::new))
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            folder,
+            manifest,
+            contracts,
+            load: 0,
+        })
+    }
+}
+
+impl LoadedContract {
+    fn load(path: &Path) -> Result<Self, PackageError> {
+        let contract: Contract = read(path)?;
+        contract
+            .validate()
+            .map_err(|source| PackageError::Invalid {
+                path: path.to_owned(),
+                source,
+            })?;
+        let compile = |schemas: Vec<(&String, &Value)>| {
+            schemas
+                .into_iter()
+                .map(|(item, schema)| {
+                    jsonschema::validator_for(schema)
+                        .map(|validator| (item.clone(), validator))
+                        .map_err(|error| PackageError::Schema {
+                            path: path.to_owned(),
+                            item: item.clone(),
+                            message: error.to_string(),
+                        })
+                })
+                .collect::<Result<BTreeMap<_, _>, _>>()
+        };
+        let functions = &contract.functions;
+        Ok(Self {
+            data: compile(contract.data.iter().collect())?,
+            inputs: compile(functions.iter().map(|(n, f)| (n, &f.input)).collect())?,
+            outputs: compile(functions.iter().map(|(n, f)| (n, &f.output)).collect())?,
+            points: compile(contract.points.iter().collect())?,
+            contract,
+        })
+    }
+}
+
+/// Says what is wrong with a value, or nothing if it fits.
+pub(crate) fn mismatch(validator: &Validator, value: &Value) -> Option<String> {
+    let error = validator.iter_errors(value).next()?;
+    let place = error.instance_path().to_string();
+    Some(if place.is_empty() {
+        error.to_string()
+    } else {
+        format!("at {place}: {error}")
+    })
+}
+
+fn read<T: DeserializeOwned>(path: &Path) -> Result<T, PackageError> {
+    let bytes = fs::read(path).map_err(|source| PackageError::Io {
+        path: path.to_owned(),
+        source,
+    })?;
+    // Editors on Windows may add this mark at the beginning.
+    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+    serde_json::from_slice(bytes).map_err(|source| PackageError::Json {
+        path: path.to_owned(),
+        source,
+    })
+}

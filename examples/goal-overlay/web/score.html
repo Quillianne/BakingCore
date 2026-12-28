@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Score</title>
+  <style>
+    body { margin: 0; font: 700 32px system-ui, sans-serif; color: white; }
+    #score { display: inline-flex; gap: 16px; padding: 12px 24px; background: #111c; border-radius: 0 0 12px 0; }
+    small { font-size: 16px; font-weight: 400; align-self: center; }
+  </style>
+  <div id="score" hidden>
+    <span id="blue"></span><span id="clock"></span><span id="orange"></span>
+    <small id="session"></small>
+  </div>
+  <script type="module">
+    import { connect } from "/sdk.js";
+
+    const baking = await connect();
+    const show = (id, text) => (document.getElementById(id).textContent = text);
+
+    baking.game.onState(({ match }) => {
+      document.getElementById("score").hidden = !match;
+      if (!match) return;
+      for (const team of match.teams) {
+        const id = team.number === 0 ? "blue" : "orange";
+        show(id, team.score);
+        document.getElementById(id).style.color = team.primaryColor;
+      }
+      const { seconds, overtime } = match.clock;
+      const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+      show("clock", overtime ? `+${time}` : time);
+    }, { maxRate: 10 });
+
+    baking.watch("example.goals@1/count", ({ blue, orange }) => {
+      show("session", `Session ${blue} - ${orange}`);
+    });
+  </script>
+</html>

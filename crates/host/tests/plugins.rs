@@ -1,0 +1,668 @@
+//! The example plugins and a few broken ones, run by the real host and fed by
+//! the simulator. Needs Node.js.
+
+use std::{
+    collections::VecDeque,
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use bakingcore::{Core, GameAddress, model::SourceId};
+use bakingcore_api::{
+    names::Name,
+    rpc::{Packet, RpcError, code},
+};
+use bakingcore_host::{Block, Host, HostError, HostOptions, Status};
+use bakingcore_simulator::{Options, Program, Scenario, Simulator};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tokio::{net::TcpStream, time::timeout};
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async,
+    tungstenite::{Message, client::IntoClientRequest},
+};
+
+const PATIENCE: Duration = Duration::from_secs(25);
+
+struct Bench {
+    folder: tempfile::TempDir,
+    core: Core,
+    host: Host,
+}
+
+impl Bench {
+    async fn new() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let core = Core::new();
+        let host = start(&core, folder.path()).await;
+        Self { folder, core, host }
+    }
+
+    /// Copies an example and gives it the SDK, as `npm install` would.
+    fn example(&self, name: &str) -> PathBuf {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let target = self.folder.path().join("sources").join(name);
+        copy(&root.join("../../examples").join(name), &target);
+        self.add_sdk(&target);
+        target
+    }
+
+    /// Writes a small plugin.
+    fn plugin(&self, id: &str, manifest: Value, script: &str) -> PathBuf {
+        let folder = self.folder.path().join("sources").join(id);
+        let mut full = json!({
+            "id": id, "name": id, "version": "1.0.0", "api": 1, "author": "a", "license": "MIT",
+            "logic": { "node": "main.mjs" }
+        });
+        full.as_object_mut()
+            .unwrap()
+            .extend(manifest.as_object().unwrap().clone());
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("baking.json"), full.to_string()).unwrap();
+        fs::write(folder.join("main.mjs"), script).unwrap();
+        self.add_sdk(&folder);
+        folder
+    }
+
+    fn add_sdk(&self, plugin: &Path) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let sdk = plugin.join("node_modules/@bakingcore/sdk");
+        fs::create_dir_all(&sdk).unwrap();
+        fs::copy(root.join("assets/sdk.js"), sdk.join("index.js")).unwrap();
+        fs::write(
+            sdk.join("package.json"),
+            r#"{ "name": "@bakingcore/sdk", "type": "module", "exports": "./index.js" }"#,
+        )
+        .unwrap();
+    }
+
+    async fn wait_for(&self, plugin: &Name, wanted: impl Fn(&Status) -> bool) -> Status {
+        let mut changes = self.host.changes();
+        let wait = async {
+            loop {
+                let status = self.host.status(plugin).expect("the plugin exists");
+                if wanted(&status) {
+                    return status;
+                }
+                changes.changed().await.unwrap();
+            }
+        };
+        timeout(PATIENCE, wait).await.unwrap_or_else(|_| {
+            panic!("{plugin} stays {:?}", self.host.status(plugin));
+        })
+    }
+
+    async fn running(&self, plugin: &Name) {
+        self.wait_for(plugin, |status| *status == Status::Running)
+            .await;
+    }
+}
+
+async fn start(core: &Core, folder: &Path) -> Host {
+    let options = HostOptions {
+        port: 0,
+        ..HostOptions::new(folder.join("data"))
+    };
+    Host::start(core.clone(), options).await.unwrap()
+}
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        // Left by `npm install`, and full of links.
+        if entry.file_name() == "node_modules" {
+            continue;
+        }
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// A page, seen from the server.
+struct Page {
+    socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    next_id: u64,
+    /// Notifications that came while waiting for an answer.
+    early: VecDeque<Packet>,
+}
+
+impl Page {
+    async fn open(url: &str) -> Self {
+        let mut page = Self::connect(url).await;
+        let (_, token) = url.split_once("#token=").unwrap();
+        page.request("hello", json!({ "token": token, "protocol": 1 }))
+            .await
+            .unwrap();
+        page
+    }
+
+    async fn connect(url: &str) -> Self {
+        let address = url.strip_prefix("http://").unwrap();
+        let (host, _) = address.split_once('/').unwrap();
+        let (socket, _) = connect_async(format!("ws://{host}/api")).await.unwrap();
+        Self {
+            socket,
+            next_id: 0,
+            early: VecDeque::new(),
+        }
+    }
+
+    async fn request(&mut self, method: &str, params: Value) -> Result<Value, RpcError> {
+        self.next_id += 1;
+        let id = self.next_id;
+        let packet = Packet::request(id, method, params);
+        self.socket
+            .send(Message::text(packet.encode()))
+            .await
+            .unwrap();
+        loop {
+            let packet = self.receive().await.expect("the connection is open");
+            if packet.id == Some(id.into()) {
+                return match packet.error {
+                    Some(error) => Err(error),
+                    None => Ok(packet.result.unwrap()),
+                };
+            }
+            self.early.push_back(packet);
+        }
+    }
+
+    async fn call(&mut self, item: &str, input: Value) -> Result<Value, RpcError> {
+        self.request("functions.call", json!({ "item": item, "input": input }))
+            .await
+    }
+
+    async fn receive(&mut self) -> Option<Packet> {
+        loop {
+            let message = timeout(PATIENCE, self.socket.next())
+                .await
+                .expect("nothing comes")?;
+            match message.ok()? {
+                Message::Text(text) => return Some(Packet::parse(&text).unwrap()),
+                Message::Close(_) => return None,
+                _ => {}
+            }
+        }
+    }
+
+    /// Waits for a notification whose parameters suit.
+    async fn until(&mut self, method: &str, wanted: impl Fn(&Value) -> bool) -> Value {
+        let wait = async {
+            loop {
+                let packet = match self.early.pop_front() {
+                    Some(packet) => packet,
+                    None => self.receive().await.expect("the connection is open"),
+                };
+                if packet.method.as_deref() == Some(method) && wanted(&packet.params) {
+                    return packet.params;
+                }
+            }
+        };
+        timeout(PATIENCE, wait).await.expect("it never comes")
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scene_shows_what_another_plugin_counts() {
+    let bench = Bench::new().await;
+    let options = Options {
+        tcp_port: 0,
+        websocket_port: 0,
+        speed: 40.0,
+        packet_rate: 60,
+        wait_for_client: true,
+        ..Options::default()
+    };
+    let scenario = Scenario::built_in("overtime").unwrap();
+    let simulator = Simulator::start(Program::Scenario(scenario), options)
+        .await
+        .unwrap();
+
+    let counter = bench.example("goal-counter");
+    let counter = bench.host.install(&counter).await.unwrap();
+    let overlay = bench.example("goal-overlay");
+    let overlay = bench.host.install(&overlay).await.unwrap();
+    bench.running(&counter).await;
+
+    let mut scene = Page::open(&bench.host.scene_url(&overlay, "score", None).unwrap()).await;
+    scene
+        .request("game.subscribe", json!({ "maxRate": 10 }))
+        .await
+        .unwrap();
+    scene
+        .request("data.subscribe", json!({ "item": "example.goals@1/count" }))
+        .await
+        .unwrap();
+    let address = GameAddress {
+        websocket_port: Some(simulator.websocket_port()),
+        ..GameAddress::default()
+    };
+    bench.core.follow(SourceId::local(), address).unwrap();
+    scene
+        .until("game.state", |p| p["state"]["match"]["phase"] == "playing")
+        .await;
+    // Two goals during the match and one in overtime, each replayed once.
+    let total = json!({ "blue": 1, "orange": 2 });
+    scene
+        .until("data.changed", |params| params["value"] == total)
+        .await;
+
+    // Its address may leak, so a scene has few rights.
+    let refused = [
+        scene.call("example.goals@1/reset", Value::Null).await,
+        scene.request("storage.keys", json!({})).await,
+        scene
+            .request(
+                "game.send",
+                json!({ "command": { "Command": "SetMatchPaused", "Data": { "bPaused": true } } }),
+            )
+            .await,
+        scene
+            .request(
+                "data.publish",
+                json!({ "item": "example.goals@1/count", "value": total }),
+            )
+            .await,
+    ];
+    for answer in refused {
+        assert_eq!(answer.unwrap_err().code, code::FORBIDDEN);
+    }
+
+    // The count outlives the app.
+    bench.host.stop().await;
+    let host = start(&bench.core, bench.folder.path()).await;
+    let mut panel = Page::open(&host.panel_url(&overlay, "settings").unwrap()).await;
+    panel
+        .request("data.subscribe", json!({ "item": "example.goals@1/count" }))
+        .await
+        .unwrap();
+    panel
+        .until("data.changed", |params| params["value"] == total)
+        .await;
+    panel
+        .call("example.goals@1/reset", Value::Null)
+        .await
+        .unwrap();
+    panel
+        .until("data.changed", |params| params["value"]["orange"] == 0)
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_follow_those_they_need() {
+    let bench = Bench::new().await;
+    let overlay = bench.example("goal-overlay");
+    let overlay = bench.host.install(&overlay).await.unwrap();
+    assert!(matches!(
+        bench.host.status(&overlay),
+        Some(Status::Blocked(Block::Missing { .. }))
+    ));
+
+    let counter = bench.example("goal-counter");
+    let counter = bench.host.install(&counter).await.unwrap();
+    assert_eq!(bench.host.status(&overlay), Some(Status::Running));
+    bench.running(&counter).await;
+
+    let url = bench.host.scene_url(&overlay, "score", None).unwrap();
+    let mut scene = Page::open(&url).await;
+    bench.host.set_enabled(&counter, false).await.unwrap();
+    assert_eq!(bench.host.status(&counter), Some(Status::Disabled));
+    assert!(scene.receive().await.is_none(), "the scene must be closed");
+
+    bench.host.set_enabled(&counter, true).await.unwrap();
+    bench.running(&counter).await;
+    assert_eq!(bench.host.scene_url(&overlay, "score", None).unwrap(), url);
+    Page::open(&url).await;
+
+    bench.host.uninstall(&counter).await.unwrap();
+    assert_eq!(bench.host.plugins().len(), 1);
+    assert!(matches!(
+        bench.host.set_enabled(&counter, true).await,
+        Err(HostError::UnknownPlugin(_))
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_that_crashes_is_restarted_then_left_alone() {
+    let bench = Bench::new().await;
+    let folder = bench.plugin("test.crash", json!({}), "process.exit(3);");
+    let crash = bench.host.install(&folder).await.unwrap();
+    bench
+        .wait_for(&crash, |s| matches!(s, Status::Restarting { .. }))
+        .await;
+
+    // The others do not notice.
+    let counter = bench.example("goal-counter");
+    let counter = bench.host.install(&counter).await.unwrap();
+    bench.running(&counter).await;
+
+    let status = bench
+        .wait_for(&crash, |s| matches!(s, Status::Failed { .. }))
+        .await;
+    assert!(matches!(status, Status::Failed { reason } if reason.contains('3')));
+    assert_eq!(bench.host.status(&counter), Some(Status::Running));
+}
+
+const CALLS: &str = r#"
+import { connect } from "@bakingcore/sdk";
+const baking = await connect();
+baking.handle("test.calls@1/double", (n) => n * 2);
+baking.handle("test.calls@1/lie", () => "not a number");
+baking.handle("test.calls@1/fail", () => { throw new Error("no luck"); });
+baking.handle("test.calls@1/hang", () => new Promise(() => {}));
+baking.handle("test.calls@1/die", () => process.exit(1));
+baking.handle("test.calls@1/publishWrong", () =>
+  baking.publish("test.calls@1/value", "text").then(() => 0, (error) => error.code));
+await baking.ready();
+"#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn calls_between_plugins_always_end() {
+    let bench = Bench::new().await;
+    let folder = bench.plugin(
+        "test.calls",
+        json!({
+            "provides": ["calls.json"],
+            "pages": { "test": { "kind": "panel", "title": "Test", "file": "index.html" } }
+        }),
+        CALLS,
+    );
+    let number = json!({ "output": { "type": "number" } });
+    let contract = json!({
+        "name": "test.calls", "version": "1.0",
+        "data": { "value": { "type": "number" } },
+        "functions": {
+            "double": { "input": { "type": "number" }, "output": { "type": "number" } },
+            "lie": number, "fail": number, "hang": number, "die": number,
+            "publishWrong": number, "absent": number
+        }
+    });
+    fs::write(folder.join("calls.json"), contract.to_string()).unwrap();
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/index.html"), "").unwrap();
+    let id = bench.host.install(&folder).await.unwrap();
+
+    // Called at once: the call waits for the plugin to be ready.
+    let mut page = Page::open(&bench.host.panel_url(&id, "test").unwrap()).await;
+    assert_eq!(
+        page.call("test.calls@1/double", json!(21)).await,
+        Ok(json!(42))
+    );
+    assert_eq!(
+        page.call("test.calls@1/publishWrong", Value::Null).await,
+        Ok(json!(code::CONTRACT))
+    );
+    for (item, input, expected) in [
+        ("test.calls@1/double", json!("text"), code::CONTRACT),
+        ("test.calls@1/lie", Value::Null, code::CONTRACT),
+        ("test.calls@1/fail", Value::Null, code::FAILED),
+        ("test.calls@1/absent", Value::Null, code::FAILED),
+        ("test.calls@1/unknown", Value::Null, code::UNKNOWN_ITEM),
+        ("test.other@1/double", json!(1), code::UNKNOWN_ITEM),
+        ("test.calls@1/die", Value::Null, code::UNAVAILABLE),
+    ] {
+        let error = page.call(item, input).await.unwrap_err();
+        assert_eq!(error.code, expected, "{item}: {error}");
+    }
+    let hang = json!({ "item": "test.calls@1/hang", "timeoutMs": 300 });
+    // Also proves that the plugin came back after `die`.
+    bench.running(&id).await;
+    let error = page.request("functions.call", hang).await.unwrap_err();
+    assert_eq!(error.code, code::TIMEOUT);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_strangers_out() {
+    let bench = Bench::new().await;
+    let counter = bench.example("goal-counter");
+    bench.host.install(&counter).await.unwrap();
+    let folder = bench.example("goal-overlay");
+    let overlay = bench.host.install(&folder).await.unwrap();
+    let url = bench.host.scene_url(&overlay, "score", None).unwrap();
+
+    let mut stranger = Page::connect(&url).await;
+    let hello = json!({ "token": "0".repeat(64), "protocol": 1 });
+    let refused = stranger.request("hello", hello).await.unwrap_err();
+    assert_eq!(refused.code, code::FORBIDDEN);
+    assert!(stranger.receive().await.is_none());
+
+    let mut hasty = Page::connect(&url).await;
+    assert!(hasty.request("game.subscribe", json!({})).await.is_err());
+
+    // A website opened in a browser says where it comes from.
+    let mut request = format!("ws://127.0.0.1:{}/api", bench.host.port())
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert("origin", "https://evil.example".parse().unwrap());
+    assert!(connect_async(request).await.is_err());
+
+    // The old address no longer works once renewed.
+    let mut open = Page::open(&url).await;
+    let renewed = bench.host.renew_scene_url(&overlay, "score", None).unwrap();
+    assert_ne!(renewed, url);
+    assert!(open.receive().await.is_none());
+    Page::open(&renewed).await;
+
+    // Only the `web` folder is served.
+    let port = bench.host.port();
+    assert!(
+        get(port, "/plugins/example.goal-overlay/score.html")
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
+    assert!(get(port, "/sdk.js").await.contains("text/javascript"));
+    for path in [
+        "/plugins/example.goal-overlay/../baking.json",
+        "/plugins/example.goal-overlay/%2e%2e/baking.json",
+        "/plugins/example.goal-overlay/..%2fbaking.json",
+        "/plugins/example.goal-counter/main.js",
+        "/plugins/unknown.plugin/score.html",
+    ] {
+        assert!(get(port, path).await.starts_with("HTTP/1.1 404"), "{path}");
+    }
+}
+
+/// Sends the path as it is, which most clients refuse to do.
+async fn get(port: u16, path: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    answer
+}
+
+/// A plugin whose page shows elements of others, and one that adds an element.
+async fn overlay_and_element(bench: &Bench) -> (Name, Name, PathBuf) {
+    let folder = bench.plugin(
+        "test.overlay",
+        json!({
+            "logic": null,
+            "provides": ["overlay.json"],
+            "pages": { "main": { "kind": "scene", "title": "Main", "file": "index.html" } }
+        }),
+        "",
+    );
+    let contract =
+        json!({ "name": "test.overlay", "version": "1.0", "points": { "elements": {} } });
+    fs::write(folder.join("overlay.json"), contract.to_string()).unwrap();
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/index.html"), "").unwrap();
+    let overlay = bench.host.install(&folder).await.unwrap();
+
+    let folder = bench.plugin(
+        "test.element",
+        json!({
+            "logic": null,
+            "uses": { "example.goals": "1.0" },
+            "extends": [{ "point": "test.overlay@1/elements", "entry": "score.js" }]
+        }),
+        "",
+    );
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/score.js"), "first").unwrap();
+    let counter = bench.example("goal-counter");
+    let counter = bench.host.install(&counter).await.unwrap();
+    bench.running(&counter).await;
+    let element = bench.host.load_from(&folder).await.unwrap();
+    (overlay, element, folder)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_element_has_a_new_address_once_reloaded() {
+    let bench = Bench::new().await;
+    let (overlay, element, folder) = overlay_and_element(&bench).await;
+    let mut page = Page::open(&bench.host.scene_url(&overlay, "main", None).unwrap()).await;
+    page.request(
+        "extensions.subscribe",
+        json!({ "point": "test.overlay@1/elements" }),
+    )
+    .await
+    .unwrap();
+    let address = |params: &Value| params["entries"][0]["baseUrl"].as_str().map(str::to_owned);
+    let before = address(&page.until("extensions.changed", |_| true).await).unwrap();
+    let port = bench.host.port();
+    let served = get(port, &format!("{before}score.js")).await;
+    assert!(served.ends_with("first"), "{served}");
+
+    fs::write(folder.join("web/score.js"), "second").unwrap();
+    bench.host.reload(&element).await.unwrap();
+    let changed = page
+        .until("extensions.changed", |params| {
+            address(params).is_some_and(|address| address != before)
+        })
+        .await;
+    let after = address(&changed).unwrap();
+    let served = get(port, &format!("{after}score.js")).await;
+    assert!(served.ends_with("second"), "{served}");
+    let outside = get(port, &format!("{after}../baking.json")).await;
+    assert!(outside.starts_with("HTTP/1.1 404"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_element_uses_what_its_own_plugin_declared() {
+    let bench = Bench::new().await;
+    let (overlay, element, _) = overlay_and_element(&bench).await;
+    let mut page = Page::open(&bench.host.scene_url(&overlay, "main", None).unwrap()).await;
+    let count = "example.goals@1/count";
+
+    let undeclared = page.request("data.subscribe", json!({ "item": count }));
+    assert_eq!(undeclared.await.unwrap_err().code, code::UNKNOWN_ITEM);
+    // This plugin adds nothing to the overlay.
+    let params = json!({ "item": count, "for": "example.goal-counter" });
+    let stranger = page.request("data.subscribe", params);
+    assert_eq!(stranger.await.unwrap_err().code, code::FORBIDDEN);
+    let params = json!({ "item": "test.overlay@1/elements", "for": element });
+    let undeclared = page.request("data.subscribe", params);
+    assert_eq!(undeclared.await.unwrap_err().code, code::UNKNOWN_ITEM);
+
+    page.request("data.subscribe", json!({ "item": count, "for": element }))
+        .await
+        .unwrap();
+    page.until("data.changed", |params| params["value"]["blue"] == 0)
+        .await;
+    // The page is still a scene.
+    let params = json!({ "item": "example.goals@1/reset", "for": element });
+    let reset = page.request("functions.call", params);
+    assert_eq!(reset.await.unwrap_err().code, code::FORBIDDEN);
+
+    bench.host.set_enabled(&element, false).await.unwrap();
+    let gone = page.request("data.subscribe", json!({ "item": count, "for": element }));
+    assert_eq!(gone.await.unwrap_err().code, code::FORBIDDEN);
+}
+
+const EDITOR: &str = r#"
+import { connect } from "@bakingcore/sdk";
+const baking = await connect();
+baking.handle("test.editor@1/set", (scenes) => baking.pages.setVariants("main", scenes)
+  .then(() => null, (error) => error.code));
+await baking.ready();
+"#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_scene_made_by_the_user_has_its_address() {
+    let bench = Bench::new().await;
+    let folder = bench.plugin(
+        "test.editor",
+        json!({
+            "provides": ["editor.json"],
+            "pages": {
+                "main": { "kind": "scene", "title": "Main", "file": "index.html" },
+                "edit": { "kind": "panel", "title": "Edit", "file": "index.html" }
+            }
+        }),
+        EDITOR,
+    );
+    let contract = json!({ "name": "test.editor", "version": "1.0", "functions": { "set": {} } });
+    fs::write(folder.join("editor.json"), contract.to_string()).unwrap();
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/index.html"), "").unwrap();
+    let id = bench.host.install(&folder).await.unwrap();
+    let mut panel = Page::open(&bench.host.panel_url(&id, "edit").unwrap()).await;
+    let set = "test.editor@1/set";
+    let (a, b) = (
+        json!({ "id": "1a", "title": "A" }),
+        json!({ "id": "b", "title": "B" }),
+    );
+    assert_eq!(panel.call(set, json!([a, b])).await, Ok(Value::Null));
+    let twice = panel.call(set, json!([a, a])).await;
+    assert_eq!(twice, Ok(json!(code::INVALID_PARAMS)));
+
+    let address = |variant: &str| json!({ "page": "main", "variant": variant });
+    let mut urls = Vec::new();
+    for variant in ["1a", "b"] {
+        let url = panel.request("pages.address", address(variant)).await;
+        let url = url.unwrap().as_str().unwrap().to_owned();
+        assert_eq!(
+            bench.host.scene_url(&id, "main", Some(variant)).unwrap(),
+            url
+        );
+        urls.push(url);
+    }
+    assert_ne!(urls[0], urls[1]);
+    let unknown = panel.request("pages.address", address("c")).await;
+    assert_eq!(unknown.unwrap_err().code, code::UNKNOWN_ITEM);
+
+    let mut first = Page::open(&urls[0]).await;
+    let mut second = Page::connect(&urls[1]).await;
+    let (_, token) = urls[1].split_once("#token=").unwrap();
+    let hello = json!({ "token": token, "protocol": 1 });
+    let welcome = second.request("hello", hello).await.unwrap();
+    assert_eq!(welcome["variant"], "b");
+    let refused = second.request("pages.address", address("1a")).await;
+    assert_eq!(refused.unwrap_err().code, code::FORBIDDEN);
+
+    // Removing one closes it, and leaves the other alone.
+    let renamed = json!({ "id": "b", "title": "New" });
+    assert_eq!(panel.call(set, json!([renamed])).await, Ok(Value::Null));
+    assert!(first.receive().await.is_none());
+    second
+        .request("game.subscribe", json!({ "maxRate": 0 }))
+        .await
+        .unwrap();
+    let renewed = panel.request("pages.renewAddress", address("b")).await;
+    let renewed = renewed.unwrap().as_str().unwrap().to_owned();
+    assert_ne!(renewed, urls[1]);
+    while second.receive().await.is_some() {}
+
+    // All of it outlives the app.
+    bench.host.stop().await;
+    let host = start(&bench.core, bench.folder.path()).await;
+    let variants = &host.plugins()[0].variants["main"];
+    assert_eq!(json!(variants), json!([renamed]));
+    let kept = host.scene_url(&id, "main", Some("b")).unwrap();
+    let token = |url: &str| url.split_once('#').unwrap().1.to_owned();
+    assert_eq!(token(&kept), token(&renewed));
+    Page::open(&kept).await;
+}

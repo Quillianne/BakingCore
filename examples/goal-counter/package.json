@@ -1,0 +1,8 @@
+{
+  "name": "goal-counter",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@bakingcore/sdk": "file:../../sdk/typescript"
+  }
+}

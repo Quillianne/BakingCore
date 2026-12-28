@@ -1,0 +1,631 @@
+//! Turns the game's messages into the model.
+//!
+//! The tracker is a plain state machine: it opens no connection and reads no
+//! clock, so a recorded match always gives the same result.
+
+use std::time::Duration;
+
+use bakingcore_protocol::{
+    Message,
+    message::{self as wire, NO_TEAM},
+};
+
+use crate::model::{
+    Ball, Car, Clock, Connection, EventKind, GameEvent, GameState, Goal, LeaveReason, Match,
+    Missing, Perspective, Phase, Player, PlayerRef, PlayerStats, Reading, ReplayPosition,
+    SavedReplay, Team, Vector3,
+};
+
+/// Messages of a match may still arrive just after the game said it is over.
+const LATE_MESSAGES: Duration = Duration::from_secs(2);
+/// How long a match is kept after the connection drops, in case it comes back.
+const RECONNECTION_GRACE: Duration = Duration::from_secs(15);
+
+#[derive(Debug, Default)]
+pub struct Tracker {
+    state: GameState,
+    replay: ReplayFlag,
+    /// A round has begun in the current match.
+    played: bool,
+    /// The match that just ended: its identifier, and when it was left.
+    closed: Option<(Option<String>, u64)>,
+    lost_at: Option<u64>,
+    events: Vec<GameEvent>,
+}
+
+/// The game reports a replay both with events and with a flag on each state,
+/// and the two can be a tick apart. This remembers what the flag last said.
+#[derive(Debug, Default)]
+struct ReplayFlag {
+    current: bool,
+    /// Whether the flag has confirmed the last change made by an event.
+    confirmed: bool,
+}
+
+/// When in a match the game sends a message.
+#[derive(Clone, Copy, PartialEq)]
+enum Opening {
+    /// Sent when a match begins.
+    Start,
+    /// Sent at any time during a match.
+    Ongoing,
+}
+
+impl Tracker {
+    pub fn state(&self) -> &GameState {
+        &self.state
+    }
+
+    /// Takes the events produced since the last call.
+    pub fn take_events(&mut self) -> Vec<GameEvent> {
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn connected(&mut self, at: u64) {
+        self.state.connection = Connection::Connected;
+        self.emit(at, EventKind::Connected);
+        // Without an identifier there is no way to tell that it is still the
+        // same match, so it is safer to begin again.
+        if self
+            .state
+            .current
+            .as_ref()
+            .is_some_and(|m| m.guid.is_none())
+        {
+            self.leave(at, LeaveReason::ConnectionLost);
+        }
+        self.lost_at = None;
+    }
+
+    pub fn disconnected(&mut self, at: u64) {
+        if self.state.connection == Connection::Searching {
+            return;
+        }
+        self.state.connection = Connection::Searching;
+        self.lost_at = Some(at);
+        self.emit(at, EventKind::Disconnected);
+    }
+
+    /// Lets go of a match whose connection has been lost for too long. Returns
+    /// whether something changed.
+    pub fn expire(&mut self, at: u64) -> bool {
+        let expired = self
+            .lost_at
+            .is_some_and(|lost| at.saturating_sub(lost) >= RECONNECTION_GRACE.as_millis() as u64);
+        if !expired {
+            return false;
+        }
+        self.lost_at = None;
+        self.leave(at, LeaveReason::ConnectionLost)
+    }
+
+    /// Applies one message received at `at`, in milliseconds since the epoch.
+    pub fn apply(&mut self, message: &Message, at: u64) {
+        use Opening::{Ongoing, Start};
+
+        match message {
+            Message::UpdateState(update) => {
+                if self.enter(&update.match_guid, Ongoing, at) {
+                    self.update(update, at);
+                }
+            }
+            Message::MatchCreated(data) => {
+                // Without identifiers, only the order of events tells two
+                // matches apart: this one begins another if a round was played.
+                if self.played && data.match_guid.is_none() {
+                    self.leave(at, LeaveReason::Replaced);
+                }
+                self.enter(&data.match_guid, Start, at);
+            }
+            Message::MatchInitialized(data) => {
+                self.enter(&data.match_guid, Start, at);
+            }
+            Message::ReplayCreated(data) => {
+                if self.played {
+                    self.leave(at, LeaveReason::Replaced);
+                }
+                self.enter(&data.match_guid, Start, at);
+                let replay = SavedReplay {
+                    file_name: data.file_name.clone(),
+                    date: data.date.clone(),
+                };
+                if let Some(current) = &mut self.state.current {
+                    current.saved_replay = Some(replay.clone());
+                }
+                self.emit(at, EventKind::ReplayLoaded(replay));
+            }
+            Message::MatchDestroyed(_) => {
+                self.leave(at, LeaveReason::Left);
+            }
+            Message::CountdownBegin(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    self.end_goal_replay(at);
+                    self.set_phase(Phase::Countdown);
+                    self.emit(at, EventKind::CountdownStarted);
+                }
+            }
+            Message::RoundStarted(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    self.end_goal_replay(at);
+                    self.set_phase(Phase::Playing);
+                    self.emit(at, EventKind::RoundStarted);
+                }
+            }
+            Message::ClockUpdatedSeconds(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    let clock = Clock {
+                        seconds: data.time_seconds,
+                        overtime: data.overtime,
+                    };
+                    if let Some(current) = &mut self.state.current {
+                        current.clock = clock;
+                    }
+                    self.emit(at, EventKind::ClockChanged(clock));
+                }
+            }
+            Message::MatchPaused(data) => self.set_paused(&data.match_guid, true, at),
+            Message::MatchUnpaused(data) => self.set_paused(&data.match_guid, false, at),
+            Message::GoalScored(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    self.goal(data, at);
+                }
+            }
+            Message::GoalReplayStart(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    self.replay.confirmed = self.replay.current;
+                    self.start_goal_replay(at);
+                }
+            }
+            Message::GoalReplayWillEnd(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    self.emit(at, EventKind::GoalReplayEnding);
+                }
+            }
+            Message::GoalReplayEnd(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    self.end_goal_replay(at);
+                }
+            }
+            Message::MatchEnded(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    let winner = team(data.winner_team_num);
+                    self.end_goal_replay(at);
+                    self.set_phase(Phase::Ended);
+                    if let Some(current) = &mut self.state.current {
+                        current.winner = winner;
+                    }
+                    self.emit(at, EventKind::MatchEnded { winner });
+                }
+            }
+            Message::PodiumStart(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    self.set_phase(Phase::Podium);
+                    self.emit(at, EventKind::PodiumStarted);
+                }
+            }
+            Message::BallHit(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    let hit = EventKind::BallHit {
+                        players: data.players.iter().filter_map(player_ref).collect(),
+                        speed_before: data.ball.pre_hit_speed,
+                        speed_after: data.ball.post_hit_speed,
+                        location: location(&data.ball.location),
+                    };
+                    self.emit(at, hit);
+                }
+            }
+            Message::CrossbarHit(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    let hit = EventKind::CrossbarHit {
+                        ball_speed: data.ball_speed,
+                        impact_force: data.impact_force,
+                        location: location(&data.ball_location),
+                        last_touch: player_ref(&data.ball_last_touch.player),
+                    };
+                    self.emit(at, hit);
+                }
+            }
+            Message::BoostPickup(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    if let Some(current) = &mut self.state.current {
+                        current.perspective = Perspective::Spectator;
+                        current.local_player = None;
+                    }
+                    let pickup = EventKind::BoostPickedUp {
+                        player: player_ref(&data.player),
+                        amount: data.boost_amount,
+                        full: data.boost_type == "BoostType_Pill",
+                        location: location(&data.location),
+                    };
+                    self.emit_with(at, data.replay, pickup);
+                }
+            }
+            Message::StatfeedEvent(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    let stat = EventKind::StatEarned {
+                        stat: data.event_name.clone(),
+                        label: data.label.clone(),
+                        player: player_ref(&data.main_target),
+                        other: data.secondary_target.as_ref().and_then(player_ref),
+                    };
+                    self.emit(at, stat);
+                }
+            }
+            Message::PlayerJoined(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    let joined = EventKind::PlayerJoined {
+                        name: data.player_name.clone(),
+                        id: data.primary_id.clone(),
+                    };
+                    self.emit(at, joined);
+                }
+            }
+            Message::PlayerLeft(data) => {
+                if self.enter(&data.match_guid, Ongoing, at) {
+                    let left = EventKind::PlayerLeft {
+                        name: data.player_name.clone(),
+                        id: data.primary_id.clone(),
+                    };
+                    self.emit(at, left);
+                }
+            }
+            Message::Unknown(_) => {}
+        }
+    }
+
+    /// Makes sure the current match is the one a message talks about. Returns
+    /// `false` when the message is a leftover from a match already left.
+    fn enter(&mut self, guid: &Option<String>, opening: Opening, at: u64) -> bool {
+        let guid = guid.as_deref().filter(|guid| !guid.is_empty());
+
+        if let Some(current) = &mut self.state.current {
+            match (&current.guid, guid) {
+                (Some(known), Some(new)) if known != new => {
+                    self.leave(at, LeaveReason::Replaced);
+                }
+                (None, Some(new)) => {
+                    current.guid = Some(new.to_owned());
+                }
+                _ => {}
+            }
+        } else if opening == Opening::Ongoing
+            && let Some((closed, left_at)) = &self.closed
+            && closed.as_deref() == guid
+            && at.saturating_sub(*left_at) < LATE_MESSAGES.as_millis() as u64
+        {
+            return false;
+        }
+
+        if let Some(current) = &mut self.state.current {
+            if opening == Opening::Start && !self.played {
+                current.joined_in_progress = false;
+            }
+            return true;
+        }
+
+        self.closed = None;
+        self.played = false;
+        self.replay = ReplayFlag::default();
+        self.state.current = Some(Match {
+            key: guid.map_or_else(|| format!("local-{at}"), str::to_owned),
+            guid: guid.map(str::to_owned),
+            started_at: at,
+            joined_in_progress: opening == Opening::Ongoing,
+            phase: Phase::Waiting,
+            paused: false,
+            perspective: Perspective::Unknown,
+            local_player: None,
+            arena: String::new(),
+            playlist: None,
+            clock: Clock::default(),
+            teams: Vec::new(),
+            players: Vec::new(),
+            ball: Ball::default(),
+            target: None,
+            winner: None,
+            saved_replay: None,
+            replay_position: None,
+        });
+        self.emit(at, EventKind::MatchStarted);
+        true
+    }
+
+    fn leave(&mut self, at: u64, reason: LeaveReason) -> bool {
+        let Some(current) = &self.state.current else {
+            return false;
+        };
+        self.closed = Some((current.guid.clone(), at));
+        self.emit(at, EventKind::MatchLeft { reason });
+        self.state.current = None;
+        self.replay = ReplayFlag::default();
+        self.played = false;
+        true
+    }
+
+    fn update(&mut self, update: &wire::UpdateState, at: u64) {
+        let game = &update.game;
+        self.follow_replay_flag(game.replay, at);
+
+        let Some(current) = &mut self.state.current else {
+            return;
+        };
+
+        current.arena.clone_from(&game.arena);
+        current.playlist = game.playlist_id;
+        current.clock = Clock {
+            seconds: game.time_seconds,
+            overtime: game.overtime,
+        };
+        current.ball = Ball {
+            speed: game.ball.speed,
+            team: team(game.ball.team_num),
+        };
+        current.teams = game.teams.iter().map(convert_team).collect();
+        current.target = game
+            .target
+            .as_ref()
+            .filter(|_| game.has_target)
+            .and_then(player_ref);
+        current.replay_position =
+            (game.frame.is_some() || game.elapsed.is_some()).then_some(ReplayPosition {
+                frame: game.frame,
+                seconds: game.elapsed,
+            });
+        if game.has_winner {
+            current.winner = current
+                .teams
+                .iter()
+                .find(|team| team.name == game.winner)
+                .map(|team| team.number)
+                .or(current.winner);
+        }
+
+        // A replay may show every car, whoever is watching.
+        if !game.replay && current.saved_replay.is_none() {
+            deduce_perspective(current, &update.players);
+        }
+        let everything_shown = current.perspective == Perspective::Spectator;
+        current.players = update
+            .players
+            .iter()
+            .map(|player| convert_player(player, everything_shown))
+            .collect();
+
+        // The connection was made during the match, so no event gave the phase.
+        if current.phase == Phase::Waiting && current.joined_in_progress {
+            current.phase = Phase::Playing;
+            self.played = true;
+        }
+        if game.has_winner && current.phase == Phase::Playing {
+            current.phase = Phase::Ended;
+        }
+    }
+
+    /// Follows the flag when no event announced the change: the connection was
+    /// made during the replay, or this version of the game sends no such event.
+    fn follow_replay_flag(&mut self, flag: bool, at: u64) {
+        let changed = flag != self.replay.current;
+        self.replay.current = flag;
+        let Some(current) = &self.state.current else {
+            return;
+        };
+        if current.saved_replay.is_some() {
+            return;
+        }
+
+        let shown = current.phase == Phase::GoalReplay;
+        if flag == shown {
+            self.replay.confirmed = true;
+        } else if changed || self.replay.confirmed {
+            if flag {
+                self.start_goal_replay(at);
+            } else {
+                self.end_goal_replay(at);
+            }
+            self.replay.confirmed = true;
+        }
+    }
+
+    fn start_goal_replay(&mut self, at: u64) {
+        if self.phase() != Some(Phase::GoalReplay) {
+            self.set_phase(Phase::GoalReplay);
+            self.emit(at, EventKind::GoalReplayStarted);
+        }
+    }
+
+    /// What follows a replay is a countdown, or the end of the match.
+    fn end_goal_replay(&mut self, at: u64) {
+        if self.phase() == Some(Phase::GoalReplay) {
+            self.replay.confirmed = !self.replay.current;
+            self.emit(at, EventKind::GoalReplayEnded);
+            self.set_phase(Phase::Countdown);
+        }
+    }
+
+    fn goal(&mut self, data: &wire::GoalScored, at: u64) {
+        let goal = Goal {
+            scorer: player_ref(&data.scorer),
+            assister: data.assister.as_ref().and_then(player_ref),
+            last_touch: player_ref(&data.ball_last_touch.player),
+            speed: data.goal_speed,
+            round_seconds: data.goal_time,
+            location: location(&data.impact_location),
+        };
+        // At the end of a goal replay, the game sends the goal again with no
+        // scorer and no speed.
+        let echo = goal.scorer.is_none() && goal.speed == 0.0;
+        if echo || self.replay.current || self.in_replay() {
+            self.emit_with(at, true, EventKind::GoalReplayed(goal));
+        } else {
+            self.set_phase(Phase::Goal);
+            self.emit(at, EventKind::GoalScored(goal));
+        }
+    }
+
+    fn set_paused(&mut self, guid: &Option<String>, paused: bool, at: u64) {
+        if !self.enter(guid, Opening::Ongoing, at) {
+            return;
+        }
+        if let Some(current) = &mut self.state.current {
+            current.paused = paused;
+        }
+        self.emit(
+            at,
+            if paused {
+                EventKind::Paused
+            } else {
+                EventKind::Resumed
+            },
+        );
+    }
+
+    fn phase(&self) -> Option<Phase> {
+        self.state.current.as_ref().map(|current| current.phase)
+    }
+
+    fn set_phase(&mut self, phase: Phase) {
+        if let Some(current) = &mut self.state.current {
+            current.phase = phase;
+            self.played |= phase != Phase::Waiting && phase != Phase::Countdown;
+        }
+    }
+
+    fn in_replay(&self) -> bool {
+        self.state.current.as_ref().is_some_and(|current| {
+            current.phase == Phase::GoalReplay || current.saved_replay.is_some()
+        })
+    }
+
+    fn emit(&mut self, at: u64, kind: EventKind) {
+        self.emit_with(at, self.in_replay(), kind);
+    }
+
+    fn emit_with(&mut self, at: u64, in_replay: bool, kind: EventKind) {
+        self.events.push(GameEvent {
+            at,
+            match_key: self.state.current.as_ref().map(|m| m.key.clone()),
+            in_replay,
+            kind,
+        });
+    }
+}
+
+/// A player sees the details of their own car, a spectator those of every car.
+fn deduce_perspective(current: &mut Match, players: &[wire::Player]) {
+    let shown: Vec<_> = players.iter().filter(|p| shows_car(p)).collect();
+    let both_teams = shown
+        .iter()
+        .any(|player| player.team_num != shown[0].team_num);
+
+    if both_teams {
+        current.perspective = Perspective::Spectator;
+        current.local_player = None;
+    } else if current.perspective != Perspective::Spectator
+        && !shown.is_empty()
+        && shown.len() < players.len()
+    {
+        current.perspective = Perspective::Player;
+        // While playing, the camera follows the local player.
+        let followed = current.target.as_ref().map(|target| target.shortcut);
+        let local = shown
+            .iter()
+            .map(|player| number(player.shortcut))
+            .find(|shortcut| shown.len() == 1 || Some(*shortcut) == followed);
+        current.local_player = local.or(current.local_player);
+    }
+}
+
+/// The game leaves out the car fields that are zero or `false`, so one of them
+/// is enough to know that the car is shown.
+fn shows_car(player: &wire::Player) -> bool {
+    player.has_car.is_some()
+        || player.speed.is_some()
+        || player.boost.is_some()
+        || player.on_ground.is_some()
+        || player.demolished.is_some()
+}
+
+fn convert_player(player: &wire::Player, everything_shown: bool) -> Player {
+    let car = if !shows_car(player) && !everything_shown {
+        Reading::Missing(Missing::Hidden)
+    } else if player.has_car != Some(true) {
+        Reading::Missing(Missing::NoCar)
+    } else {
+        Reading::Value(Car {
+            speed: player.speed.unwrap_or_default(),
+            boost: number(player.boost.unwrap_or_default()),
+            boosting: player.boosting.unwrap_or_default(),
+            on_ground: player.on_ground.unwrap_or_default(),
+            on_wall: player.on_wall.unwrap_or_default(),
+            powersliding: player.powersliding.unwrap_or_default(),
+            supersonic: player.supersonic.unwrap_or_default(),
+            demolished: player.demolished.unwrap_or_default(),
+            demolished_by: player.attacker.as_ref().and_then(player_ref),
+            item: player.pickup_class.clone().filter(|item| !item.is_empty()),
+        })
+    };
+
+    Player {
+        shortcut: number(player.shortcut),
+        id: player.primary_id.clone(),
+        name: player.name.clone(),
+        team: team(player.team_num),
+        stats: PlayerStats {
+            score: number(player.score),
+            goals: number(player.goals),
+            shots: number(player.shots),
+            assists: number(player.assists),
+            saves: number(player.saves),
+            touches: number(player.touches),
+            car_touches: number(player.car_touches),
+            demos: number(player.demos),
+        },
+        loadout: player.loadout.clone().unwrap_or_default(),
+        car,
+    }
+}
+
+fn convert_team(team: &wire::Team) -> Team {
+    Team {
+        number: u8::try_from(team.team_num).unwrap_or(u8::MAX),
+        name: team.name.clone(),
+        score: number(team.score),
+        primary_color: css_color(&team.color_primary),
+        secondary_color: css_color(&team.color_secondary),
+    }
+}
+
+fn css_color(hex: &str) -> String {
+    if hex.is_empty() {
+        String::new()
+    } else {
+        format!("#{}", hex.trim_start_matches('#'))
+    }
+}
+
+/// The game fills references to nobody with an empty name and zeros.
+fn player_ref(player: &wire::PlayerRef) -> Option<PlayerRef> {
+    (!player.name.is_empty() || player.shortcut != 0).then(|| PlayerRef {
+        shortcut: number(player.shortcut),
+        name: player.name.clone(),
+        team: team(player.team_num),
+    })
+}
+
+fn team(number: i64) -> Option<u8> {
+    (number != NO_TEAM)
+        .then(|| u8::try_from(number).ok())
+        .flatten()
+}
+
+fn number(value: i64) -> u32 {
+    u32::try_from(value).unwrap_or_default()
+}
+
+fn location(vector: &wire::Vector) -> Vector3 {
+    Vector3 {
+        x: vector.x,
+        y: vector.y,
+        z: vector.z,
+    }
+}
