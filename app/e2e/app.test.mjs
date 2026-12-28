@@ -72,6 +72,16 @@ test("shows a scene above the screen during a simulated match", async () => {
   await app.click("main button", "Rendre la main au jeu");
   await until(isAt("shown", false));
 
+  // On an AZERTY keyboard, the letter A is where a QWERTY one has Q.
+  await app.click("main button", "Ctrl + Maj + O");
+  await app.run(`
+    document.querySelector('[aria-label="Raccourci pour le modifier"]').dispatchEvent(
+      new KeyboardEvent("keydown", { key: "a", code: "KeyQ", ctrlKey: true, altKey: true, bubbles: true }),
+    );`);
+  await app.click("main button", "Ctrl + Alt + A");
+  await app.run(`document.activeElement.blur()`);
+  await until(isAt("shown", false), 30);
+
   await app.click("main button", "Masquer");
   await until(isAt("off", false));
   await app.click("nav button", "Match");

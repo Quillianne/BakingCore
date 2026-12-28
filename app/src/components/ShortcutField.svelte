@@ -13,7 +13,12 @@
 
   const MODIFIERS = ["Control", "Alt", "Shift", "Meta"];
 
-  /** What is written on the keys. The code of a letter is its place on a QWERTY keyboard. */
+  /**
+   * macOS finds a shortcut by the place of its key, named after a QWERTY keyboard.
+   * The other systems find it by the letter written on it.
+   */
+  const byPlace = $derived(app.system === "macos");
+  /** For macOS, what is written on the keys that were pressed. */
   let letters = $state.raw(new Map<string, string>());
   function name(key: string): string {
     const isMac = app.system === "macos";
@@ -47,8 +52,11 @@
     }
     if (MODIFIERS.includes(event.key) || event.repeat) return;
     listening = false;
-    if (/^\p{L}$/u.test(event.key)) {
-      letters = new Map(letters).set(event.code, event.key.toUpperCase());
+    let key = event.code;
+    if (byPlace && /^\p{L}$/u.test(event.key)) {
+      letters = new Map(letters).set(key, event.key.toUpperCase());
+    } else if (!byPlace && /^[a-z]$/i.test(event.key)) {
+      key = `Key${event.key.toUpperCase()}`;
     }
     const held = [
       event.ctrlKey && "Control",
@@ -56,7 +64,7 @@
       event.shiftKey && "Shift",
       event.metaKey && "Meta",
     ].filter(Boolean);
-    onchange([...held, event.code].join("+"));
+    onchange([...held, key].join("+"));
   }
 </script>
 

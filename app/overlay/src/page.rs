@@ -20,7 +20,11 @@ const SCRIPT: &str = r#"(() => {
   const done = () => window.ipc?.postMessage("done");
   if (window === window.top) window.close = done;
   window.addEventListener("keydown", (event) => {
-    const isShortcut = shortcut && Object.entries(shortcut).every(([key, value]) => event[key] === value);
+    // Named after the letter written on the key, whatever its place.
+    const code = /^[a-z]$/i.test(event.key) ? "Key" + event.key.toUpperCase() : event.code;
+    const { ctrlKey, shiftKey, altKey, metaKey } = event;
+    const pressed = { code, ctrlKey, shiftKey, altKey, metaKey };
+    const isShortcut = shortcut && Object.keys(pressed).every((key) => pressed[key] === shortcut[key]);
     if (isShortcut) event.preventDefault();
     if (isShortcut || (event.key === "Escape" && !event.defaultPrevented && window === window.top)) done();
   });
