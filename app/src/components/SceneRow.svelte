@@ -74,8 +74,9 @@
   }
 
   .chosen {
-    border-color: var(--accent);
-    color: var(--accent);
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--on-accent);
   }
 
   .name span {
