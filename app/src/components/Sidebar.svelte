@@ -17,7 +17,8 @@
         current.name === "panel" && current.plugin === view.plugin && current.page === view.page
       );
     }
-    return current.name === view.name || (current.name === "plugin" && view.name === "plugins");
+    const isPlugins = current.name === "plugin" || current.name === "catalog";
+    return current.name === view.name || (isPlugins && view.name === "plugins");
   }
 </script>
 

@@ -15,6 +15,8 @@
         return t.conflict(status.contract, app.plugin(status.with)?.details.name ?? status.with);
       case "wrongSystem":
         return t.wrongSystem;
+      case "revoked":
+        return t.revoked(status.reason);
       case "restarting":
         return t.restarting;
       case "failed":
@@ -23,7 +25,10 @@
         return plugin.problems.length > 0 ? t.problems : null;
     }
   });
-  const details = $derived("reason" in status ? [status.reason] : plugin.problems);
+  const details = $derived.by(() => {
+    if (status.type === "revoked") return [];
+    return "reason" in status ? [status.reason] : plugin.problems;
+  });
 </script>
 
 {#if text}

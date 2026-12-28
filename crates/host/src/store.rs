@@ -56,6 +56,9 @@ impl Registry {
                  position INTEGER NOT NULL,
                  enabled INTEGER NOT NULL
              ) STRICT;
+             CREATE TABLE IF NOT EXISTS reviewed (
+                 plugin TEXT PRIMARY KEY
+             ) STRICT;
              CREATE TABLE IF NOT EXISTS scenes (
                  plugin TEXT NOT NULL,
                  page TEXT NOT NULL,
@@ -77,12 +80,15 @@ impl Registry {
         })
     }
 
-    /// Plugins in the order they were added, with whether each is enabled.
-    pub(crate) fn plugins(&self) -> Result<Vec<(String, bool)>> {
+    /// Plugins in the order they were added, with whether each is enabled, and
+    /// whether it comes from the catalogue.
+    pub(crate) fn plugins(&self) -> Result<Vec<(String, bool, bool)>> {
         let connection = lock(&self.connection);
-        let mut query =
-            connection.prepare("SELECT id, enabled FROM plugins ORDER BY position, id")?;
-        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let mut query = connection.prepare(
+            "SELECT id, enabled, id IN (SELECT plugin FROM reviewed)
+             FROM plugins ORDER BY position, id",
+        )?;
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
@@ -97,10 +103,22 @@ impl Registry {
         Ok(())
     }
 
+    /// Remembers whether the installed version comes from the catalogue.
+    pub(crate) fn set_reviewed(&self, plugin: &Name, reviewed: bool) -> Result<()> {
+        let query = if reviewed {
+            "INSERT OR IGNORE INTO reviewed (plugin) VALUES (?1)"
+        } else {
+            "DELETE FROM reviewed WHERE plugin = ?1"
+        };
+        lock(&self.connection).execute(query, [plugin.as_str()])?;
+        Ok(())
+    }
+
     pub(crate) fn remove(&self, plugin: &Name) -> Result<()> {
         let mut connection = lock(&self.connection);
         let transaction = connection.transaction()?;
         transaction.execute("DELETE FROM plugins WHERE id = ?1", [plugin.as_str()])?;
+        transaction.execute("DELETE FROM reviewed WHERE plugin = ?1", [plugin.as_str()])?;
         transaction.execute("DELETE FROM scenes WHERE plugin = ?1", [plugin.as_str()])?;
         transaction.execute("DELETE FROM variants WHERE plugin = ?1", [plugin.as_str()])?;
         Ok(transaction.commit()?)
@@ -343,6 +361,9 @@ mod tests {
         registry.set_enabled(&name("t.z"), true).unwrap();
         registry.set_enabled(&name("t.a"), true).unwrap();
         registry.set_enabled(&name("t.z"), false).unwrap();
+        registry.set_reviewed(&name("t.z"), true).unwrap();
+        registry.set_reviewed(&name("t.a"), true).unwrap();
+        registry.set_reviewed(&name("t.a"), false).unwrap();
         registry
             .set_scene_token(&name("t.a"), "main", "secret")
             .unwrap();
@@ -351,7 +372,10 @@ mod tests {
         let registry = Registry::open(&path).unwrap();
         assert_eq!(
             registry.plugins().unwrap(),
-            [("t.z".to_owned(), false), ("t.a".to_owned(), true)]
+            [
+                ("t.z".to_owned(), false, true),
+                ("t.a".to_owned(), true, false)
+            ]
         );
         assert_eq!(
             registry.scene("secret").unwrap(),

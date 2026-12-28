@@ -1,8 +1,11 @@
 //! What the interface receives.
 
+use std::collections::BTreeMap;
+
 use bakingcore::model::{GameEvent, GameState, SourceInfo};
-use bakingcore_api::manifest::{Manifest, PageKind};
-use bakingcore_host::{Block, Package, PluginInfo, Status};
+use bakingcore_api::manifest::{Manifest, PageKind, Use};
+use bakingcore_api::names::Name;
+use bakingcore_host::{Block, Host, Offer, Plan, PluginInfo, Status, index::Release};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -34,6 +37,7 @@ pub struct Overview {
     /// Matches that can be simulated.
     pub scenarios: Vec<String>,
     pub plugins: Vec<PluginView>,
+    pub catalog: CatalogView,
     pub journal: Vec<Entry>,
 }
 
@@ -45,6 +49,7 @@ pub enum News {
     Game(GameState),
     Event(GameEvent),
     Plugins(Vec<PluginView>),
+    Catalog(CatalogView),
     Sources(Vec<SourceInfo>),
     Pcs(Option<Pcs>),
     /// PCs found on the network during a search.
@@ -61,6 +66,55 @@ pub enum News {
 pub struct Simulation {
     pub scenario: String,
     pub speed: f64,
+}
+
+/// The plugins that someone reviewed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogView {
+    /// There is a catalogue to read.
+    pub open: bool,
+    /// What works on this computer. Absent if it was never read.
+    pub offers: Option<Vec<OfferView>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct OfferView {
+    pub details: PluginDetails,
+    /// Where its source code is.
+    pub repository: String,
+}
+
+/// What installing or updating a plugin will do.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PlanView {
+    /// The plugin that was asked for, then those it needs.
+    pub install: Vec<StepView>,
+    /// Installed plugins to turn on.
+    pub enable: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct StepView {
+    pub details: PluginDetails,
+    /// The version it takes the place of.
+    pub replaces: Option<String>,
+}
+
+/// A plugin in a file or a folder, to show before it is installed.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChosenView {
+    pub details: PluginDetails,
+    pub reviewed: bool,
 }
 
 /// A plugin, installed or about to be.
@@ -134,6 +188,10 @@ pub enum PageKindView {
 pub struct PluginView {
     pub details: PluginDetails,
     pub enabled: bool,
+    /// It comes from the catalogue. If not, nobody reviewed it.
+    pub reviewed: bool,
+    /// The newer version that the catalogue offers.
+    pub update: Option<String>,
     pub status: StatusView,
     /// What does not work, without preventing the rest.
     pub problems: Vec<String>,
@@ -160,6 +218,10 @@ pub enum StatusView {
     },
     /// It has no program for this system.
     WrongSystem,
+    /// The catalogue withdrew this version. The reason is for the user.
+    Revoked {
+        reason: String,
+    },
     Starting,
     Running,
     Restarting {
@@ -170,9 +232,74 @@ pub enum StatusView {
     },
 }
 
-impl From<&Package> for PluginDetails {
-    fn from(package: &Package) -> Self {
-        Self::from(&package.manifest)
+impl From<&Host> for CatalogView {
+    fn from(host: &Host) -> Self {
+        Self {
+            open: host.has_catalog(),
+            offers: host
+                .offers()
+                .map(|offers| offers.into_iter().map(OfferView::from).collect()),
+        }
+    }
+}
+
+impl From<Offer> for OfferView {
+    fn from(offer: Offer) -> Self {
+        Self {
+            details: PluginDetails::of_release(&offer.plugin, &offer.release),
+            repository: offer.repository,
+        }
+    }
+}
+
+impl From<&Plan> for PlanView {
+    fn from(plan: &Plan) -> Self {
+        let steps = plan.install.iter().map(|step| StepView {
+            details: PluginDetails::of_release(&step.plugin, &step.release),
+            replaces: step.replaces.as_ref().map(ToString::to_string),
+        });
+        Self {
+            install: steps.collect(),
+            enable: plan.enable.iter().map(ToString::to_string).collect(),
+        }
+    }
+}
+
+fn accesses(access: &BTreeMap<String, String>) -> Vec<Access> {
+    let access = access.iter();
+    access
+        .map(|(what, why)| Access {
+            what: what.clone(),
+            why: why.clone(),
+        })
+        .collect()
+}
+
+fn uses(uses: &BTreeMap<Name, Use>) -> Vec<UseView> {
+    let uses = uses.iter();
+    uses.map(|(contract, used)| UseView {
+        contract: contract.to_string(),
+        version: used.version.to_string(),
+        optional: used.optional,
+    })
+    .collect()
+}
+
+impl PluginDetails {
+    /// A release of the catalogue does not list the pages.
+    fn of_release(id: &Name, release: &Release) -> Self {
+        Self {
+            id: id.to_string(),
+            name: release.name.clone(),
+            version: release.version.to_string(),
+            description: release.description.clone(),
+            author: release.author.clone(),
+            license: release.license.clone(),
+            access: accesses(&release.access),
+            has_process: release.process,
+            pages: Vec::new(),
+            uses: uses(&release.uses),
+        }
     }
 }
 
@@ -185,14 +312,7 @@ impl From<&Manifest> for PluginDetails {
             description: manifest.description.clone(),
             author: manifest.author.clone(),
             license: manifest.license.clone(),
-            access: manifest
-                .access
-                .iter()
-                .map(|(what, why)| Access {
-                    what: what.clone(),
-                    why: why.clone(),
-                })
-                .collect(),
+            access: accesses(&manifest.access),
             has_process: manifest.logic.is_some(),
             pages: manifest
                 .pages
@@ -207,15 +327,7 @@ impl From<&Manifest> for PluginDetails {
                     variants: Vec::new(),
                 })
                 .collect(),
-            uses: manifest
-                .uses
-                .iter()
-                .map(|(contract, used)| UseView {
-                    contract: contract.to_string(),
-                    version: used.version.to_string(),
-                    optional: used.optional,
-                })
-                .collect(),
+            uses: uses(&manifest.uses),
         }
     }
 }
@@ -236,6 +348,8 @@ impl From<PluginInfo> for PluginView {
         Self {
             details,
             enabled: plugin.enabled,
+            reviewed: plugin.reviewed,
+            update: plugin.update.map(|version| version.to_string()),
             status: plugin.status.into(),
             problems: plugin.problems,
         }
@@ -255,6 +369,7 @@ impl From<Status> for StatusView {
                 with: with.to_string(),
             },
             Status::Blocked(Block::WrongSystem) => Self::WrongSystem,
+            Status::Blocked(Block::Revoked { reason }) => Self::Revoked { reason },
             Status::Starting => Self::Starting,
             Status::Running => Self::Running,
             Status::Restarting { reason } => Self::Restarting { reason },

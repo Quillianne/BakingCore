@@ -48,7 +48,7 @@ fn main() {
             let in_game_folder = data_folder.join("in-game");
             let backend = Arc::new(Backend::new(data_folder, journal));
             app.manage(Arc::clone(&backend));
-            app.manage(commands::ChosenPlugin::default());
+            app.manage(commands::Shown::default());
             app.manage(commands::Search::default());
             tauri::async_runtime::block_on(backend.start());
             window::open(app.handle())?;

@@ -1,37 +1,39 @@
 <script lang="ts">
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
-  import type { PluginDetails } from "../lib/types";
+  import type { ChosenView } from "../lib/types";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
   import PluginAccess from "./PluginAccess.svelte";
 
-  let chosen = $state<PluginDetails | null>(null);
+  let chosen = $state<ChosenView | null>(null);
   const t = $derived(app.t.install);
-  const installed = $derived(chosen && app.plugin(chosen.id));
 
-  const choose = () =>
+  const chooseFile = () =>
     app.attempt(async () => {
-      chosen = await api.choosePlugin(app.t.plugins.chooseTitle);
+      chosen = await api.choosePluginFile(app.t.plugins.fileTitle);
     });
 
-  const install = ({ id, name }: PluginDetails) =>
+  const chooseFolder = () =>
     app.attempt(async () => {
-      await api.installChosenPlugin(id);
-      app.say(t.done(name));
+      chosen = await api.choosePluginFolder(app.t.plugins.folderTitle);
     });
 </script>
 
-<button class="button main" disabled={app.problem !== null} onclick={choose}>
-  <Icon name="add" size={16} />{app.t.plugins.add}
+<button class="button quiet" disabled={app.problem !== null} onclick={chooseFolder}>
+  {app.t.plugins.addFolder}
+</button>
+<button class="button" disabled={app.problem !== null} onclick={chooseFile}>
+  <Icon name="add" size={16} />{app.t.plugins.addFile}
 </button>
 
 {#if chosen}
-  {const plugin = $derived(chosen)}
+  {const { details: plugin, reviewed } = $derived(chosen)}
+  {const installed = $derived(app.plugin(plugin.id))}
   <Dialog
     title={installed ? t.update(plugin.name) : t.title(plugin.name)}
     confirm={installed ? t.replace : t.confirm}
-    onconfirm={() => install(plugin)}
+    onconfirm={() => app.install(plugin)}
     onclose={() => (chosen = null)}
   >
     <p class="soft">
@@ -40,7 +42,11 @@
     {#if plugin.description}<p>{plugin.description}</p>{/if}
     {#if installed}<p>{t.updateText(installed.details.version, plugin.version)}</p>{/if}
     <PluginAccess {plugin} />
-    <p class="warning"><Icon name="warning" size={18} /><span>{t.warning}</span></p>
+    {#if reviewed}
+      <p class="soft">{t.reviewed}</p>
+    {:else}
+      <p class="warning"><Icon name="warning" size={18} /><span>{t.warning}</span></p>
+    {/if}
   </Dialog>
 {/if}
 

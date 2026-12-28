@@ -125,8 +125,8 @@ cargo run -- link join 192.168.1.20
 ## Write a plugin
 
 A plugin follows the game, shows pages in the app, in OBS or above the game, and
-can offer data and functions to other plugins. [Write a plugin](docs/plugins.md)
-explains how, with two examples to start from.
+can offer data and functions to other plugins. `baking create` makes one that
+already works, and [Write a plugin](docs/plugins.md) explains the rest.
 
 ## What is in here
 
@@ -140,10 +140,13 @@ explains how, with two examples to start from.
 | `crates/api` | What the app and the plugins share: match model, manifest, messages |
 | `crates/host` | Loads plugins, runs them and connects them to each other |
 | `crates/link` | Pairs PCs and shares the game between them |
+| `crates/catalog` | Packages of plugins, and the signed list of those that were reviewed |
 | `crates/cli` | The `baking` tool |
 | `sdk` | To write plugins in JavaScript, TypeScript or Rust |
-| `examples` | Plugins to start from |
+| `template` | What `baking create` copies |
+| `examples` | Two small plugins without a build step |
 | `docs/stats-api.md` | What we learned about the game's API |
+| `docs/catalog.md` | How plugins are published, updated and withdrawn |
 | `docs/plugin-protocol.md` | To write plugins in any other language |
 
 `cargo test` runs every test but those of the app, without the game. Some need
@@ -171,5 +174,5 @@ the package `webkitgtk-webdriver`, or `webkit2gtk-driver` before Ubuntu 26.04.
 
 ## Licence
 
-GPL-3.0-or-later, see [LICENSE](LICENSE). `crates/api`, `sdk` and `examples`, which
-plugins are built from, are under the MIT licence.
+GPL-3.0-or-later, see [LICENSE](LICENSE). `crates/api`, `sdk`, `template` and
+`examples`, which plugins are built from, are under the MIT licence.

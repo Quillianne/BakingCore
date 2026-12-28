@@ -46,6 +46,14 @@ pub struct Manifest {
     pub uses: BTreeMap<Name, Use>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extends: Vec<Extension>,
+    /// Other files and folders to put in the package, such as sounds that the
+    /// process plays.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<InnerPath>,
+    /// Compiled files kept with the source code, and why. A reviewer cannot read
+    /// them, so the catalogue refuses those that are not explained here.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub compiled: BTreeMap<InnerPath, String>,
 }
 
 fn default_web() -> InnerPath {
@@ -290,7 +298,9 @@ mod tests {
             "pages": { "main": { "kind": "scene", "title": "Main", "file": "main.html" } },
             "provides": ["contracts/session.json"],
             "uses": { "a.b": "1.2", "c.d": { "version": "2.0", "optional": true } },
-            "extends": [{ "point": "baking.overlay@1/elements", "entry": { "id": "x" } }]
+            "extends": [{ "point": "baking.overlay@1/elements", "entry": { "id": "x" } }],
+            "files": ["sounds"],
+            "compiled": { "vendor/sdk.tgz": "Not on npm yet" }
         }))
         .unwrap();
         manifest.validate().unwrap();

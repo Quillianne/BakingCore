@@ -10,7 +10,7 @@ use bakingcore::{
     model::{Connection, GameState, SourceId},
 };
 use bakingcore_api::names::Name;
-use bakingcore_host::{Host, HostOptions, Status};
+use bakingcore_host::{CatalogSource, Host, HostError, HostOptions, Plan, Status};
 use bakingcore_link::Link;
 use bakingcore_simulator::{BUILT_IN, Options, Program, Scenario, Simulator};
 use tokio::sync::{RwLock, broadcast, watch};
@@ -22,13 +22,13 @@ use crate::{
     pcs::{self, Pcs},
     problem::{Code, Problem},
     settings::Settings,
-    view::{Overview, PluginView, Simulation},
+    view::{CatalogView, Overview, PluginView, Simulation},
 };
 
 pub struct Backend {
     pub core: Core,
     pub journal: Journal,
-    /// Counts what may change the list of plugins.
+    /// Counts what may change the list of plugins or the catalogue.
     pub plugin_changes: watch::Sender<u64>,
     /// Counts what may change the list of PCs.
     pub pc_changes: watch::Sender<u64>,
@@ -38,6 +38,8 @@ pub struct Backend {
     pub in_game_choices: watch::Sender<u64>,
     /// Asks this window to become clickable, or not any more.
     pub in_game_edits: broadcast::Sender<bool>,
+    /// Turns true when the app closes, so that nobody waits for a download.
+    closing: watch::Sender<bool>,
     options: HostOptions,
     /// The language of the interface, which knows the one of the system.
     language: Mutex<String>,
@@ -51,7 +53,11 @@ pub struct Backend {
 
 impl Backend {
     pub fn new(data_folder: PathBuf, journal: Journal) -> Self {
-        Self::with(HostOptions::new(data_folder), journal)
+        let mut options = HostOptions::new(data_folder);
+        if let Some(catalog) = test_catalog() {
+            options.catalog = Some(catalog);
+        }
+        Self::with(options, journal)
     }
 
     fn with(options: HostOptions, journal: Journal) -> Self {
@@ -64,6 +70,7 @@ impl Backend {
             in_game: watch::Sender::new(Place::Off.into()),
             in_game_choices: watch::Sender::default(),
             in_game_edits: broadcast::Sender::new(8),
+            closing: watch::Sender::default(),
             options,
             language: Mutex::new("en".into()),
             host: RwLock::new(Err(starting())),
@@ -107,7 +114,7 @@ impl Backend {
     }
 
     pub async fn stop(&self) {
-        let closing = || Problem::new(Code::NotStarted, "the app is closing");
+        self.closing.send_replace(true);
         let host = std::mem::replace(&mut *self.host.write().await, Err(closing()));
         if let Ok(host) = host {
             host.stop().await;
@@ -131,6 +138,7 @@ impl Backend {
             simulation: self.simulation().await,
             scenarios: BUILT_IN.map(String::from).into(),
             plugins: self.plugins().await,
+            catalog: self.catalog().await,
             journal: self.journal.after(0),
         }
     }
@@ -152,7 +160,7 @@ impl Backend {
     /// Runs an action on the host, provided it started.
     pub async fn host<T>(
         &self,
-        action: impl AsyncFnOnce(&Host) -> Result<T, bakingcore_host::HostError>,
+        action: impl AsyncFnOnce(&Host) -> Result<T, HostError>,
     ) -> Result<T, Problem> {
         match &*self.host.read().await {
             Ok(host) => Ok(action(host).await?),
@@ -164,6 +172,35 @@ impl Backend {
         match &*self.host.read().await {
             Ok(host) => host.plugins().into_iter().map(PluginView::from).collect(),
             Err(_) => Vec::new(),
+        }
+    }
+
+    pub async fn catalog(&self) -> CatalogView {
+        match &*self.host.read().await {
+            Ok(host) => host.into(),
+            Err(_) => CatalogView::default(),
+        }
+    }
+
+    pub async fn refresh_catalog(&self) -> Result<(), Problem> {
+        self.unless_closing(async |host| host.refresh_catalog().await)
+            .await
+    }
+
+    pub async fn install_plan(&self, plan: &Plan) -> Result<(), Problem> {
+        self.unless_closing(async |host| host.install_plan(plan).await)
+            .await
+    }
+
+    /// Runs an action that may wait for the network.
+    async fn unless_closing<T>(
+        &self,
+        action: impl AsyncFnOnce(&Host) -> Result<T, HostError>,
+    ) -> Result<T, Problem> {
+        let mut closes = self.closing.subscribe();
+        tokio::select! {
+            result = self.host(action) => result,
+            _ = closes.wait_for(|closing| *closing) => Err(closing()),
         }
     }
 
@@ -384,6 +421,10 @@ impl Backend {
     }
 }
 
+fn closing() -> Problem {
+    Problem::new(Code::NotStarted, "the app is closing")
+}
+
 fn starting() -> Problem {
     Problem::new(Code::NotStarted, "the app is starting")
 }
@@ -413,6 +454,18 @@ fn with_query(address: &str, query: &str) -> String {
     format!("{page}?{query}#{token}")
 }
 
+/// While developing, a catalogue made on this computer can take the place of the
+/// real one.
+fn test_catalog() -> Option<CatalogSource> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    Some(CatalogSource {
+        location: std::env::var("BAKING_CATALOG").ok()?,
+        keys: vec![std::env::var("BAKING_CATALOG_PUBLIC_KEY").ok()?],
+    })
+}
+
 fn settings_file(options: &HostOptions) -> PathBuf {
     options.data_folder.join("settings.json")
 }
@@ -427,7 +480,16 @@ mod tests {
     use super::*;
     use bakingcore_link::{Listening, Network, Permissions};
 
-    use crate::{pcs::PcStatus, view::StatusView};
+    use bakingcore_catalog::{
+        archive::Archive,
+        index::{Entry, Index, Origin, Release, Revocation},
+        signature::{SecretKey, sign},
+    };
+
+    use crate::{
+        pcs::PcStatus,
+        view::{PlanView, StatusView},
+    };
 
     fn backend(folder: &Path) -> Backend {
         let options = HostOptions {
@@ -631,6 +693,79 @@ mod tests {
         let kept = Settings::read(&settings_file(&backend.options)).in_game;
         assert_eq!(kept.scene, Some(scene));
         assert_eq!(kept.shortcut, "Alt+KeyA");
+        backend.stop().await;
+    }
+
+    #[tokio::test]
+    async fn installs_from_the_catalogue_until_it_is_withdrawn() {
+        let shop = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().unwrap();
+        let manifest = r#"{ "id": "test.clock", "name": "Clock", "version": "1.2.0", "api": 1,
+            "author": "a", "license": "MIT", "access": { "network": "Reads the time" } }"#;
+        std::fs::write(source.path().join("baking.json"), manifest).unwrap();
+        let archive = Archive::from_folder(source.path()).unwrap();
+        let bytes = archive.to_bytes().unwrap();
+        std::fs::write(shop.path().join("clock.baking"), &bytes).unwrap();
+        let origin = Origin {
+            commit: "c".into(),
+            published: 0,
+            url: "clock.baking".into(),
+        };
+        let entry = Entry {
+            repository: "https://github.com/a/clock".into(),
+            folder: None,
+            releases: vec![Release::new(&archive, &bytes, Vec::new(), origin)],
+        };
+        let clock: Name = "test.clock".parse().unwrap();
+        let mut index = Index {
+            number: 1,
+            plugins: [(clock.clone(), entry)].into(),
+            ..Index::default()
+        };
+        let key = SecretKey::generate();
+        let publish = |index: &Index| {
+            let text = sign(index, std::slice::from_ref(&key)).unwrap();
+            std::fs::write(shop.path().join("index.json"), text).unwrap();
+        };
+        publish(&index);
+
+        let data = tempfile::tempdir().unwrap();
+        let options = HostOptions {
+            port: 0,
+            catalog: Some(CatalogSource {
+                location: shop.path().join("index.json").to_str().unwrap().into(),
+                keys: vec![key.public()],
+            }),
+            ..HostOptions::new(data.path())
+        };
+        let backend = Backend::with(options, Journal::default());
+        backend.start().await;
+        backend.refresh_catalog().await.unwrap();
+        let catalog = backend.catalog().await;
+        assert!(catalog.open);
+        assert_eq!(catalog.offers.unwrap()[0].details.name, "Clock");
+
+        let plan = backend.host(async |host| host.plan(&clock)).await.unwrap();
+        let shown = PlanView::from(&plan);
+        assert_eq!(shown.install[0].details.access[0].what, "network");
+        backend.install_plan(&plan).await.unwrap();
+        let again = backend.install_plan(&plan).await;
+        assert_eq!(again.unwrap_err().code, Code::PlanChanged);
+        let plugin = backend.plugins().await.remove(0);
+        assert!(plugin.reviewed && plugin.status == StatusView::Running);
+
+        index.number = 2;
+        index.revoked.push(Revocation {
+            plugin: clock,
+            versions: None,
+            reason: "It lied".into(),
+        });
+        publish(&index);
+        backend.refresh_catalog().await.unwrap();
+        let reason = "It lied".into();
+        let plugin = backend.plugins().await.remove(0);
+        assert_eq!(plugin.status, StatusView::Revoked { reason });
+        assert!(backend.catalog().await.offers.unwrap().is_empty());
         backend.stop().await;
     }
 

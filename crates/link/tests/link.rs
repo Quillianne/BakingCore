@@ -20,7 +20,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
     sync::watch,
-    time::{sleep, timeout},
+    time::{Instant, sleep, sleep_until, timeout},
 };
 
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -230,9 +230,15 @@ async fn carry(
     bytes_per_second: Option<u64>,
 ) {
     let mut buffer = [0; 1024];
+    let mut free = Instant::now();
     while let Ok(length @ 1..) = from.read(&mut buffer).await {
         if let Some(rate) = bytes_per_second {
-            sleep(Duration::from_secs_f64(length as f64 / rate as f64)).await;
+            // Follows the clock, as pauses last more or less than asked from one
+            // system to another.
+            free = free.max(Instant::now()) + Duration::from_secs_f64(length as f64 / rate as f64);
+            while Instant::now() < free {
+                sleep_until(free).await;
+            }
         }
         if to.write_all(&buffer[..length]).await.is_err() {
             return;
@@ -487,7 +493,7 @@ async fn a_slow_connection_loses_states_but_no_event() {
     let mut game = Pc::waiting("Gaming").await;
     let stream = Pc::new("Stream");
     // Sixty states per second would need several times more.
-    let cable = Cable::to(game.address(), Some(100_000)).await;
+    let cable = Cable::to(game.address(), Some(50_000)).await;
     let id = stream.pair_at(cable.address, &game, SHARE, FOLLOW).await;
 
     let mut there = game.subscribe(Sources::Only(SourceId::local()));

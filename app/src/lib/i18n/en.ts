@@ -102,11 +102,20 @@ export const en = {
   },
   plugins: {
     title: "Plugins",
-    add: "Add a plugin",
-    chooseTitle: "Folder of the plugin",
+    installed: "Installed",
+    catalog: "Catalogue",
+    addFile: "Add from a file",
+    addFolder: "From a folder",
+    fileTitle: "File of the plugin (.baking)",
+    folderTitle: "Folder of the plugin",
+    seeCatalog: "See the catalogue",
+    updateTo: (version: string) => `Update to ${version}`,
+    review: "Review",
+    reviewed: "Someone other than its author read its code",
+    notReviewed: "Nobody read its code",
     emptyTitle: "No plugin yet",
     emptyText:
-      "Plugins add everything you see and use: overlays, statistics, tools for streams. To add one, choose the folder that contains its baking.json file.",
+      "Plugins add everything you see and use: overlays, statistics, tools for streams. To add one, choose its .baking file, or its folder if you are writing it.",
     write: "Write a plugin",
     by: (author: string) => `by ${author}`,
     enable: (name: string) => `Turn on ${name}`,
@@ -120,12 +129,15 @@ export const en = {
       running: "On",
       restarting: "Restarting",
       failed: "Stopped",
+      revoked: "Withdrawn",
     },
     missing: (contract: string, version: string) =>
       `It needs a plugin that provides “${contract}” (version ${version} or later). Add one, or turn it on.`,
     conflict: (contract: string, other: string) =>
       `${other} already provides “${contract}”. Only one of the two can be on.`,
     wrongSystem: "Its author did not make a version for this system.",
+    revoked: (reason: string) =>
+      `The catalogue withdrew this version, so it no longer runs. The reason given: “${reason}”`,
     restarting: "It stopped by itself and starts again.",
     failed: "It stopped several times in a row. Try again, or contact its author.",
     retry: "Try again",
@@ -152,14 +164,35 @@ export const en = {
   },
   install: {
     title: (name: string) => `Install ${name}?`,
+    updateOffer: (name: string) => `Update ${name}?`,
     update: (name: string) => `Replace ${name}?`,
     updateText: (from: string, to: string) =>
       `Version ${from} is replaced by version ${to}. What it saved is kept.`,
     warning:
       "Nobody has reviewed this plugin. Like any program, it can read your files, use the network and start other programs. Only install it if you trust its author.",
+    reviewed:
+      "Someone other than its author read this code before it entered the catalogue. A plugin can still do anything a program can, so only keep those you use.",
+    others: "It also needs these plugins",
+    enable: (names: string) => `Will also be turned on: ${names}.`,
     confirm: "Install",
+    confirmUpdate: "Update",
     replace: "Replace",
     done: (name: string) => `${name} is installed`,
+  },
+  catalog: {
+    intro: "The code of these plugins was read by someone other than their author.",
+    refresh: "Refresh",
+    search: "Search for a plugin",
+    source: "Source code",
+    see: "Installed",
+    useReviewed: "Use the reviewed version",
+    empty: "The catalogue is empty for now.",
+    nothingFound: "No plugin matches.",
+    closedTitle: "The catalogue is not open yet",
+    closedText:
+      "It will offer plugins whose code was reviewed. Until then, you can add a plugin from its file.",
+    unreadTitle: "The catalogue could not be read",
+    unreadText: "Check your connection, then refresh.",
   },
   overlays: {
     title: "Overlays",
@@ -307,7 +340,13 @@ export const en = {
     portInUse:
       "Another program already uses the port of BakingCore. It may be “baking dev”: close it, then try again.",
     notStarted: "The app has not started properly.",
-    notAPlugin: "This folder is not a plugin: it has no baking.json file.",
+    notAPlugin: "This is not a plugin.",
+    catalogUnreachable: "The catalogue does not answer. Check your connection, then try again.",
+    catalogAltered:
+      "What was received is not what was reviewed, so nothing was installed. Try again later.",
+    planChanged: "Something has changed in the meantime. Look again at what will be installed.",
+    planMissing: "This plugin needs another one that the catalogue does not offer.",
+    planConflict: "This plugin cannot run along with another one that you have. Turn that one off first.",
     wrongApi: "This plugin was made for another version of BakingCore.",
     invalidPlugin: "There is a mistake in this plugin. Its author has to correct it.",
     notTheGame: "This is not the folder of Rocket League, or the game is not up to date.",

@@ -102,11 +102,20 @@ export const fr: Texts = {
   },
   plugins: {
     title: "Plugins",
-    add: "Ajouter un plugin",
-    chooseTitle: "Dossier du plugin",
+    installed: "Installés",
+    catalog: "Catalogue",
+    addFile: "Ajouter depuis un fichier",
+    addFolder: "Depuis un dossier",
+    fileTitle: "Fichier du plugin (.baking)",
+    folderTitle: "Dossier du plugin",
+    seeCatalog: "Voir le catalogue",
+    updateTo: (version) => `Mettre à jour (${version})`,
+    review: "Relecture",
+    reviewed: "Quelqu’un d’autre que son auteur a relu son code",
+    notReviewed: "Personne n’a relu son code",
     emptyTitle: "Aucun plugin pour l’instant",
     emptyText:
-      "Les plugins ajoutent tout ce que tu vois et utilises : overlays, statistiques, outils de stream. Pour en ajouter un, choisis le dossier qui contient son fichier baking.json.",
+      "Les plugins ajoutent tout ce que tu vois et utilises : overlays, statistiques, outils de stream. Pour en ajouter un, choisis son fichier .baking, ou son dossier si c’est toi qui l’écris.",
     write: "Créer un plugin",
     by: (author) => `par ${author}`,
     enable: (name) => `Activer ${name}`,
@@ -120,12 +129,15 @@ export const fr: Texts = {
       running: "Actif",
       restarting: "Redémarrage",
       failed: "Arrêté",
+      revoked: "Retiré",
     },
     missing: (contract, version) =>
       `Il a besoin d’un plugin qui fournit « ${contract} » (version ${version} ou plus récente). Ajoutes-en un, ou active-le.`,
     conflict: (contract, other) =>
       `${other} fournit déjà « ${contract} ». Un seul des deux peut être actif.`,
     wrongSystem: "Son auteur n’a pas prévu de version pour ce système.",
+    revoked: (reason) =>
+      `Le catalogue a retiré cette version, elle ne tourne donc plus. Raison donnée : « ${reason} »`,
     restarting: "Il s’est arrêté tout seul et redémarre.",
     failed: "Il s’est arrêté plusieurs fois de suite. Réessaie, ou contacte son auteur.",
     retry: "Réessayer",
@@ -152,14 +164,35 @@ export const fr: Texts = {
   },
   install: {
     title: (name) => `Installer ${name} ?`,
+    updateOffer: (name) => `Mettre à jour ${name} ?`,
     update: (name) => `Remplacer ${name} ?`,
     updateText: (from, to) =>
       `La version ${from} est remplacée par la version ${to}. Ce qu’il a enregistré est conservé.`,
     warning:
       "Personne n’a relu ce plugin. Comme n’importe quel programme, il peut lire tes fichiers, utiliser le réseau et lancer d’autres programmes. Installe-le seulement si tu fais confiance à son auteur.",
+    reviewed:
+      "Quelqu’un d’autre que son auteur a relu ce code avant son entrée au catalogue. Un plugin peut quand même faire tout ce que fait un programme : garde seulement ceux que tu utilises.",
+    others: "Il a aussi besoin de ces plugins",
+    enable: (names) => `Seront aussi activés : ${names}.`,
     confirm: "Installer",
+    confirmUpdate: "Mettre à jour",
     replace: "Remplacer",
     done: (name) => `${name} est installé`,
+  },
+  catalog: {
+    intro: "Le code de ces plugins a été relu par quelqu’un d’autre que leur auteur.",
+    refresh: "Actualiser",
+    search: "Chercher un plugin",
+    source: "Code source",
+    see: "Installé",
+    useReviewed: "Prendre la version relue",
+    empty: "Le catalogue est vide pour l’instant.",
+    nothingFound: "Aucun plugin ne correspond.",
+    closedTitle: "Le catalogue n’est pas encore ouvert",
+    closedText:
+      "Il proposera des plugins dont le code a été relu. En attendant, tu peux ajouter un plugin depuis son fichier.",
+    unreadTitle: "Le catalogue n’a pas pu être lu",
+    unreadText: "Vérifie ta connexion, puis actualise.",
   },
   overlays: {
     title: "Overlays",
@@ -310,7 +343,13 @@ export const fr: Texts = {
     portInUse:
       "Un autre programme utilise déjà le port de BakingCore. C’est peut-être « baking dev » : ferme-le, puis réessaie.",
     notStarted: "L’app n’a pas démarré correctement.",
-    notAPlugin: "Ce dossier n’est pas un plugin : il ne contient pas de fichier baking.json.",
+    notAPlugin: "Ce n’est pas un plugin.",
+    catalogUnreachable: "Le catalogue ne répond pas. Vérifie ta connexion, puis réessaie.",
+    catalogAltered:
+      "Ce qui a été reçu n’est pas ce qui a été relu, donc rien n’a été installé. Réessaie plus tard.",
+    planChanged: "Quelque chose a changé entre-temps. Regarde à nouveau ce qui sera installé.",
+    planMissing: "Ce plugin a besoin d’un autre que le catalogue ne propose pas.",
+    planConflict: "Ce plugin ne peut pas tourner avec un autre que tu as. Désactive d’abord celui-là.",
     wrongApi: "Ce plugin a été fait pour une autre version de BakingCore.",
     invalidPlugin: "Il y a une erreur dans ce plugin. Son auteur doit la corriger.",
     notTheGame: "Ce n’est pas le dossier de Rocket League, ou le jeu n’est pas à jour.",

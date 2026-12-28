@@ -1,7 +1,7 @@
 //! Errors as the interface receives them.
 
 use bakingcore::game_config::GameConfigError;
-use bakingcore_host::{HostError, PackageError};
+use bakingcore_host::{ArchiveError, CatalogError, HostError, PackageError, PlanError};
 use bakingcore_simulator::StartError;
 use serde::Serialize;
 
@@ -29,6 +29,16 @@ pub enum Code {
     WrongApi,
     /// The files of the plugin hold a mistake.
     InvalidPlugin,
+    /// The catalogue cannot be reached.
+    CatalogUnreachable,
+    /// What was received is not what was reviewed.
+    CatalogAltered,
+    /// What will be installed is no longer what was shown.
+    PlanChanged,
+    /// Something else that the plugin needs is not available.
+    PlanMissing,
+    /// An installed plugin provides the same thing.
+    PlanConflict,
     /// The folder is not the one of the game.
     NotTheGame,
     /// There is no original file to put back.
@@ -76,6 +86,17 @@ impl From<PackageError> for Problem {
     }
 }
 
+impl From<ArchiveError> for Problem {
+    fn from(error: ArchiveError) -> Self {
+        let code = match error {
+            ArchiveError::Io { .. } => Code::File,
+            ArchiveError::Zip(_) => Code::NotAPlugin,
+            _ => Code::InvalidPlugin,
+        };
+        Self::new(code, error)
+    }
+}
+
 impl From<HostError> for Problem {
     fn from(error: HostError) -> Self {
         let code = match error {
@@ -83,6 +104,17 @@ impl From<HostError> for Problem {
             HostError::Port { .. } => Code::PortInUse,
             HostError::Io { .. } => Code::File,
             HostError::Link(_) => Code::InvalidPlugin,
+            HostError::Archive(error) => return error.into(),
+            HostError::Catalog(CatalogError::Network(_)) => Code::CatalogUnreachable,
+            HostError::Catalog(CatalogError::Io { .. }) => Code::File,
+            HostError::Catalog(CatalogError::None) => Code::Other,
+            HostError::Catalog(_) => Code::CatalogAltered,
+            HostError::Plan(PlanError::Missing { .. } | PlanError::Outdated { .. }) => {
+                Code::PlanMissing
+            }
+            HostError::Plan(PlanError::Conflict { .. }) => Code::PlanConflict,
+            // The list shown was not the latest.
+            HostError::Plan(_) | HostError::PlanChanged => Code::PlanChanged,
             _ => Code::Other,
         };
         Self::new(code, error)

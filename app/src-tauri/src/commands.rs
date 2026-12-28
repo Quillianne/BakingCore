@@ -7,12 +7,12 @@ use std::{path::PathBuf, sync::Arc};
 
 use bakingcore::model::SourceId;
 use bakingcore_api::names::Name;
-use bakingcore_host::Package;
+use bakingcore_host::{Package, PackageFile, Plan};
 use bakingcore_link::PeerId;
 use serde::Deserialize;
 use tauri::{AppHandle, State, Wry, ipc::Invoke};
 use tauri_plugin_clipboard_manager::ClipboardExt;
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_opener::OpenerExt;
 use tokio::{sync::oneshot, task::JoinHandle};
 
@@ -23,7 +23,7 @@ use crate::{
     pcs::{Allowed, NearbyPc, Reach},
     problem::{Code, Problem},
     settings::Settings,
-    view::{Overview, PluginDetails, Simulation},
+    view::{ChosenView, Overview, PlanView, PluginDetails, Simulation},
     window,
 };
 
@@ -31,14 +31,22 @@ const PROJECT: &str = "https://github.com/Quillianne/BakingCore";
 
 type Shared<'a> = State<'a, Arc<Backend>>;
 
-/// The plugin shown to the user before it is installed.
+/// What the user was shown and may agree to install.
 #[derive(Default)]
-pub struct ChosenPlugin(std::sync::Mutex<Option<PathBuf>>);
+pub struct Shown(std::sync::Mutex<Option<Installable>>);
 
-impl ChosenPlugin {
-    fn replace(&self, folder: Option<PathBuf>) -> Option<PathBuf> {
-        let mut chosen = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        std::mem::replace(&mut chosen, folder)
+enum Installable {
+    /// A plugin that is being written.
+    Folder(PathBuf),
+    File(Box<PackageFile>),
+    /// From the catalogue.
+    Plan(Plan),
+}
+
+impl Shown {
+    fn replace(&self, installable: Option<Installable>) -> Option<Installable> {
+        let mut shown = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        std::mem::replace(&mut shown, installable)
     }
 }
 
@@ -76,8 +84,12 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         reload_plugin,
         uninstall_plugin,
         open_plugin_folder,
-        choose_plugin,
-        install_chosen_plugin,
+        choose_plugin_folder,
+        choose_plugin_file,
+        plan_plugin,
+        install_plugin,
+        refresh_catalog,
+        open_source,
         panel_url,
         scene_url,
         renew_scene_url,
@@ -204,37 +216,114 @@ async fn open_plugin_folder(
 
 /// Lets the user pick a plugin and describes it. Nothing is installed yet.
 #[tauri::command]
-async fn choose_plugin(
+async fn choose_plugin_folder(
     app: AppHandle,
-    chosen: State<'_, ChosenPlugin>,
+    shown: State<'_, Shown>,
     title: String,
-) -> Result<Option<PluginDetails>, Problem> {
+) -> Result<Option<ChosenView>, Problem> {
     let Some(folder) = pick_folder(&app, title).await else {
         return Ok(None);
     };
-    let details = PluginDetails::from(&Package::load(&folder)?);
-    chosen.replace(Some(folder));
-    Ok(Some(details))
+    let details = PluginDetails::from(&Package::load(&folder)?.manifest);
+    shown.replace(Some(Installable::Folder(folder)));
+    Ok(Some(ChosenView {
+        details,
+        reviewed: false,
+    }))
 }
 
-/// Installs the plugin that was just described. `plugin` is the one that the
-/// user agreed to.
+/// Same as above, for a plugin in a single file.
 #[tauri::command]
-async fn install_chosen_plugin(
+async fn choose_plugin_file(
+    app: AppHandle,
     backend: Shared<'_>,
-    chosen: State<'_, ChosenPlugin>,
+    shown: State<'_, Shown>,
+    title: String,
+) -> Result<Option<ChosenView>, Problem> {
+    let dialog = app.dialog().file().set_title(title);
+    let dialog = dialog.add_filter("BakingCore", &["baking"]);
+    let Some(path) = pick(|send| dialog.pick_file(send)).await else {
+        return Ok(None);
+    };
+    // Kept as it was read, so that what is shown is what gets installed.
+    let file = PackageFile::open(&path)?;
+    let chosen = ChosenView {
+        details: PluginDetails::from(file.manifest()),
+        reviewed: backend
+            .host(async |host| Ok(host.is_reviewed(&file)))
+            .await?,
+    };
+    shown.replace(Some(Installable::File(Box::new(file))));
+    Ok(Some(chosen))
+}
+
+/// Tells what installing or updating a plugin of the catalogue takes. Nothing is
+/// installed yet.
+#[tauri::command]
+async fn plan_plugin(
+    backend: Shared<'_>,
+    shown: State<'_, Shown>,
+    plugin: Name,
+) -> Result<PlanView, Problem> {
+    let plan = backend.host(async |host| host.plan(&plugin)).await?;
+    let view = PlanView::from(&plan);
+    shown.replace(Some(Installable::Plan(plan)));
+    Ok(view)
+}
+
+/// Installs what was just described. `plugin` is the one that the user agreed
+/// to.
+#[tauri::command]
+async fn install_plugin(
+    backend: Shared<'_>,
+    shown: State<'_, Shown>,
     plugin: Name,
 ) -> Result<(), Problem> {
-    let folder = chosen
-        .replace(None)
-        .ok_or_else(|| Problem::new(Code::Other, "no plugin was chosen"))?;
-    if Package::load(&folder)?.manifest.id != plugin {
-        return Err(Problem::new(Code::Other, "the folder has changed"));
+    let changed = || Problem::new(Code::PlanChanged, "this is not the plugin that was shown");
+    match shown.replace(None).ok_or_else(changed)? {
+        Installable::Folder(folder) => {
+            if Package::load(&folder)?.manifest.id != plugin {
+                return Err(changed());
+            }
+            backend
+                .host(async |host| host.install(&folder).await)
+                .await?;
+        }
+        Installable::File(file) => {
+            if file.manifest().id != plugin {
+                return Err(changed());
+            }
+            backend
+                .host(async |host| host.install_package(&file).await)
+                .await?;
+        }
+        Installable::Plan(plan) => {
+            if plan.plugin != plugin {
+                return Err(changed());
+            }
+            backend.install_plan(&plan).await?;
+        }
     }
-    backend
-        .host(async |host| host.install(&folder).await)
-        .await?;
     Ok(())
+}
+
+#[tauri::command]
+async fn refresh_catalog(backend: Shared<'_>) -> Result<(), Problem> {
+    backend.refresh_catalog().await
+}
+
+/// Opens the source code of a plugin of the catalogue in the browser.
+#[tauri::command]
+async fn open_source(app: AppHandle, backend: Shared<'_>, plugin: Name) -> Result<(), Problem> {
+    let offers = backend.catalog().await.offers.unwrap_or_default();
+    let offer = offers
+        .into_iter()
+        .find(|offer| offer.details.id == plugin.as_str())
+        .filter(|offer| offer.repository.starts_with("https://"))
+        .ok_or_else(|| Problem::new(Code::Other, "its source code has no address"))?;
+    app.opener()
+        .open_url(offer.repository, None::<&str>)
+        .map_err(other)
 }
 
 #[tauri::command]
@@ -429,13 +518,16 @@ async fn search_pcs(
 }
 
 async fn pick_folder(app: &AppHandle, title: String) -> Option<PathBuf> {
+    let dialog = app.dialog().file().set_title(title);
+    pick(|send| dialog.pick_folder(send)).await
+}
+
+/// Waits for the choice made in a window of the system.
+async fn pick(open: impl FnOnce(Box<dyn FnOnce(Option<FilePath>) + Send>)) -> Option<PathBuf> {
     let (sender, chosen) = oneshot::channel();
-    app.dialog()
-        .file()
-        .set_title(title)
-        .pick_folder(move |folder| {
-            let _ = sender.send(folder);
-        });
+    open(Box::new(move |path| {
+        let _ = sender.send(path);
+    }));
     chosen.await.ok()??.into_path().ok()
 }
 

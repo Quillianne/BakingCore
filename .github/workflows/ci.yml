@@ -81,6 +81,17 @@ jobs:
       - if: runner.os == 'Linux'
         run: dbus-run-session -- xvfb-run --auto-servernum npm test
         timeout-minutes: 5
+      # The driver has to match WebView2, whose version is not the one of Edge.
+      - if: runner.os == 'Windows'
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $version = (Get-ItemProperty $key).pv
+          $folder = Join-Path $env:RUNNER_TEMP 'msedgedriver'
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$folder.zip"
+          Expand-Archive "$folder.zip" $folder
+          Write-Output "WebView2 $version"
+          $folder >> $env:GITHUB_PATH
       # The runner is an administrator, and WebView2 refuses to be driven in the
       # apps of an administrator, so gsudo takes these rights away.
       - if: runner.os == 'Windows'

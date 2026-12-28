@@ -1,6 +1,7 @@
 <script lang="ts">
   import Dialog from "../components/Dialog.svelte";
   import Icon from "../components/Icon.svelte";
+  import InstallOffer from "../components/InstallOffer.svelte";
   import PluginAccess from "../components/PluginAccess.svelte";
   import PluginStatus from "../components/PluginStatus.svelte";
   import PluginSwitch from "../components/PluginSwitch.svelte";
@@ -41,6 +42,7 @@
 
 <header>
   <h1>{details.name}</h1>
+  {#if plugin.update}<InstallOffer plugin={id} text={t.updateTo(plugin.update)} main />{/if}
   <PluginStatus status={plugin.status} />
   <PluginSwitch {plugin} />
 </header>
@@ -91,6 +93,8 @@
     <dd>{details.author}</dd>
     <dt>{t.license}</dt>
     <dd>{details.license}</dd>
+    <dt>{t.review}</dt>
+    <dd>{plugin.reviewed ? t.reviewed : t.notReviewed}</dd>
     <dt>{t.id}</dt>
     <dd>{id}</dd>
     {#if details.uses.length > 0}

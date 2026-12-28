@@ -25,12 +25,12 @@ inGame: InGame, simulation: Simulation | null,
 /**
  * Matches that can be simulated.
  */
-scenarios: Array<string>, plugins: Array<PluginView>, journal: Array<Entry>, };
+scenarios: Array<string>, plugins: Array<PluginView>, catalog: CatalogView, journal: Array<Entry>, };
 
 /**
  * What changes afterwards.
  */
-export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "journal", "data": Array<Entry> } | { "type": "downloaded", "data": boolean };
+export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "journal", "data": Array<Entry> } | { "type": "downloaded", "data": boolean };
 
 export type Simulation = { scenario: string, speed: number, };
 
@@ -66,13 +66,64 @@ export type PageKindView = "panel" | "scene";
 
 export type VariantView = { id: string, title: string, };
 
-export type PluginView = { details: PluginDetails, enabled: boolean, status: StatusView, 
+export type PluginView = { details: PluginDetails, enabled: boolean, 
+/**
+ * It comes from the catalogue. If not, nobody reviewed it.
+ */
+reviewed: boolean, 
+/**
+ * The newer version that the catalogue offers.
+ */
+update: string | null, status: StatusView, 
 /**
  * What does not work, without preventing the rest.
  */
 problems: Array<string>, };
 
-export type StatusView = { "type": "disabled" } | { "type": "missing", contract: string, version: string, } | { "type": "conflict", contract: string, with: string, } | { "type": "wrongSystem" } | { "type": "starting" } | { "type": "running" } | { "type": "restarting", reason: string, } | { "type": "failed", reason: string, };
+/**
+ * The plugins that someone reviewed.
+ */
+export type CatalogView = { 
+/**
+ * There is a catalogue to read.
+ */
+open: boolean, 
+/**
+ * What works on this computer. Absent if it was never read.
+ */
+offers: Array<OfferView> | null, };
+
+export type OfferView = { details: PluginDetails, 
+/**
+ * Where its source code is.
+ */
+repository: string, };
+
+/**
+ * What installing or updating a plugin will do.
+ */
+export type PlanView = { 
+/**
+ * The plugin that was asked for, then those it needs.
+ */
+install: Array<StepView>, 
+/**
+ * Installed plugins to turn on.
+ */
+enable: Array<string>, };
+
+export type StepView = { details: PluginDetails, 
+/**
+ * The version it takes the place of.
+ */
+replaces: string | null, };
+
+/**
+ * A plugin in a file or a folder, to show before it is installed.
+ */
+export type ChosenView = { details: PluginDetails, reviewed: boolean, };
+
+export type StatusView = { "type": "disabled" } | { "type": "missing", contract: string, version: string, } | { "type": "conflict", contract: string, with: string, } | { "type": "wrongSystem" } | { "type": "revoked", reason: string, } | { "type": "starting" } | { "type": "running" } | { "type": "restarting", reason: string, } | { "type": "failed", reason: string, };
 
 export type Entry = { 
 /**
@@ -234,4 +285,4 @@ export type Theme = "system" | "dark" | "light";
  */
 export type Problem = { code: Code, detail: string, };
 
-export type Code = "portInUse" | "notStarted" | "notAPlugin" | "wrongApi" | "invalidPlugin" | "notTheGame" | "noBackup" | "pcAddress" | "pcUnreachable" | "pcNotPairing" | "pcCodeRefused" | "pcItself" | "pcVersion" | "shortcut" | "file" | "other";
+export type Code = "portInUse" | "notStarted" | "notAPlugin" | "wrongApi" | "invalidPlugin" | "catalogUnreachable" | "catalogAltered" | "planChanged" | "planMissing" | "planConflict" | "notTheGame" | "noBackup" | "pcAddress" | "pcUnreachable" | "pcNotPairing" | "pcCodeRefused" | "pcItself" | "pcVersion" | "shortcut" | "file" | "other";

@@ -13,6 +13,7 @@
     conflict: "warn",
     wrongSystem: "warn",
     failed: "bad",
+    revoked: "bad",
   };
 </script>
 
