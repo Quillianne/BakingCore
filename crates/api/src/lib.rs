@@ -4,4 +4,7 @@
 //! plugins are built with it and stay free to choose their own.
 
 pub mod command;
+pub mod manifest;
+pub mod names;
 pub mod rl;
+pub mod rpc;
