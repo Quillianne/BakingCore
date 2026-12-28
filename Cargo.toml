@@ -23,6 +23,9 @@ bakingcore-link = { path = "crates/link" }
 bakingcore-protocol = { path = "crates/protocol" }
 bakingcore-simulator = { path = "crates/simulator" }
 
+[profile.release]
+strip = true
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 

@@ -12,9 +12,8 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{DownloadEvent, NewWindowResponse},
 };
-use tauri_plugin_opener::OpenerExt;
 
-use crate::{backend::Backend, pcs::NearbyPc, settings::Theme, view::News};
+use crate::{backend::Backend, open, pcs::NearbyPc, settings::Theme, view::News};
 
 const MAIN: &str = "main";
 const TRAY: &str = "main";
@@ -32,7 +31,7 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         // Links of plugins open in the browser, never in a window of the app.
         .on_new_window(move |url, _| {
             if matches!(url.scheme(), "http" | "https") {
-                let _ = opener.opener().open_url(url, None::<&str>);
+                let _ = open::url(&opener, url.as_str());
             }
             NewWindowResponse::Deny
         })
@@ -138,6 +137,7 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
     let mut catalog = backend.plugin_changes.subscribe();
     let mut pcs = backend.pc_changes.subscribe();
     let mut sources = backend.core.watch_sources();
+    let mut update = backend.update.subscribe();
     let mut in_game = backend.in_game.subscribe();
     let mut journal = backend.journal.changes();
     let mut last_entry = 0;
@@ -161,6 +161,9 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
             Ok(()) = pcs.changed() => News::Pcs(backend.pcs().await),
             Ok(()) = sources.changed() => {
                 News::Sources(sources.borrow_and_update().clone())
+            }
+            Ok(()) = update.changed() => {
+                News::Update(update.borrow_and_update().clone())
             }
             Ok(()) = in_game.changed() => {
                 News::InGame(in_game.borrow_and_update().clone())

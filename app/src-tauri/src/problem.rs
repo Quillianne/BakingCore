@@ -52,6 +52,11 @@ pub enum Code {
     /// The address is the one of this PC.
     PcItself,
     PcVersion,
+    /// The versions of the app cannot be read or downloaded.
+    UpdateUnreachable,
+    /// The new version is not signed by the project.
+    UpdateRefused,
+    UpdateFailed,
     /// The shortcut is not one, or would take a key that the game needs.
     Shortcut,
     /// A file cannot be read or written.

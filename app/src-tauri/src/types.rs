@@ -14,6 +14,7 @@ use crate::{
     pcs::*,
     problem::{Code, Problem},
     settings::{Language, Settings, Theme},
+    update::UpdateView,
     view::*,
 };
 
@@ -61,6 +62,7 @@ fn the_interface_has_the_same_types() {
         Allowed,
         PcStatus,
         NearbyPc,
+        UpdateView,
         InGame,
         Place,
         InGameSettings,

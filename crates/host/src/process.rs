@@ -1,5 +1,7 @@
 //! Starts the process of a plugin, watches it, and starts it again if it stops.
 
+#[cfg(target_os = "linux")]
+use std::ffi::{OsStr, OsString};
 use std::{path::PathBuf, process::Stdio, sync::Arc, time::Duration};
 
 use bakingcore_api::{
@@ -204,9 +206,66 @@ fn spawn(shared: &Shared, package: &Package, token: &str) -> Result<Child, Strin
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    command
+    #[cfg(target_os = "linux")]
+    leave_app_image(command.as_std_mut());
+    let child = command
         .spawn()
-        .map_err(|error| format!("{} cannot be started: {error}", program.display()))
+        .map_err(|error| format!("{} cannot be started: {error}", program.display()))?;
+    #[cfg(windows)]
+    die_with_the_app(&child);
+    Ok(child)
+}
+
+/// Windows leaves the processes of plugins alone when the app is killed, by its
+/// installer for example, which could then not replace Node.js.
+#[cfg(windows)]
+fn die_with_the_app(child: &Child) {
+    use std::sync::OnceLock;
+    use win32job::{ExtendedLimitInfo, Job};
+
+    // Windows closes it with the app, whatever the reason.
+    static JOB: OnceLock<Option<Job>> = OnceLock::new();
+    let job = JOB.get_or_init(|| {
+        let mut limits = ExtendedLimitInfo::new();
+        limits.limit_kill_on_job_close();
+        Job::create_with_limit_info(&limits)
+            .inspect_err(|error| tracing::warn!(%error, "plugins could outlive the app"))
+            .ok()
+    });
+    if let (Some(job), Some(handle)) = (job, child.raw_handle())
+        && let Err(error) = job.assign_process(handle as isize)
+    {
+        tracing::warn!(%error, "this plugin could outlive the app");
+    }
+}
+
+/// An AppImage makes programs look for libraries in its own folder, which can
+/// break those that are not part of it, plugins included.
+#[cfg(target_os = "linux")]
+pub fn leave_app_image(command: &mut std::process::Command) {
+    let Some(folder) = std::env::var_os("APPDIR") else {
+        return;
+    };
+    // It is the one of the AppImage, whatever the user chose.
+    command.env_remove("GTK_THEME");
+    for (name, value) in std::env::vars_os() {
+        match outside(&folder, &value) {
+            Some(kept) if kept.is_empty() => command.env_remove(name),
+            Some(kept) => command.env(name, kept),
+            None => continue,
+        };
+    }
+}
+
+/// Removes from a list of paths those that are in a folder. `None` if there is
+/// nothing to change.
+#[cfg(target_os = "linux")]
+fn outside(folder: &OsStr, paths: &OsStr) -> Option<OsString> {
+    let is_inside = |path: &PathBuf| path.starts_with(folder);
+    if !std::env::split_paths(paths).any(|path| is_inside(&path)) {
+        return None;
+    }
+    std::env::join_paths(std::env::split_paths(paths).filter(|path| !is_inside(path))).ok()
 }
 
 /// Copies what the process prints to the log.
@@ -232,4 +291,21 @@ fn forward(
             line.clear();
         }
     });
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forgets_the_folders_of_an_app_image() {
+        let outside = |paths: &str| outside("/tmp/.mount".as_ref(), paths.as_ref());
+        assert_eq!(outside("/usr/bin:/bin"), None);
+        assert_eq!(outside("/tmp/.mounted"), None);
+        assert_eq!(outside("/tmp/.mount/usr/lib:"), Some("".into()));
+        assert_eq!(
+            outside("/tmp/.mount/usr/bin:/usr/bin:/bin"),
+            Some("/usr/bin:/bin".into())
+        );
+    }
 }

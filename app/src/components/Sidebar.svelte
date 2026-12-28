@@ -6,6 +6,7 @@
   type Simple = "match" | "plugins" | "overlays" | "pcs" | "journal" | "settings";
 
   const t = $derived(app.t);
+  const hasUpdate = $derived(!["unsupported", "none"].includes(app.update.type));
   const game = $derived(
     app.simulation && !app.otherPc ? "simulated" : app.game.connection === "connected" ? "connected" : "searching",
   );
@@ -52,6 +53,11 @@
     {/if}
   </div>
 
+  {#if hasUpdate}
+    <button class="link update" onclick={() => app.open({ name: "settings" })}>
+      <Icon name="update" /><span>{t.update.ready}</span>
+    </button>
+  {/if}
   {#each ["journal", "settings"] as const as name (name)}
     {@render link({ name }, name, t.nav[name])}
   {/each}
@@ -114,6 +120,10 @@
   }
 
   .link[aria-current] :global(svg) {
+    color: var(--accent);
+  }
+
+  .update {
     color: var(--accent);
   }
 

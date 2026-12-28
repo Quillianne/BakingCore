@@ -345,6 +345,17 @@ export const fr: Texts = {
     report: "Signaler un problème",
     licence: "Logiciel libre, sous licence GPL-3.0.",
   },
+  update: {
+    ready: "Mise à jour disponible",
+    available: (version) => `La version ${version} est disponible`,
+    text: "BakingCore se ferme un instant, puis se rouvre. Les overlays dans OBS reviennent tout seuls.",
+    install: "Mettre à jour",
+    news: "Nouveautés",
+    check: "Chercher une mise à jour",
+    none: "Tu as la dernière version.",
+    downloading: "Téléchargement…",
+    installing: "Installation…",
+  },
   startProblem: {
     title: "Les plugins ne peuvent pas démarrer",
     again: "Réessayer",
@@ -372,6 +383,11 @@ export const fr: Texts = {
     pcItself: "C’est l’adresse de ce PC.",
     pcVersion:
       "Les versions de BakingCore des deux PC ne vont pas ensemble. Mets les deux à jour.",
+    updateUnreachable:
+      "La nouvelle version ne peut pas être téléchargée. Vérifie ta connexion, puis réessaie.",
+    updateRefused:
+      "Ce qui a été reçu ne vient pas de BakingCore, donc rien n’a été installé. Réessaie plus tard.",
+    updateFailed: "La nouvelle version n’a pas pu être installée. La tienne est toujours là.",
     shortcut: "Utilise Ctrl, Alt ou Cmd avec une autre touche, ou une touche de F1 à F12.",
     file: "Un fichier ne peut pas être lu ou écrit.",
     other: "Ça n’a pas marché.",

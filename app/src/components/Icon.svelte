@@ -7,6 +7,7 @@
     pcs: "M3 5h11v8H3V5Zm5.5 8v4M5 17h7M17 9h4v10h-6v-3",
     journal: "M6 3h12v18H6V3Zm3 5h6M9 12h6M9 16h3",
     settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",
+    update: "M12 4v11m-5-5 5 5 5-5M5 20h14",
     back: "m14 6-6 6 6 6",
     add: "M12 5v14M5 12h14",
     copy: "M9 9h11v11H9V9Zm-4 6H4V4h11v1",

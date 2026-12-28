@@ -11,18 +11,20 @@ mod commands;
 mod game;
 mod in_game;
 mod journal;
+mod open;
 mod pcs;
 mod problem;
 mod settings;
 mod shortcuts;
 #[cfg(test)]
 mod types;
+mod update;
 mod view;
 mod window;
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent, path::PathResolver};
 
 use crate::{backend::Backend, journal::Journal};
 
@@ -43,14 +45,16 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(commands::handler())
         .setup(move |app| {
             let data_folder = app.path().app_local_data_dir()?;
             let in_game_folder = data_folder.join("in-game");
-            let backend = Arc::new(Backend::new(data_folder, journal));
+            let backend = Arc::new(Backend::new(data_folder, node(app.path()), journal));
             app.manage(Arc::clone(&backend));
             app.manage(commands::Shown::default());
             app.manage(commands::Search::default());
+            app.manage(update::Updates::default());
             tauri::async_runtime::block_on(backend.start());
             window::open(app.handle())?;
             window::add_tray(app.handle())?;
@@ -61,6 +65,7 @@ fn main() {
             ));
             tauri::async_runtime::spawn(shortcuts::run(app.handle().clone(), Arc::clone(&backend)));
             tauri::async_runtime::spawn(window::forward(app.handle().clone(), backend));
+            tauri::async_runtime::spawn(update::watch(app.handle().clone()));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -91,4 +96,12 @@ fn main() {
         RunEvent::Reopen { .. } => window::show(app),
         _ => {}
     });
+}
+
+/// The Node.js that the installer put next to the app. There is none while
+/// developing.
+fn node(paths: &PathResolver<tauri::Wry>) -> Option<PathBuf> {
+    let program = if cfg!(windows) { "node.exe" } else { "node" };
+    let path = paths.resource_dir().ok()?.join("node").join(program);
+    path.is_file().then_some(path)
 }

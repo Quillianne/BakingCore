@@ -14,6 +14,7 @@ use crate::{
     pcs::{NearbyPc, Pcs},
     problem::Problem,
     settings::Settings,
+    update::UpdateView,
 };
 
 /// Everything the interface shows when it opens.
@@ -39,6 +40,7 @@ pub struct Overview {
     pub plugins: Vec<PluginView>,
     pub catalog: CatalogView,
     pub journal: Vec<Entry>,
+    pub update: UpdateView,
 }
 
 /// What changes afterwards.
@@ -56,6 +58,7 @@ pub enum News {
     Nearby(Vec<NearbyPc>),
     InGame(InGame),
     Journal(Vec<Entry>),
+    Update(UpdateView),
     /// A page saved a file in the downloads folder, or failed to.
     Downloaded(bool),
 }

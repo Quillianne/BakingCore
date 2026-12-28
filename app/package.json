@@ -16,7 +16,9 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "tauri": "tauri",
     "build:test": "tauri build --debug --no-bundle",
-    "test": "node --test --test-reporter=spec e2e/app.test.mjs"
+    "installer": "node scripts/get-node.mjs && tauri build --config src-tauri/installer.conf.json",
+    "test": "node --test --test-reporter=spec e2e/app.test.mjs",
+    "test:installed": "node --test-reporter=spec e2e/installed/installed.test.mjs"
   },
   "devDependencies": {
     "@sveltejs/ts-content-mapper": "^0.2.2",

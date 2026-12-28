@@ -10,15 +10,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const PORT = 4444;
 /** The local server of the app. */
-const APP = "http://127.0.0.1:47811";
+export const APP = "http://127.0.0.1:47811";
 const windows = process.platform === "win32";
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 
-const application = resolve(
-  import.meta.dirname,
-  "../../target/debug",
-  windows ? "BakingCore.exe" : "BakingCore",
-);
+const application =
+  process.env.BAKING_APP ??
+  resolve(
+    import.meta.dirname,
+    "../../target/debug",
+    windows ? "BakingCore.exe" : "BakingCore",
+  );
 
 // Windows always gives the app the real folder of the user, which tests must not
 // touch.
@@ -26,7 +28,7 @@ if (windows && !process.env.CI) throw new Error("on Windows, these tests only ru
 const home = windows ? process.env.LOCALAPPDATA : mkdtempSync(join(tmpdir(), "baking-"));
 
 /** Where the app keeps everything. */
-const dataFolder = join(home, "io.github.quillianne.bakingcore");
+export const dataFolder = join(home, "io.github.quillianne.bakingcore");
 mkdirSync(dataFolder, { recursive: true });
 // Closing the window has to end the app.
 writeFileSync(join(dataFolder, "settings.json"), JSON.stringify({ keepRunning: false }));
@@ -76,6 +78,10 @@ export async function openApp() {
     throw error;
   });
 
+  async function leave() {
+    if (driver.kill()) await once(driver, "exit");
+  }
+
   return {
     /** Runs the body of a function in the page. It can use `await`. */
     run: (script, ...args) =>
@@ -104,11 +110,12 @@ export async function openApp() {
     },
     resize: (width, height) => send("POST", `${session}/window/rect`, { width, height }),
     screenshot: async () => Buffer.from(await send("GET", `${session}/screenshot`), "base64"),
+    /** Lets go of an app that closes by itself, and may be open again. */
+    leave,
     async close() {
       await send("DELETE", session).catch(() => {});
       // The driver is what ends the app, so it has to outlive it.
-      await until(() => fetch(APP).then(() => false, () => true));
-      if (driver.kill()) await once(driver, "exit");
+      await until(() => fetch(APP).then(() => false, () => true)).finally(leave);
     },
   };
 }

@@ -342,6 +342,17 @@ export const en = {
     report: "Report a problem",
     licence: "Free software, under the GPL-3.0 licence.",
   },
+  update: {
+    ready: "Update available",
+    available: (version: string) => `Version ${version} is available`,
+    text: "BakingCore closes for a moment, then opens again. The overlays in OBS come back by themselves.",
+    install: "Update now",
+    news: "What is new",
+    check: "Check for updates",
+    none: "You have the latest version.",
+    downloading: "Downloading…",
+    installing: "Installing…",
+  },
   startProblem: {
     title: "Plugins cannot start",
     again: "Try again",
@@ -368,6 +379,11 @@ export const en = {
     pcCodeRefused: "This is not the code shown by the other PC.",
     pcItself: "This is the address of this PC.",
     pcVersion: "The two PCs have versions of BakingCore that do not go together. Update both.",
+    updateUnreachable:
+      "The new version cannot be downloaded. Check your connection, then try again.",
+    updateRefused:
+      "What was received does not come from BakingCore, so nothing was installed. Try again later.",
+    updateFailed: "The new version could not be installed. The one you have is still there.",
     shortcut: "Use Ctrl, Alt or Cmd with another key, or a key from F1 to F12.",
     file: "A file cannot be read or written.",
     other: "That did not work.",

@@ -17,6 +17,7 @@ import type {
   Problem,
   Settings,
   Simulation,
+  UpdateView,
 } from "./types";
 
 export type View =
@@ -83,6 +84,7 @@ class App {
   plugins = $state.raw<PluginView[]>([]);
   catalog = $state.raw<CatalogView>({ open: false, offers: null });
   journal = $state.raw<Entry[]>([]);
+  update = $state.raw<UpdateView>({ type: "unsupported" });
   feed = $state.raw<FeedItem[]>([]);
   installations = $state.raw<Installation[] | null>(null);
 
@@ -243,6 +245,7 @@ class App {
     this.plugins = overview.plugins;
     this.catalog = overview.catalog;
     this.journal = overview.journal;
+    this.update = overview.update;
   }
 
   #receive(news: News) {
@@ -277,6 +280,9 @@ class App {
           0,
           KEPT_EVENTS,
         );
+        break;
+      case "update":
+        this.update = news.data;
         break;
       case "downloaded":
         this.say(news.data ? this.t.panel.downloaded : this.t.panel.notDownloaded);

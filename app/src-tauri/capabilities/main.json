@@ -46,6 +46,8 @@
     "allow-rename-pc",
     "allow-move-pc",
     "allow-forget-pc",
-    "allow-search-pcs"
+    "allow-search-pcs",
+    "allow-check-update",
+    "allow-install-update"
   ]
 }

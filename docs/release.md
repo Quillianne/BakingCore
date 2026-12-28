@@ -1,0 +1,101 @@
+# Installers and versions
+
+| System | File | Updates |
+| --- | --- | --- |
+| Windows 10 and 11 | `BakingCore_<version>_x64-setup.exe` | From the app. No administrator rights, now or later |
+| Ubuntu 22.04, Debian 12 and later | `BakingCore_<version>_amd64.deb` | From the app, which asks for the password |
+| Other Linux systems | `BakingCore_<version>_amd64.AppImage` | From the app, which replaces the file |
+
+They contain the Node.js that runs plugins, so there is nothing else to install.
+On Windows, the installer downloads WebView2 if it is missing, which is rare.
+Uninstalling keeps the plugins and their data, unless the user ticks the box that
+deletes them.
+
+## Build them
+
+On the system they are for, from `app`:
+
+```sh
+npm ci
+npm run installer
+```
+
+They are written in `target/release/bundle`. Linux ones only run on systems at
+least as recent as the one that built them, so the CI uses Ubuntu 22.04.
+
+`src-tauri/installer.conf.json` has what only installers need. `npm run app` does
+not read it, and runs plugins with the Node.js of the computer.
+
+`scripts/node.json` chooses the version of Node.js and the digests of its files.
+`node scripts/get-node.mjs --latest` moves to the latest of the same major, to do
+before each release. A new major is a change for plugins.
+
+## Test them
+
+[`installers.yml`](../.github/workflows/installers.yml) builds them for each pull
+request that may change them, and
+[`installed.test.mjs`](../app/e2e/installed/installed.test.mjs) then installs an
+older version, runs a plugin, updates the app from a local server and removes it.
+The installers can be downloaded from the page of the run.
+
+## How the app updates itself
+
+At the start and every six hours, it reads `latest.json` in the latest release. If
+there is a newer version, it says so, and does nothing until the user asks for it:
+nobody wants the app to close during a match.
+
+Each installer is signed with a secret key. The app has the public one, and
+refuses a file without a good signature, or an old version presented as a new one.
+This is unrelated to the signature that Windows shows, below.
+
+## Before the first release
+
+These steps are for the owner of the project.
+
+1. **Make the repository public.** The app downloads updates without an account, and
+   the GPL asks for the source code to be available.
+2. **Make the key**, on your own computer:
+
+   ```sh
+   cd app
+   npx tauri signer generate --write-keys ~/bakingcore-update.key
+   ```
+
+   Keep the file and its password in a safe place, with a copy. Without them, no
+   installed app can ever be updated again. Never put them in the repository.
+3. **Write the public key**, the content of `bakingcore-update.key.pub`, in
+   `plugins.updater.pubkey` of `app/src-tauri/tauri.conf.json`. Until then, the app
+   never looks for updates and `release.yml` refuses to run.
+4. **Give the secret key to GitHub**: in *Settings*, *Environments*, create `release`.
+   Require your approval there, allow only the tags `v*`, and add the secrets
+   `TAURI_SIGNING_PRIVATE_KEY` (the content of the file) and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+
+## Release a version
+
+1. Change `version` in `Cargo.toml`, run `cargo check`, and commit both files.
+2. Tag this commit `v<version>` and push the tag.
+3. [`release.yml`](../.github/workflows/release.yml) builds, tests and signs, then
+   prepares a draft with the installers, `latest.json` and `SHA256SUMS`.
+4. Read the draft, correct its notes, and publish it. Apps see it within six hours.
+
+If a version is bad, publish a higher one. An app never goes back.
+
+## The warning of Windows
+
+Without a certificate, Windows shows *Windows protected your PC* when the installer
+is opened, and the user has to choose *More info*, then *Run anyway*. A certificate
+gives a name to the publisher. The warning still appears at first, and goes away as
+people install the app.
+
+| Option | Cost | Condition |
+| --- | --- | --- |
+| [SignPath Foundation](https://signpath.org/terms) | Free | Open source project, already released, with some reputation. Every release is approved by hand |
+| [Certificate of an authority](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options) | About 150 to 300 $ a year | Proof of identity. The legal name is what Windows shows, not the pseudonym |
+| [Azure Artifact Signing](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options) | About 10 $ a month | Individuals: United States and Canada only |
+
+SignPath fits this project best, after a first release without a certificate.
+
+`BakingCore.exe` and the uninstaller have to be signed while the installer is built,
+with [`signCommand`](https://v2.tauri.app/distribute/sign/windows/), and the
+installer itself before `publish.mjs`, whose signature covers the final file.

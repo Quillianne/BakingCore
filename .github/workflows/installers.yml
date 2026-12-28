@@ -1,0 +1,141 @@
+name: Installers
+
+# Builds the installers and tries them. Nothing is published.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/installers.yml
+      - Cargo.lock
+      - Cargo.toml
+      - app/e2e/driver.mjs
+      - app/e2e/installed/**
+      - app/overlay/**
+      - app/scripts/**
+      - app/src-tauri/**
+      - crates/host/src/process.rs
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          # The oldest one that has what the app needs, since what is built here
+          # does not run on systems that are older.
+          - os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkit2gtk-driver xvfb
+      - run: rustup toolchain install
+      # Never for a release, which must only contain what it has just built.
+      - if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target/release/.fingerprint
+            target/release/build
+            target/release/deps
+          key: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+      - run: npm ci
+      - run: npm ci --prefix ../sdk/typescript
+      - run: node e2e/installed/build-old.mjs
+      - run: npm run installer
+      # Before the tests, so that trying again after a failure is quick.
+      - if: github.event_name == 'pull_request'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target/release/.fingerprint
+            target/release/build
+            target/release/deps
+          key: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-${{ runner.os }}
+          path: |
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+      - if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run --auto-servernum npm run test:installed deb
+        timeout-minutes: 6
+      - if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run --auto-servernum npm run test:installed appimage
+        timeout-minutes: 6
+      # See ci.yml for the driver.
+      - if: runner.os == 'Windows'
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $version = (Get-ItemProperty $key).pv
+          $folder = Join-Path $env:RUNNER_TEMP 'msedgedriver'
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$folder.zip"
+          Expand-Archive "$folder.zip" $folder
+          $folder >> $env:GITHUB_PATH
+      # Neither WebView2 nor the installer behave with an administrator, which the
+      # runner is, as they do with most people. So the tests have their own user.
+      - if: runner.os == 'Windows'
+        run: |
+          $name = 'player'
+          $password = ConvertTo-SecureString "Aa1!$(New-Guid)" -AsPlainText
+          New-LocalUser $name -Password $password | Out-Null
+          Add-LocalGroupMember Users -Member $name
+          foreach ($folder in $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP) {
+            icacls $folder /grant "${name}:(OI)(CI)M" | Out-Null
+          }
+          $log = "$env:RUNNER_TEMP\installed.log"
+          $code = "$env:RUNNER_TEMP\installed.code"
+          $script = "$env:RUNNER_TEMP\installed.cmd"
+          $userFolder = "C:\Users\$name"
+          Set-Content $script @"
+          @set "CI=true"
+          @set "PATH=$env:PATH"
+          @set "USERNAME=$name"
+          @set "USERPROFILE=$userFolder"
+          @set "APPDATA=$userFolder\AppData\Roaming"
+          @set "LOCALAPPDATA=$userFolder\AppData\Local"
+          @set "TEMP=$userFolder\AppData\Local\Temp"
+          @set "TMP=$userFolder\AppData\Local\Temp"
+          @cd /d "$PWD"
+          @call npm run test:installed nsis > "$log" 2>&1
+          @echo %ERRORLEVEL% > "$code"
+          "@
+          # Waiting for it would also wait for the app that an update opens.
+          Start-Process cmd.exe "/c $script" -LoadUserProfile -WorkingDirectory $env:RUNNER_TEMP `
+            -Credential ([PSCredential]::new($name, $password))
+          for ($i = 0; $i -lt 400 -and -not (Test-Path $code); $i++) { Start-Sleep 1 }
+          Get-Content $log -Encoding utf8
+          if (-not (Test-Path $code)) { throw 'the tests did not end' }
+          exit [int](Get-Content $code)
+        timeout-minutes: 8

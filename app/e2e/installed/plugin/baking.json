@@ -1,0 +1,9 @@
+{
+  "id": "test.installed",
+  "name": "Installed",
+  "version": "1.0.0",
+  "api": 1,
+  "author": "Quillianne",
+  "license": "MIT",
+  "logic": { "node": "main.mjs" }
+}
