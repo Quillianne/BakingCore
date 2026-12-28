@@ -5,11 +5,6 @@
   const t = $derived(app.t.events);
   const time = $derived(new Intl.DateTimeFormat(app.locale, { timeStyle: "medium" }));
 
-  function teamName(number: number): string {
-    const team = app.game.match?.teams.find((team) => team.number === number);
-    return team?.name || (number === 0 ? app.t.match.blue : app.t.match.orange);
-  }
-
   function color(player: PlayerRef | null): string | undefined {
     return app.game.match?.teams.find((team) => team.number === player?.team)?.primaryColor;
   }
@@ -27,7 +22,7 @@
       case "matchEnded":
         return {
           title: t.ended,
-          text: event.data.winner === null ? "" : t.won(teamName(event.data.winner)),
+          text: event.data.winner === null ? "" : t.won(app.teamName(event.data.winner)),
         };
       case "goalScored": {
         const { scorer, assister, speed } = event.data;

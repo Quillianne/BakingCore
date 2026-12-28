@@ -105,6 +105,14 @@ class App {
     return this.plugins.find((plugin) => plugin.details.id === id);
   }
 
+  /** The name of a team, in the user's language unless its players chose one. */
+  teamName(number: number): string {
+    const name = this.game.match?.teams.find((team) => team.number === number)?.name;
+    const standard = number === 0 ? "Blue" : "Orange";
+    if (name && name !== standard) return name;
+    return number === 0 ? this.t.match.blue : this.t.match.orange;
+  }
+
   say(text: string, problem: Problem | null = null) {
     clearTimeout(this.#noticeTimer);
     this.notice = { text, problem };

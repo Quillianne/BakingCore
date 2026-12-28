@@ -28,7 +28,7 @@
 <section class="card board">
   {#each match.teams.slice(0, 2) as team, index (team.number)}
     <div class={["team", { right: index === 1 }]} style:--team={team.primaryColor}>
-      <h2>{team.name || (team.number === 0 ? t.blue : t.orange)}</h2>
+      <h2>{app.teamName(team.number)}</h2>
       <output>{team.score}</output>
     </div>
   {/each}
@@ -44,7 +44,7 @@
       <table>
         <thead>
           <tr>
-            <th scope="col">{team.name || (team.number === 0 ? t.blue : t.orange)}</th>
+            <th scope="col">{app.teamName(team.number)}</th>
             {#if hasBoost}<th scope="col">{t.boost}</th>{/if}
             <th scope="col">{t.points}</th>
             <th scope="col">{t.goals}</th>
