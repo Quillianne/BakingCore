@@ -1,6 +1,7 @@
 // Drives the built app through WebDriver, with WebKitWebDriver on Linux and
 // msedgedriver on Windows. macOS has no driver for the web views of apps.
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -97,9 +98,9 @@ export async function openApp() {
     screenshot: async () => Buffer.from(await send("GET", `${session}/screenshot`), "base64"),
     async close() {
       await send("DELETE", session).catch(() => {});
-      driver.kill();
-      // The app gives its plugins a moment before it leaves its port.
+      // The driver is what ends the app, so it has to outlive it.
       await until(() => fetch(APP).then(() => false, () => true));
+      if (driver.kill()) await once(driver, "exit");
     },
   };
 }
