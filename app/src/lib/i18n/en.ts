@@ -209,6 +209,8 @@ export const en = {
       "Do this if the address was seen on stream. The old one stops working, so you will have to paste the new one in OBS.",
     renewed: "The new address is copied. Replace the old one in OBS.",
     from: (plugin: string) => `From ${plugin}`,
+    nothingMade: (plugin: string) => `You have not made any with ${plugin} yet.`,
+    make: "Make an overlay",
   },
   pcs: {
     title: "Other PCs",

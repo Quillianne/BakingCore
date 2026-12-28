@@ -209,6 +209,8 @@ export const fr: Texts = {
       "C’est utile si l’adresse a été vue en stream. L’ancienne ne marchera plus : il faudra coller la nouvelle dans OBS.",
     renewed: "La nouvelle adresse est copiée. Remplace l’ancienne dans OBS.",
     from: (plugin) => `Fourni par ${plugin}`,
+    nothingMade: (plugin) => `Tu n’en as pas encore créé avec ${plugin}.`,
+    make: "Créer un overlay",
   },
   pcs: {
     title: "Autres PC",

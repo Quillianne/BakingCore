@@ -88,6 +88,16 @@ test("shows a scene above the screen during a simulated match", async () => {
   await app.click("main button", "Arrêter la simulation");
 });
 
+test("offers to make a scene rather than an empty one", async () => {
+  await app.click("nav button", "Overlays");
+  await until(() => app.run(`return document.querySelectorAll(".scene").length === 2`));
+  const text = await app.run(`return document.querySelectorAll(".scene")[1].textContent`);
+  assert.match(text, /Made scene/);
+  assert.doesNotMatch(text, /En jeu|Copier/);
+  await app.click(".scene button", "Créer un overlay");
+  await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
+});
+
 test("the page of a plugin cannot reach the app", async () => {
   await app.click(".tools button", "Probe panel");
   await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));

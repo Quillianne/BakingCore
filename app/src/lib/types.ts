@@ -60,7 +60,15 @@ export type PageView = { name: string, title: string, kind: PageKindView,
  * What the user made of a scene, in an editor for example. These are what
  * to offer for OBS, rather than the scene itself.
  */
-variants: Array<VariantView>, };
+variants: Array<VariantView>, 
+/**
+ * Without variants, there is nothing to offer.
+ */
+onlyVariants: boolean, 
+/**
+ * The panel where the user edits this scene.
+ */
+editor: string | null, };
 
 export type PageKindView = "panel" | "scene";
 

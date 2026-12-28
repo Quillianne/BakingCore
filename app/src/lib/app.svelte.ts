@@ -101,6 +101,10 @@ class App {
 
   readonly panels = $derived(this.#pages("panel"));
   readonly scenes = $derived(this.plugins.filter(isActive).flatMap(scenesOf));
+  /** The scenes that wait for the user to make something of them. */
+  readonly emptyScenes = $derived(
+    this.#pages("scene").filter(({ page }) => page.onlyVariants && page.variants.length === 0),
+  );
   /** The scene shown above the game, if it can be. */
   readonly sceneInGame = $derived.by(() => {
     const id = this.settings.inGame.scene;
@@ -300,7 +304,7 @@ export function scenesOf(plugin: PluginView): Scene[] {
     .flatMap((page) => {
       const key = `${plugin.details.id}/${page.name}`;
       const scene: Scene = { key, plugin, page: page.name, variant: null, title: page.title };
-      if (page.variants.length === 0) return [scene];
+      if (page.variants.length === 0) return page.onlyVariants ? [] : [scene];
       return page.variants.map(({ id, title }) => ({
         ...scene,
         key: `${key}/${id}`,
