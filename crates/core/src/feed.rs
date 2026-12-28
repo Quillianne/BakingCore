@@ -22,6 +22,9 @@ pub struct Feed {
     inner: Weak<Inner>,
     source: SourceId,
     state: GameState,
+    /// The match that subscribers saw begin and not end. Events come before the
+    /// state that results from them, and the connection may drop in between.
+    announced: Option<String>,
     /// The next state is the first since the connection.
     resuming: bool,
     lost_at: Option<u64>,
@@ -33,6 +36,7 @@ impl Feed {
             inner,
             source,
             state: GameState::default(),
+            announced: None,
             resuming: true,
             lost_at: None,
         }
@@ -64,6 +68,13 @@ impl Feed {
     }
 
     pub fn event(&mut self, event: GameEvent) {
+        match event.kind {
+            EventKind::Connected => self.state.connection = Connection::Connected,
+            EventKind::Disconnected => self.state.connection = Connection::Searching,
+            EventKind::MatchStarted => self.announced.clone_from(&event.match_key),
+            EventKind::MatchLeft { .. } => self.announced = None,
+            _ => {}
+        }
         self.publish(&[Update::Event {
             source: self.source.clone(),
             event: Arc::new(event),
@@ -82,7 +93,7 @@ impl Feed {
             inner.lock().set_commands(&self.source, None);
         }
         self.resuming = true;
-        if self.state.current.is_some() && self.lost_at.is_none() {
+        if self.announced.is_some() && self.lost_at.is_none() {
             self.lost_at = Some(now());
         }
         if self.state.connection == Connection::Connected {
@@ -101,8 +112,8 @@ impl Feed {
             .is_some_and(|lost| now().saturating_sub(lost) >= grace)
         {
             self.lost_at = None;
-            let event = self.left();
             self.state.current = None;
+            let event = self.left();
             self.share(vec![event]);
         }
     }
@@ -110,11 +121,10 @@ impl Feed {
     /// Adds the events that explain how one goes from the last known state to
     /// this one.
     fn catch_up(&mut self, state: &GameState, events: &mut Vec<GameEvent>) {
-        let key = |state: &GameState| state.current.as_ref().map(|m| m.key.clone());
-        let same_match = key(&self.state) == key(state);
-        if !same_match && self.state.current.is_some() {
+        let key = state.current.as_ref().map(|m| m.key.clone());
+        let same_match = self.announced == key;
+        if !same_match && self.announced.is_some() {
             events.push(self.left());
-            self.state.current = None;
         }
         if self.state.connection != state.connection {
             events.push(self.happened(match state.connection {
@@ -122,24 +132,24 @@ impl Feed {
                 Connection::Searching => EventKind::Disconnected,
             }));
         }
-        if !same_match && state.current.is_some() {
-            events.push(GameEvent {
-                match_key: key(state),
-                ..self.happened(EventKind::MatchStarted)
-            });
+        if !same_match && key.is_some() {
+            self.announced = key;
+            events.push(self.happened(EventKind::MatchStarted));
         }
     }
 
-    fn left(&self) -> GameEvent {
-        self.happened(EventKind::MatchLeft {
+    fn left(&mut self) -> GameEvent {
+        let left = self.happened(EventKind::MatchLeft {
             reason: LeaveReason::ConnectionLost,
-        })
+        });
+        self.announced = None;
+        left
     }
 
     fn happened(&self, kind: EventKind) -> GameEvent {
         GameEvent {
             at: now(),
-            match_key: self.state.current.as_ref().map(|m| m.key.clone()),
+            match_key: self.announced.clone(),
             in_replay: false,
             kind,
         }

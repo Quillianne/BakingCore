@@ -89,6 +89,40 @@ async fn matches_begin_and_end_despite_interruptions() {
 }
 
 #[tokio::test]
+async fn an_event_without_its_state_is_undone_too() {
+    let (_core, mut feed, mut updates) = setup();
+    events(&mut updates).await;
+    let _commands = feed.connect();
+    let event = |match_key: Option<&str>, kind| GameEvent {
+        at: 3,
+        match_key: match_key.map(Into::into),
+        in_replay: false,
+        kind,
+    };
+    feed.event(event(None, EventKind::Connected));
+    feed.event(event(Some("A"), EventKind::MatchStarted));
+    feed.disconnect();
+    let mut kinds = events(&mut updates).await;
+    let _commands = feed.connect();
+    feed.state(GameState::default());
+    feed.state(in_match("B"));
+    kinds.extend(events(&mut updates).await);
+    let left = EventKind::MatchLeft {
+        reason: LeaveReason::ConnectionLost,
+    };
+    let kinds: Vec<_> = kinds.into_iter().map(|(_, kind)| kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            EventKind::Connected,
+            EventKind::MatchStarted,
+            EventKind::Disconnected,
+            left
+        ]
+    );
+}
+
+#[tokio::test]
 async fn passes_commands_on() {
     let (core, mut feed, _updates) = setup();
     let source = feed.source().clone();
