@@ -85,6 +85,7 @@ dependencies = [
 name = "bakingcore"
 version = "0.1.0"
 dependencies = [
+ "bakingcore-api",
  "bakingcore-protocol",
  "futures-util",
  "serde",
@@ -97,9 +98,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "bakingcore-api"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "bakingcore-protocol"
 version = "0.1.0"
 dependencies = [
+ "bakingcore-api",
  "serde",
  "serde_json",
  "thiserror",

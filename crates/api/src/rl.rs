@@ -3,7 +3,6 @@
 //! This is the public model `rl@1`. It is written in JSON with camel case
 //! names. Fields may be added to it; removing or changing one means `rl@2`.
 
-use bakingcore_protocol::message::Vector;
 use serde::{Deserialize, Serialize};
 
 /// Name and version of the contract described by this module.
@@ -343,14 +342,4 @@ pub struct Vector3 {
     pub x: f64,
     pub y: f64,
     pub z: f64,
-}
-
-impl From<&Vector> for Vector3 {
-    fn from(vector: &Vector) -> Self {
-        Self {
-            x: vector.x,
-            y: vector.y,
-            z: vector.z,
-        }
-    }
 }

@@ -209,7 +209,7 @@ impl Tracker {
                         players: data.players.iter().filter_map(player_ref).collect(),
                         speed_before: data.ball.pre_hit_speed,
                         speed_after: data.ball.post_hit_speed,
-                        location: Vector3::from(&data.ball.location),
+                        location: location(&data.ball.location),
                     };
                     self.emit(at, hit);
                 }
@@ -219,7 +219,7 @@ impl Tracker {
                     let hit = EventKind::CrossbarHit {
                         ball_speed: data.ball_speed,
                         impact_force: data.impact_force,
-                        location: Vector3::from(&data.ball_location),
+                        location: location(&data.ball_location),
                         last_touch: player_ref(&data.ball_last_touch.player),
                     };
                     self.emit(at, hit);
@@ -235,7 +235,7 @@ impl Tracker {
                         player: player_ref(&data.player),
                         amount: data.boost_amount,
                         full: data.boost_type == "BoostType_Pill",
-                        location: Vector3::from(&data.location),
+                        location: location(&data.location),
                     };
                     self.emit_with(at, data.replay, pickup);
                 }
@@ -449,7 +449,7 @@ impl Tracker {
             last_touch: player_ref(&data.ball_last_touch.player),
             speed: data.goal_speed,
             round_seconds: data.goal_time,
-            location: Vector3::from(&data.impact_location),
+            location: location(&data.impact_location),
         };
         // At the end of a goal replay, the game sends the goal again with no
         // scorer and no speed.
@@ -620,4 +620,12 @@ fn team(number: i64) -> Option<u8> {
 
 fn number(value: i64) -> u32 {
     u32::try_from(value).unwrap_or_default()
+}
+
+fn location(vector: &wire::Vector) -> Vector3 {
+    Vector3 {
+        x: vector.x,
+        y: vector.y,
+        z: vector.z,
+    }
 }
