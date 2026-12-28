@@ -78,6 +78,10 @@ export async function openApp() {
     throw error;
   });
 
+  async function leave() {
+    if (driver.kill()) await once(driver, "exit");
+  }
+
   return {
     /** Runs the body of a function in the page. It can use `await`. */
     run: (script, ...args) =>
@@ -106,15 +110,12 @@ export async function openApp() {
     },
     resize: (width, height) => send("POST", `${session}/window/rect`, { width, height }),
     screenshot: async () => Buffer.from(await send("GET", `${session}/screenshot`), "base64"),
-    /** Lets go of an app that has closed by itself, and may be open again. */
-    async leave() {
-      if (driver.kill()) await once(driver, "exit");
-    },
+    /** Lets go of an app that closes by itself, and may be open again. */
+    leave,
     async close() {
       await send("DELETE", session).catch(() => {});
       // The driver is what ends the app, so it has to outlive it.
-      await until(() => fetch(APP).then(() => false, () => true));
-      if (driver.kill()) await once(driver, "exit");
+      await until(() => fetch(APP).then(() => false, () => true)).finally(leave);
     },
   };
 }

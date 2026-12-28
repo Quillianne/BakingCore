@@ -5,7 +5,7 @@
 //   npm run installer
 //   npm run test:installed -- nsis|deb|appimage
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -16,6 +16,7 @@ import {
   readdirSync,
   rmSync,
 } from "node:fs";
+import { once } from "node:events";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
@@ -133,6 +134,51 @@ const open = async () => {
   window = await openApp();
   await until(() => window.run(`return Boolean(document.querySelector("main h1"))`), 30);
 };
+/**
+ * Opens the app as a user does. On Windows, the driver ends what the app has
+ * started along with it, and that would include the installer of an update.
+ */
+async function openWithoutDriver() {
+  const { pid } = plugin();
+  const port = 9333;
+  spawn(program(), {
+    detached: true,
+    stdio: "ignore",
+    env: {
+      ...process.env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    },
+  }).unref();
+  let page;
+  await until(async () => {
+    const pages = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json(), () => []);
+    page = pages.find(({ type }) => type === "page");
+    return page && plugin().pid !== pid;
+  }, 30);
+  const socket = new WebSocket(page.webSocketDebuggerUrl);
+  await once(socket, "open");
+  let calls = 0;
+  const run = (script) =>
+    new Promise((resolve) => {
+      const id = ++calls;
+      socket.addEventListener("message", function answer({ data }) {
+        const message = JSON.parse(data);
+        if (message.id !== id) return;
+        socket.removeEventListener("message", answer);
+        resolve(message.result?.result?.value);
+      });
+      const params = { expression: `(() => { ${script} })()`, returnByValue: true };
+      socket.send(JSON.stringify({ id, method: "Runtime.evaluate", params }));
+    });
+  await until(() => run(`return Boolean(document.querySelector("main h1"))`), 30);
+  return {
+    run,
+    click: (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click()`),
+    leave: async () => socket.close(),
+    close: async () => socket.close(),
+  };
+}
+
 const close = async () => {
   await window.close();
   window = undefined;
@@ -164,17 +210,20 @@ test("runs plugins with the Node.js it brings", async () => {
 });
 
 test("updates itself when asked", async () => {
+  if (kind === "nsis") {
+    await close();
+    window = await openWithoutDriver();
+  }
   const old = plugin().pid;
   await window.click("nav > button:last-of-type");
   await until(() => window.run(`return document.querySelectorAll(".update").length === 2`), 30);
   // The page goes away with the app, so its answer may never come.
   window.click(".card .button.main", "").catch(() => {});
-  await until(() => plugin()?.pid !== old, 120);
+  await until(() => plugin()?.pid !== old, 120).finally(() => window.leave());
+  window = undefined;
   await until(isOpen, 30);
   assert.equal(version(), newVersion);
   assert.ok(!isAlive(old));
-  await window.leave();
-  window = undefined;
 });
 
 test("leaves no plugin behind when it is killed", async () => {
