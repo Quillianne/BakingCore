@@ -113,6 +113,11 @@ A page imports the SDK from the app, with no build step:
 Use relative addresses for the page's own files. It reconnects by itself when the
 app restarts.
 
+In the app, the address of a panel ends with `?language=en` or `?language=fr`,
+the language that the user chose, and `prefers-color-scheme` follows their theme.
+Give the page a background, since it is white otherwise. Links with
+`target="_blank"` open in the browser.
+
 The address of a scene may be seen on a stream. This is why scenes have fewer
 rights:
 
