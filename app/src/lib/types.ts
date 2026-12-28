@@ -18,7 +18,7 @@ scenarios: Array<string>, plugins: Array<PluginView>, journal: Array<Entry>, };
 /**
  * What changes afterwards.
  */
-export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "journal", "data": Array<Entry> };
+export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "journal", "data": Array<Entry> } | { "type": "downloaded", "data": boolean };
 
 export type Simulation = { scenario: string, speed: number, };
 

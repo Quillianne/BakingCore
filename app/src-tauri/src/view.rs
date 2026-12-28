@@ -34,6 +34,8 @@ pub enum News {
     Event(GameEvent),
     Plugins(Vec<PluginView>),
     Journal(Vec<Entry>),
+    /// A page saved a file in the downloads folder, or failed to.
+    Downloaded(bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

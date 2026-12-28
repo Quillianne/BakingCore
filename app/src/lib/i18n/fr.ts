@@ -176,6 +176,8 @@ export const fr: Texts = {
     unavailable: "Cet outil n’est pas disponible",
     unavailableText: "Son plugin est désactivé, ou ne peut pas fonctionner.",
     seePlugin: "Voir le plugin",
+    downloaded: "Le fichier est dans ton dossier de téléchargements.",
+    notDownloaded: "Le fichier n’a pas pu être enregistré.",
   },
   journal: {
     title: "Journal",

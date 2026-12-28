@@ -176,6 +176,8 @@ export const en = {
     unavailable: "This tool is not available",
     unavailableText: "Its plugin is off, or cannot run.",
     seePlugin: "See the plugin",
+    downloaded: "The file is in your downloads folder.",
+    notDownloaded: "The file could not be saved.",
   },
   journal: {
     title: "Journal",

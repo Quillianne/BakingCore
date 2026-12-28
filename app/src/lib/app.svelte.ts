@@ -132,8 +132,9 @@ class App {
   }
 
   async change(settings: Partial<Settings>) {
-    const next = { ...this.settings, ...settings };
-    if (await this.attempt(() => api.saveSettings(next))) this.settings = next;
+    // At once, so that the next change starts from this one.
+    this.settings = { ...this.settings, ...settings };
+    await this.attempt(() => api.saveSettings(this.settings));
   }
 
   async simulate(simulation: Simulation) {
@@ -181,6 +182,9 @@ class App {
           0,
           KEPT_EVENTS,
         );
+        break;
+      case "downloaded":
+        this.say(news.data ? this.t.panel.downloaded : this.t.panel.notDownloaded);
         break;
       case "journal": {
         const last = this.journal.at(-1)?.number ?? 0;

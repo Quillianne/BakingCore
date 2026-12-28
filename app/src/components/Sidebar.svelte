@@ -103,7 +103,7 @@
   }
 
   .link[aria-current] {
-    background: var(--raised);
+    background: var(--current);
     color: var(--text);
   }
 

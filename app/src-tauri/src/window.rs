@@ -7,14 +7,14 @@ use bakingcore::{
     model::{EventKind, GameEvent},
 };
 use tauri::{
-    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, Theme as SystemTheme, WebviewUrl, WebviewWindowBuilder,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    webview::NewWindowResponse,
+    webview::{DownloadEvent, NewWindowResponse},
 };
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{backend::Backend, view::News};
+use crate::{backend::Backend, settings::Theme, view::News};
 
 const MAIN: &str = "main";
 const TRAY: &str = "main";
@@ -26,7 +26,8 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
     let opener = app.clone();
     WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
         .title("BakingCore")
-        .inner_size(1120.0, 740.0)
+        .inner_size(1280.0, 800.0)
+        .theme(system_theme(app.state::<Arc<Backend>>().settings().theme))
         .min_inner_size(760.0, 520.0)
         // Links of plugins open in the browser, never in a window of the app.
         .on_new_window(move |url, _| {
@@ -34,6 +35,13 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
                 let _ = opener.opener().open_url(url, None::<&str>);
             }
             NewWindowResponse::Deny
+        })
+        // Without this, some systems ignore the files that plugins give.
+        .on_download(|webview, event| {
+            if let DownloadEvent::Finished { success, .. } = event {
+                let _ = webview.emit_to(MAIN, NEWS, News::Downloaded(success));
+            }
+            true
         })
         .build()?;
     Ok(())
@@ -46,6 +54,22 @@ pub fn show(app: &AppHandle) {
         let _ = window.set_focus();
         // States are not sent while the window is hidden.
         let _ = app.emit_to(MAIN, NEWS, News::Game(app.state::<Arc<Backend>>().game()));
+    }
+}
+
+/// Changes the frame of the window, and what `prefers-color-scheme` says to the
+/// pages, those of plugins included.
+pub fn set_theme(app: &AppHandle, theme: Theme) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.set_theme(system_theme(theme));
+    }
+}
+
+fn system_theme(theme: Theme) -> Option<SystemTheme> {
+    match theme {
+        Theme::System => None,
+        Theme::Dark => Some(SystemTheme::Dark),
+        Theme::Light => Some(SystemTheme::Light),
     }
 }
 
@@ -140,7 +164,13 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
 
 /// The others come too often, or say nothing to a player.
 fn is_shown(event: &GameEvent) -> bool {
+    // The event of the goal already says these.
+    let repeats = matches!(
+        &event.kind,
+        EventKind::StatEarned { stat, .. } if matches!(stat.as_str(), "Goal" | "Assist")
+    );
     !event.in_replay
+        && !repeats
         && matches!(
             event.kind,
             EventKind::MatchStarted

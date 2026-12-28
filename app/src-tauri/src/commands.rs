@@ -86,7 +86,12 @@ async fn start_again(backend: Shared<'_>) -> Result<Overview, Problem> {
 }
 
 #[tauri::command]
-async fn save_settings(backend: Shared<'_>, settings: Settings) -> Result<(), Problem> {
+async fn save_settings(
+    app: AppHandle,
+    backend: Shared<'_>,
+    settings: Settings,
+) -> Result<(), Problem> {
+    window::set_theme(&app, settings.theme);
     // The folder of the game has its own command, which checks it.
     let game_folder = backend.settings().game_folder;
     backend.save_settings(Settings {

@@ -18,11 +18,18 @@
     new Map(app.panels.map((panel) => [`${panel.plugin.details.id}/${panel.page.name}`, panel])),
   );
 
+  /** Tells the page which language the user chose. The theme follows by itself. */
+  async function address(plugin: string, page: string): Promise<string> {
+    const url = new URL(await api.panelUrl(plugin, page));
+    url.searchParams.set("language", app.locale);
+    return url.href;
+  }
+
   $effect(() => {
     const kept = opened.filter(({ key }) => available.has(key));
     const panel = current ? available.get(current) : undefined;
     if (current && panel && !kept.some(({ key }) => key === current)) {
-      const url = api.panelUrl(panel.plugin.details.id, panel.page.name);
+      const url = address(panel.plugin.details.id, panel.page.name);
       kept.push({ key: current, title: panel.page.title, url });
     }
     const same = kept.length === opened.length && kept.every((one, i) => one === opened[i]);
@@ -32,13 +39,13 @@
 
 <div class="panels" hidden={!wanted}>
   {#each opened as { key, title, url } (key)}
-    {#await url then address}
+    {#await url then src}
       <!--
         Comes from the local server, so it is a foreign page for the app: Tauri
         gives it no command, and it cannot replace the page around it.
       -->
       <iframe
-        src={address}
+        {src}
         {title}
         hidden={key !== current}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
@@ -75,7 +82,6 @@
     height: 100%;
     border: 0;
     background: white;
-    color-scheme: light;
   }
 
   iframe[hidden] {
