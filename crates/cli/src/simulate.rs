@@ -89,7 +89,7 @@ pub async fn run(arguments: Arguments) -> anyhow::Result<()> {
     }
 }
 
-fn scenario(name: &str) -> anyhow::Result<Scenario> {
+pub fn scenario(name: &str) -> anyhow::Result<Scenario> {
     if let Some(scenario) = Scenario::built_in(name) {
         return Ok(scenario);
     }

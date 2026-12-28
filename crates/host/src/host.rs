@@ -61,6 +61,8 @@ pub enum HostError {
     Link(PathBuf),
     #[error("there is no plugin {0}")]
     UnknownPlugin(Name),
+    #[error("{from} is now called {to}, which makes it another plugin")]
+    Renamed { from: Name, to: Name },
     #[error("{plugin} has no {} named `{page}`", match .kind { PageKind::Panel => "panel", PageKind::Scene => "scene" })]
     UnknownPage {
         plugin: Name,
@@ -209,6 +211,12 @@ impl Host {
             plugin.package.folder.clone()
         };
         let package = Package::load(&folder)?;
+        if package.manifest.id != *plugin {
+            return Err(HostError::Renamed {
+                from: plugin.clone(),
+                to: package.manifest.id,
+            });
+        }
         let enabled = self.is_enabled(plugin);
         self.stop_process(plugin).await;
         self.insert(package, enabled);

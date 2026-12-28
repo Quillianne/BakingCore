@@ -1,5 +1,6 @@
 //! `baking`, the command line tool of BakingCore.
 
+mod dev;
 mod game;
 mod live;
 mod simulate;
@@ -29,6 +30,10 @@ enum Task {
     Send(live::Send),
     /// See whether the game's Stats API is on, and turn it on or off
     Setup(game::Arguments),
+    /// Run plugins while writing them, and restart them at each change
+    Dev(dev::Dev),
+    /// Look for mistakes in plugins, without running them
+    Check(dev::Check),
 }
 
 /// Where the game listens.
@@ -56,19 +61,26 @@ impl From<Address> for GameAddress {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("warn,bakingcore_simulator=info"));
+    let cli = Cli::parse();
+    // The author of a plugin wants to see everything that it says.
+    let default = match cli.command {
+        Task::Dev(_) => "info,bakingcore_simulator=warn",
+        _ => "warn,bakingcore_simulator=info",
+    };
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
         .with_target(false)
         .init();
 
-    match Cli::parse().command {
+    match cli.command {
         Task::Simulate(arguments) => simulate::run(arguments).await,
         Task::Watch(arguments) => live::watch(arguments).await,
         Task::Record(arguments) => live::record(arguments).await,
         Task::Send(arguments) => live::send(arguments).await,
         Task::Setup(arguments) => game::run(arguments),
+        Task::Dev(arguments) => dev::run(arguments).await,
+        Task::Check(arguments) => dev::check(arguments),
     }
 }
