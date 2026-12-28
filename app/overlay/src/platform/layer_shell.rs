@@ -19,7 +19,8 @@ const KEYBOARD_NONE: c_int = 0;
 const KEYBOARD_EXCLUSIVE: c_int = 1;
 
 pub struct LayerShell {
-    library: Library,
+    /// Never unloaded: it changes how GTK handles windows for good.
+    library: &'static Library,
 }
 
 impl LayerShell {
@@ -28,6 +29,7 @@ impl LayerShell {
     pub fn new() -> Option<Self> {
         // SAFETY: the library does nothing by itself when it is loaded.
         let library = unsafe { Library::new(LIBRARY) }.ok()?;
+        let library: &'static Library = Box::leak(Box::new(library));
         let supported = {
             // SAFETY: this is its type in gtk-layer-shell.h.
             let is_supported: Symbol<unsafe extern "C" fn() -> c_int> =
