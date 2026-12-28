@@ -1,0 +1,105 @@
+// Written by src-tauri/src/types.rs. Do not edit.
+
+import type { GameEvent, GameState } from "../../../sdk/typescript/src/rl.ts";
+
+/**
+ * Everything the interface shows when it opens.
+ */
+export type Overview = { version: string, system: string, 
+/**
+ * Why there are no plugins, if the app could not start.
+ */
+problem: Problem | null, settings: Settings, game: GameState, simulation: Simulation | null, 
+/**
+ * Matches that can be simulated.
+ */
+scenarios: Array<string>, plugins: Array<PluginView>, journal: Array<Entry>, };
+
+/**
+ * What changes afterwards.
+ */
+export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "journal", "data": Array<Entry> };
+
+export type Simulation = { scenario: string, speed: number, };
+
+/**
+ * A plugin, installed or about to be.
+ */
+export type PluginDetails = { id: string, name: string, version: string, description: string, author: string, license: string, 
+/**
+ * What it says it uses on the computer, and why.
+ */
+access: Array<Access>, 
+/**
+ * It has a program of its own, and not only pages.
+ */
+hasProcess: boolean, pages: Array<PageView>, 
+/**
+ * Contracts it needs.
+ */
+uses: Array<UseView>, };
+
+export type Access = { what: string, why: string, };
+
+export type UseView = { contract: string, version: string, optional: boolean, };
+
+export type PageView = { name: string, title: string, kind: PageKindView, };
+
+export type PageKindView = "panel" | "scene";
+
+export type PluginView = { details: PluginDetails, enabled: boolean, status: StatusView, 
+/**
+ * What does not work, without preventing the rest.
+ */
+problems: Array<string>, };
+
+export type StatusView = { "type": "disabled" } | { "type": "missing", contract: string, version: string, } | { "type": "conflict", contract: string, with: string, } | { "type": "wrongSystem" } | { "type": "starting" } | { "type": "running" } | { "type": "restarting", reason: string, } | { "type": "failed", reason: string, };
+
+export type Entry = { 
+/**
+ * Grows with each entry.
+ */
+number: number, 
+/**
+ * Milliseconds since the Unix epoch.
+ */
+at: number, level: EntryLevel, 
+/**
+ * The plugin concerned, if any.
+ */
+plugin: string | null, text: string, };
+
+export type EntryLevel = "info" | "warning" | "error";
+
+export type Installation = { folder: string, 
+/**
+ * The file that turns the API on.
+ */
+file: string | null, enabled: boolean, packetRate: number, 
+/**
+ * The original file was saved and can be put back.
+ */
+hasBackup: boolean, problem: Problem | null, };
+
+export type Settings = { language: Language, theme: Theme, 
+/**
+ * Closing the window leaves the app in the tray, so that plugins and the
+ * pages open in OBS go on.
+ */
+keepRunning: boolean, 
+/**
+ * Where the game is, when the app does not find it by itself.
+ */
+gameFolder: string | null, };
+
+export type Language = "system" | "english" | "french";
+
+export type Theme = "system" | "dark" | "light";
+
+/**
+ * The interface explains `code` in the user's language. `detail` is technical
+ * and stays in English.
+ */
+export type Problem = { code: Code, detail: string, };
+
+export type Code = "portInUse" | "notStarted" | "notAPlugin" | "wrongApi" | "invalidPlugin" | "notTheGame" | "noBackup" | "file" | "other";
