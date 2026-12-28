@@ -156,12 +156,13 @@ export class Baking {
         await this.request("data.publish", { item, value });
     }
     /** Receives a published value, starting with the last one if there is one. */
-    watch(item, listener) {
-        return this.#subscribe("data.subscribe", { item }, (_, params) => listener(params.value));
+    watch(item, listener, options = {}) {
+        return this.#subscribe("data.subscribe", { item, for: options.for }, (_, params) => listener(params.value));
     }
     /** Calls a function of another plugin. */
-    async call(item, input, timeoutMs) {
-        return (await this.request("functions.call", { item, input, timeoutMs }));
+    async call(item, input, options = {}) {
+        const { timeoutMs, for: plugin } = options;
+        return (await this.request("functions.call", { item, input, timeoutMs, for: plugin }));
     }
     /** Answers calls to a function of a contract that this plugin provides. */
     handle(item, handler) {

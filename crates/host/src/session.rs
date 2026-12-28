@@ -472,7 +472,7 @@ impl Client {
 
     fn publish(&self, DataPublish { item, value }: DataPublish) -> Result<Value, RpcError> {
         let plugin = &self.session.identity.plugin;
-        let provider = self.shared.provider(plugin, &item.contract)?;
+        let provider = self.shared.provider(plugin, None, &item.contract)?;
         let Some((_, contract)) = provider.filter(|(provider, _)| provider == plugin) else {
             return Err(RpcError::new(
                 code::FORBIDDEN,
@@ -491,10 +491,15 @@ impl Client {
         Ok(Value::Null)
     }
 
-    fn data_subscribe(&mut self, DataSubscribe { item }: DataSubscribe) -> Result<Value, RpcError> {
-        let provider = self
-            .shared
-            .provider(&self.session.identity.plugin, &item.contract)?;
+    fn data_subscribe(
+        &mut self,
+        DataSubscribe { item, on_behalf_of }: DataSubscribe,
+    ) -> Result<Value, RpcError> {
+        let provider = self.shared.provider(
+            &self.session.identity.plugin,
+            on_behalf_of.as_ref(),
+            &item.contract,
+        )?;
         if provider.is_some_and(|(_, contract)| !contract.data.contains_key(&item.item)) {
             return Err(no_such_item(&item));
         }
@@ -522,9 +527,9 @@ impl Client {
         &mut self,
         ExtensionsSubscribe { point }: ExtensionsSubscribe,
     ) -> Result<Value, RpcError> {
-        let provider = self
-            .shared
-            .provider(&self.session.identity.plugin, &point.contract)?;
+        let provider =
+            self.shared
+                .provider(&self.session.identity.plugin, None, &point.contract)?;
         if provider.is_some_and(|(_, contract)| !contract.points.contains_key(&point.item)) {
             return Err(no_such_item(&point));
         }
@@ -620,7 +625,7 @@ impl Shared {
             )
         };
         let (provider, contract) = self
-            .provider(&caller.plugin, &item.contract)?
+            .provider(&caller.plugin, call.on_behalf_of.as_ref(), &item.contract)?
             .ok_or_else(|| unavailable("no active plugin provides it"))?;
         let function = contract
             .contract
@@ -659,6 +664,7 @@ impl Shared {
             caller: Caller {
                 plugin: caller.plugin.clone(),
                 role: caller.role,
+                on_behalf_of: call.on_behalf_of,
             },
         };
         let allowed = call

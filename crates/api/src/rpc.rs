@@ -232,6 +232,9 @@ shapes! {
     /// `data.subscribe`
     DataSubscribe {
         item: ItemId,
+        /// See [`FunctionCall::on_behalf_of`].
+        #[serde(default, rename = "for", skip_serializing_if = "Option::is_none")]
+        on_behalf_of: Option<Name>,
     }
 
     /// `data.changed`, a notification. Begins with the last known value.
@@ -249,6 +252,11 @@ shapes! {
         /// Ten seconds if absent, one minute at most.
         #[serde(default)]
         timeout_ms: Option<u64>,
+        /// The plugin whose element needs this, when it runs in the page of
+        /// another one. That plugin must extend a place opened by the caller,
+        /// and its own manifest must mention the contract.
+        #[serde(default, rename = "for", skip_serializing_if = "Option::is_none")]
+        on_behalf_of: Option<Name>,
     }
 
     /// `functions.invoke`, a request from BakingCore to the provider.
@@ -262,6 +270,9 @@ shapes! {
     Caller {
         plugin: Name,
         role: Role,
+        /// The plugin whose element made the call, if any.
+        #[serde(default, rename = "for", skip_serializing_if = "Option::is_none")]
+        on_behalf_of: Option<Name>,
     }
 
     /// `extensions.subscribe`

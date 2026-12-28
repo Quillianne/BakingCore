@@ -549,3 +549,35 @@ async fn an_element_has_a_new_address_once_reloaded() {
     let outside = get(port, &format!("{after}../baking.json")).await;
     assert!(outside.starts_with("HTTP/1.1 404"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_element_uses_what_its_own_plugin_declared() {
+    let bench = Bench::new().await;
+    let (overlay, element, _) = overlay_and_element(&bench).await;
+    let mut page = Page::open(&bench.host.scene_url(&overlay, "main").unwrap()).await;
+    let count = "example.goals@1/count";
+
+    let undeclared = page.request("data.subscribe", json!({ "item": count }));
+    assert_eq!(undeclared.await.unwrap_err().code, code::UNKNOWN_ITEM);
+    // This plugin adds nothing to the overlay.
+    let params = json!({ "item": count, "for": "example.goal-counter" });
+    let stranger = page.request("data.subscribe", params);
+    assert_eq!(stranger.await.unwrap_err().code, code::FORBIDDEN);
+    let params = json!({ "item": "test.overlay@1/elements", "for": element });
+    let undeclared = page.request("data.subscribe", params);
+    assert_eq!(undeclared.await.unwrap_err().code, code::UNKNOWN_ITEM);
+
+    page.request("data.subscribe", json!({ "item": count, "for": element }))
+        .await
+        .unwrap();
+    page.until("data.changed", |params| params["value"]["blue"] == 0)
+        .await;
+    // The page is still a scene.
+    let params = json!({ "item": "example.goals@1/reset", "for": element });
+    let reset = page.request("functions.call", params);
+    assert_eq!(reset.await.unwrap_err().code, code::FORBIDDEN);
+
+    bench.host.set_enabled(&element, false).await.unwrap();
+    let gone = page.request("data.subscribe", json!({ "item": count, "for": element }));
+    assert_eq!(gone.await.unwrap_err().code, code::FORBIDDEN);
+}

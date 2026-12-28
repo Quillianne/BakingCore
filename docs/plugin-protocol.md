@@ -42,8 +42,8 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 | `game.subscribe` | `source?`, `maxRate?`, `raw?` | `{ subscription }` |
 | `game.send` | `command`, `source?` | `null` |
 | `data.publish` | `item`, `value` | `null` |
-| `data.subscribe` | `item` | `{ subscription }` |
-| `functions.call` | `item`, `input?`, `timeoutMs?` | What the function returned |
+| `data.subscribe` | `item`, `for?` | `{ subscription }` |
+| `functions.call` | `item`, `input?`, `timeoutMs?`, `for?` | What the function returned |
 | `extensions.subscribe` | `point` | `{ subscription }` |
 | `unsubscribe` | `subscription` | `null` |
 | `storage.get` | `key` | The value, or `null` |
@@ -56,6 +56,8 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 - `maxRate` is the most states per second: all of them if absent, none if zero.
 - `command` has the format of the game: `{ "Command": "...", "Data": { ... } }`.
 - `timeoutMs` is 10 seconds by default and 60 at most.
+- `for` is the plugin whose [element](plugins.md#extensions) needs this. It must
+  extend a point of the caller, and its manifest is checked instead.
 - `level` is `debug`, `info`, `warn` or `error`.
 
 [Pages have fewer rights](plugins.md#pages) than the process.
@@ -95,6 +97,7 @@ There is one, sent to the process that provides a function:
 }
 ```
 
+`caller` also holds `for` when the call was made for the element of a plugin.
 Answer with a `result` or an `error`. The app has already checked `input`
 against the contract.
 

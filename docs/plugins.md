@@ -191,6 +191,18 @@ baking.extensions("example.goals@1/sounds", (entries) => {
 });
 ```
 
+An element that runs inside your page may need contracts that your manifest does
+not mention. Say which plugin it comes from, and the manifest of that plugin is
+checked instead:
+
+```js
+baking.watch("example.goals@1/count", listener, { for: plugin });
+await baking.call("example.goals@1/reset", null, { for: plugin });
+```
+
+This only works for plugins that extend a point you opened. The limits of scenes
+stay the same.
+
 ## Licence
 
 The SDKs and the `bakingcore-api` crate are under the MIT licence.
