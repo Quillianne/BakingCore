@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::{
     command::Command,
     names::{ItemId, Name},
-    rl::{GameEvent, GameState, SourceId},
+    rl::{GameEvent, GameState, SourceId, SourceInfo},
 };
 
 /// Version of this protocol.
@@ -224,6 +224,25 @@ shapes! {
     GameLost {
         subscription: u64,
         count: u64,
+    }
+
+    /// `sources.changed`, a notification. Begins with the current list.
+    SourcesChanged {
+        subscription: u64,
+        sources: Vec<SourceInfo>,
+    }
+
+    /// `pcs.suggest`. Replaces what this plugin suggested before.
+    PcsSuggest {
+        pcs: Vec<SuggestedPc>,
+    }
+
+    /// A PC that the user may want to pair with.
+    SuggestedPc {
+        name: String,
+        /// Name on the network or IP address, with a port if it is not the usual
+        /// one.
+        address: String,
     }
 
     /// `data.publish`

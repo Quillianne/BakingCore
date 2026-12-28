@@ -129,12 +129,20 @@ export class Baking {
                 listener(params.event, params.source);
             }
         }),
-        /** Receives the messages exactly as the game sent them. */
+        /**
+         * Receives the messages exactly as the game sent them. Only for the game of
+         * this PC: other PCs do not send them.
+         */
         onRaw: (listener, { source = "active" } = {}) => this.#subscribe("game.subscribe", { source, maxRate: 0, raw: true }, (method, params) => {
             if (method === "game.raw") {
                 listener(params.event, params.data, params.source);
             }
         }),
+        /**
+         * Receives the list of followed games, at each change. There is one for each
+         * PC. Give the `id` of one as the `source` of the other functions.
+         */
+        onSources: (listener) => this.#subscribe("sources.subscribe", {}, (_, params) => listener(params.sources)),
         /**
          * Sends a command to the game. The game gives no answer: success means that
          * the command was sent, not that it was obeyed.
@@ -161,6 +169,14 @@ export class Baking {
     /** Receives a published value, starting with the last one if there is one. */
     watch(item, listener, options = {}) {
         return this.#subscribe("data.subscribe", { item, for: options.for }, (_, params) => listener(params.value));
+    }
+    /**
+     * Suggests other PCs to pair with, for instance those of a VPN, in place of
+     * the previous ones. The user still chooses one and types its code. Only for
+     * the plugin's process.
+     */
+    async suggestPcs(pcs) {
+        await this.request("pcs.suggest", { pcs });
     }
     /** Calls a function of another plugin. */
     async call(item, input, options = {}) {

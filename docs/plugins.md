@@ -116,6 +116,39 @@ by the `BAKING_DATA` environment variable is there for files.
 [`echo.rs`](../sdk/rust/examples/echo.rs) shows the same thing in Rust. For
 another language, see [the protocol](plugin-protocol.md).
 
+## Games on other PCs
+
+The app can follow the games of several PCs, for a stream or a tournament. A
+plugin has nothing to do: it receives the game that the user chose. To follow the
+others too:
+
+```js
+baking.game.onSources((sources) => {
+  for (const { id, name, active, connection } of sources) {
+    console.log(id, name, active, connection);
+  }
+});
+baking.game.onEvent((event, source) => console.log(source, event.type), {
+  source: "all",
+});
+```
+
+The `id` stays the same for a given PC, unlike its name. A few things differ from
+the game of this PC:
+
+- States come 60 times per second at most, and less often on a slow connection.
+  Events all come, in order.
+- What happens while the two PCs are disconnected is not sent afterwards. The
+  state then says where the match is.
+- `at` and `startedAt` follow the clock of the other PC.
+- `onRaw` gives nothing.
+- Commands are refused unless the user of the other PC allows them.
+
+A plugin that knows other PCs, for instance those of a VPN, can suggest them with
+`baking.suggestPcs([{ name, address }])`. The user still chooses one and types its
+code. Nothing else of a plugin reaches another PC: its functions, its data and its
+storage stay on its own.
+
 ## Pages
 
 A page imports the SDK from the app, with no build step:
@@ -139,7 +172,7 @@ rights:
 | Call functions | yes | yes | only those marked `"scene": true` |
 | Send commands to the game | yes | yes | no |
 | Use the storage | yes | yes | no |
-| Publish values and answer calls | yes | no | no |
+| Publish values, answer calls and suggest PCs | yes | no | no |
 | Get and renew the addresses of its scenes | yes | yes | no |
 | Set the variants of its scenes | yes | no | no |
 
