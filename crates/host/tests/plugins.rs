@@ -819,12 +819,10 @@ async fn a_plugin_learns_which_of_its_shortcuts_was_pressed() {
     assert_eq!(wanted, [(keys.clone(), pause.clone())].into());
 
     let mut panel = Page::open(&bench.host.panel_url(&id, "main").unwrap()).await;
-    for (method, params) in [
-        ("shortcuts.subscribe", json!({})),
-        ("data.subscribe", json!({ "item": "test.keys@1/count" })),
-    ] {
-        panel.request(method, params).await.unwrap();
-    }
+    panel
+        .request("shortcuts.subscribe", json!({}))
+        .await
+        .unwrap();
     let at_first = panel.until("shortcuts.changed", |_| true).await;
     let expected = json!([
         { "name": "other", "title": "Other", "keys": null, "works": false },
@@ -842,6 +840,9 @@ async fn a_plugin_learns_which_of_its_shortcuts_was_pressed() {
     bench.host.press_shortcut(pause.clone()).unwrap();
     let pressed = panel.until("shortcuts.pressed", |_| true).await;
     assert_eq!(pressed["shortcut"], "pause");
+    // Not before, since the count may come before the news of the press.
+    let count = json!({ "item": "test.keys@1/count" });
+    panel.request("data.subscribe", count).await.unwrap();
     panel
         .until("data.changed", |params| params["value"] == 1)
         .await;
