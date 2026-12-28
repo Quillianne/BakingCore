@@ -34,7 +34,7 @@ writeFileSync(join(dataFolder, "settings.json"), JSON.stringify({ keepRunning: f
 export async function openApp() {
   const [program, capabilities] = windows
     ? [
-        join(process.env.EDGEWEBDRIVER ?? "", "msedgedriver.exe"),
+        "msedgedriver.exe",
         { browserName: "webview2", "ms:edgeOptions": { binary: application, args: [] } },
       ]
     : ["WebKitWebDriver", { "webkitgtk:browserOptions": { binary: application, args: [] } }];
@@ -62,11 +62,19 @@ export async function openApp() {
     return value;
   }
 
-  await until(() => send("GET", "/status").then(() => true, () => false));
-  const { sessionId } = await send("POST", "/session", {
-    capabilities: { alwaysMatch: capabilities },
+  async function start() {
+    await until(() => send("GET", "/status").then(() => true, () => false));
+    const { sessionId } = await send("POST", "/session", {
+      capabilities: { alwaysMatch: capabilities },
+    });
+    return `/session/${sessionId}`;
+  }
+
+  const session = await start().catch((error) => {
+    // Otherwise the tests would wait for it forever.
+    driver.kill();
+    throw error;
   });
-  const session = `/session/${sessionId}`;
 
   return {
     /** Runs the body of a function in the page. It can use `await`. */
