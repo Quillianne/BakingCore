@@ -24,6 +24,7 @@ fn the_sdk_has_the_same_types() {
     let types = declare!(
         &config,
         SourceId,
+        SourceInfo,
         Connection,
         GameState,
         Match,

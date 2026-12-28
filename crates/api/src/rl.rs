@@ -27,6 +27,20 @@ impl std::fmt::Display for SourceId {
     }
 }
 
+/// One of the followed games.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SourceInfo {
+    /// Stays the same for a given PC, unlike its name.
+    pub id: SourceId,
+    /// Name of the PC. Empty if it was not given.
+    pub name: String,
+    /// The one chosen in the app.
+    pub active: bool,
+    pub connection: Connection,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]

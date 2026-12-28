@@ -1,0 +1,39 @@
+[package]
+name = "bakingcore-link"
+description = "Shares games between PCs through an encrypted connection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bakingcore.workspace = true
+bakingcore-api.workspace = true
+gethostname = "1.1.0"
+getrandom = "0.4.4"
+hmac = "0.13.0"
+if-addrs = "0.15.0"
+mdns-sd = { version = "0.23.1", default-features = false, features = ["async"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+spake2 = "0.4.0"
+thiserror = "2.0.27"
+tokio = { version = "1.55.1", features = ["rt", "net", "sync", "time", "macros", "io-util"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
+tracing = "0.1.45"
+
+[dev-dependencies]
+bakingcore-protocol.workspace = true
+bakingcore-simulator.workspace = true
+futures-util = "0.3.34"
+tempfile = "3.27.0"
+tokio = { version = "1.55.1", features = ["rt-multi-thread"] }

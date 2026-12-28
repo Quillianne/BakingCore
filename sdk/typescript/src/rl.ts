@@ -5,6 +5,23 @@
  */
 export type SourceId = string;
 
+/**
+ * One of the followed games.
+ */
+export type SourceInfo = { 
+/**
+ * Stays the same for a given PC, unlike its name.
+ */
+id: SourceId, 
+/**
+ * Name of the PC. Empty if it was not given.
+ */
+name: string, 
+/**
+ * The one chosen in the app.
+ */
+active: boolean, connection: Connection, };
+
 export type Connection = "searching" | "connected";
 
 /**

@@ -5,9 +5,9 @@ BakingCore connects to Rocket League through its official
 match available to plugins. It never injects anything into the game and never
 opens its process.
 
-The project is at an early stage. The connection to the game, the match simulator
-and the plugins work, all tested with simulated matches. The app itself comes
-next.
+The project is at an early stage. The connection to the game, the match
+simulator, the plugins and the link between PCs work, all tested with simulated
+matches. The app itself comes next.
 
 ## Try it without the game
 
@@ -65,6 +65,18 @@ cargo run -- record match.jsonl
 cargo run -- simulate --recording match.jsonl
 ```
 
+## With several PCs
+
+A PC can follow the games of others, at home or through Tailscale. On the PC that
+runs the game, then on the other with the address and the code shown:
+
+```sh
+cargo run -- link open
+cargo run -- link join 192.168.1.20
+```
+
+[Link several PCs](docs/link.md) explains the rest, and what is shared.
+
 ## Write a plugin
 
 A plugin follows the game, shows pages in the app, in OBS or above the game, and
@@ -80,6 +92,7 @@ explains how, with two examples to start from.
 | `crates/simulator` | Stands in for Rocket League |
 | `crates/api` | What the app and the plugins share: match model, manifest, messages |
 | `crates/host` | Loads plugins, runs them and connects them to each other |
+| `crates/link` | Pairs PCs and shares the game between them |
 | `crates/cli` | The `baking` tool |
 | `sdk` | To write plugins in JavaScript, TypeScript or Rust |
 | `examples` | Plugins to start from |
