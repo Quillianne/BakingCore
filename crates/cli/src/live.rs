@@ -78,7 +78,7 @@ pub async fn watch(arguments: Watch) -> anyhow::Result<()> {
     }
 }
 
-fn describe(event: &GameEvent, state: &GameState) -> Option<String> {
+pub fn describe(event: &GameEvent, state: &GameState) -> Option<String> {
     let name = |player: &Option<PlayerRef>| {
         player
             .as_ref()
@@ -232,7 +232,7 @@ pub struct Send {
 }
 
 #[derive(Subcommand)]
-enum Order {
+pub enum Order {
     /// Pause the match or the replay
     Pause,
     Resume,
@@ -262,13 +262,13 @@ enum Order {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum HudState {
+pub enum HudState {
     Show,
     Hide,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum CameraView {
+pub enum CameraView {
     Fly,
     SoftAttach,
     HardAttach,
