@@ -54,7 +54,7 @@ jobs:
       - run: rustup toolchain install
       # Never for a release, which must only contain what it has just built.
       - if: github.event_name == 'pull_request'
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
@@ -67,6 +67,16 @@ jobs:
       - run: npm ci --prefix ../sdk/typescript
       - run: node e2e/installed/build-old.mjs
       - run: npm run installer
+      # Before the tests, so that trying again after a failure is quick.
+      - if: github.event_name == 'pull_request'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target/release/.fingerprint
+            target/release/build
+            target/release/deps
+          key: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
       - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ runner.os }}
@@ -97,7 +107,9 @@ jobs:
       - if: runner.os == 'Windows'
         run: |
           $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-          icacls $env:GITHUB_WORKSPACE /grant "*${user}:(OI)(CI)M" | Out-Null
+          foreach ($folder in $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP) {
+            icacls $folder /grant "*${user}:(OI)(CI)M" | Out-Null
+          }
           $log = "$env:RUNNER_TEMP\installed.log"
           $code = "$env:RUNNER_TEMP\installed.code"
           $script = "$env:RUNNER_TEMP\installed.cmd"
