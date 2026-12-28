@@ -359,12 +359,6 @@ impl Host {
                 .archive
                 .unpack(&incoming.join(step.plugin.as_str()))?;
         }
-        for plugin in &plan.enable {
-            self.shared.registry.set_enabled(plugin, true)?;
-            if let Some(plugin) = self.shared.lock().plugins.get_mut(plugin) {
-                plugin.enabled = true;
-            }
-        }
         let plugins: Vec<_> = plan
             .install
             .iter()
@@ -374,6 +368,13 @@ impl Host {
                 reviewed: true,
             })
             .collect();
+        self.check_incoming(&plugins)?;
+        for plugin in &plan.enable {
+            self.shared.registry.set_enabled(plugin, true)?;
+            if let Some(plugin) = self.shared.lock().plugins.get_mut(plugin) {
+                plugin.enabled = true;
+            }
+        }
         self.replace_all(&plugins).await
     }
 
@@ -508,14 +509,19 @@ impl Host {
         Ok(folder)
     }
 
+    /// Checks the copies, which are what will run.
+    fn check_incoming(&self, plugins: &[Incoming<'_>]) -> Result<(), HostError> {
+        let incoming = self.plugins_folder().join(".incoming");
+        for plugin in plugins {
+            Package::load(&incoming.join(plugin.id.as_str()))?;
+        }
+        Ok(())
+    }
+
     /// Puts prepared plugins in place, all together. Nothing changes if one of
     /// them is not right.
     async fn replace_all(&self, plugins: &[Incoming<'_>]) -> Result<(), HostError> {
-        let incoming = self.plugins_folder().join(".incoming");
-        for plugin in plugins {
-            // Checks the copy, which is what will run.
-            Package::load(&incoming.join(plugin.id.as_str()))?;
-        }
+        self.check_incoming(plugins)?;
         let mut result = Ok(());
         for plugin in plugins {
             result = self.replace(plugin).await;
