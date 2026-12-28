@@ -33,7 +33,7 @@ use std::{
 
 pub use bakingcore_api::{
     command,
-    rl::{self, GameEvent, GameState, SourceId},
+    rl::{self, GameEvent, GameState, SourceId, SourceInfo},
     rpc::{Caller, ExtensionEntry, LogLevel, Role, RpcError, code},
 };
 use bakingcore_api::{
@@ -41,8 +41,8 @@ use bakingcore_api::{
     rpc::{
         DataChanged, DataPublish, ENV_DATA, ENV_TOKEN, ENV_URL, ExtensionsChanged,
         ExtensionsSubscribe, FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw,
-        GameSend, GameStateChanged, GameSubscribe, Hello, Log, PROTOCOL, Packet, Subscribed,
-        Welcome,
+        GameSend, GameStateChanged, GameSubscribe, Hello, Log, PROTOCOL, Packet, SourcesChanged,
+        Subscribed, Welcome,
     },
 };
 use futures_util::{SinkExt, StreamExt};
@@ -251,6 +251,16 @@ impl Baking {
                 }
                 _ => None,
             })
+        })
+        .await
+    }
+
+    /// Receives the list of followed games, at each change. There is one for each
+    /// PC.
+    pub async fn sources(&self) -> Result<Updates<Vec<SourceInfo>>> {
+        self.subscribe("sources.subscribe", Value::Null, |packet| {
+            let changed: SourcesChanged = serde_json::from_value(packet.params)?;
+            Ok(Some(changed.sources))
         })
         .await
     }

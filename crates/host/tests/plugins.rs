@@ -8,7 +8,10 @@ use std::{
     time::Duration,
 };
 
-use bakingcore::{Core, GameAddress, model::SourceId};
+use bakingcore::{
+    Core, GameAddress,
+    model::{Connection, GameState, SourceId},
+};
 use bakingcore_api::{
     names::Name,
     rpc::{Packet, RpcError, code},
@@ -292,6 +295,44 @@ async fn a_scene_shows_what_another_plugin_counts() {
     panel
         .until("data.changed", |params| params["value"]["orange"] == 0)
         .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_can_follow_the_games_of_several_pcs() {
+    let bench = Bench::new().await;
+    let counter = bench.example("goal-counter");
+    bench.host.install(&counter).await.unwrap();
+    let overlay = bench.example("goal-overlay");
+    let overlay = bench.host.install(&overlay).await.unwrap();
+    let mut scene = Page::open(&bench.host.scene_url(&overlay, "score").unwrap()).await;
+    scene.request("sources.subscribe", json!({})).await.unwrap();
+    let none = |params: &Value| params["sources"] == json!([]);
+    scene.until("sources.changed", none).await;
+
+    let mut feeds = Vec::new();
+    for (id, name) in [("pc-1", "Gaming"), ("pc-2", "Laptop")] {
+        feeds.push(bench.core.feed(SourceId(id.into()), name).unwrap());
+    }
+    bench.core.set_active(SourceId("pc-2".into()));
+    let source = |id: &str, name: &str, active: bool, connection: &str| json!({ "id": id, "name": name, "active": active, "connection": connection });
+    let both = json!([
+        source("pc-1", "Gaming", false, "searching"),
+        source("pc-2", "Laptop", true, "searching"),
+    ]);
+    scene
+        .until("sources.changed", |params| params["sources"] == both)
+        .await;
+
+    let options = json!({ "source": "pc-1" });
+    scene.request("game.subscribe", options).await.unwrap();
+    let _commands = feeds[0].connect();
+    feeds[0].state(GameState {
+        connection: Connection::Connected,
+        current: None,
+    });
+    let connected =
+        |params: &Value| params["source"] == "pc-1" && params["state"]["connection"] == "connected";
+    scene.until("game.state", connected).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

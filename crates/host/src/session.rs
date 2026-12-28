@@ -14,8 +14,8 @@ use bakingcore::{CommandError, Sources, SubscribeOptions, Update, model::SourceI
 use bakingcore_api::rpc::{
     Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
     FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
-    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, Role, RpcError, StorageKey, StorageKeys,
-    StorageSet, Subscribed, Welcome, code, params,
+    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, Role, RpcError, SourcesChanged,
+    StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code, params,
 };
 use futures_util::{
     SinkExt, StreamExt,
@@ -340,6 +340,7 @@ impl Client {
             }
 
             "game.subscribe" => self.game_subscribe(params(input)?),
+            "sources.subscribe" => Ok(self.sources_subscribe()),
             "game.send" => {
                 if role == Role::Scene {
                     return refuse();
@@ -478,6 +479,22 @@ impl Client {
                 }
             }
         }))
+    }
+
+    fn sources_subscribe(&mut self) -> Value {
+        let mut lists = self.shared.core.watch_sources();
+        lists.mark_changed();
+        self.subscribe(|subscription, notifier| async move {
+            while lists.changed().await.is_ok() {
+                let changed = SourcesChanged {
+                    subscription,
+                    sources: lists.borrow_and_update().clone(),
+                };
+                if !notifier.send("sources.changed", &changed).await {
+                    return;
+                }
+            }
+        })
     }
 
     fn publish(&self, DataPublish { item, value }: DataPublish) -> Result<Value, RpcError> {

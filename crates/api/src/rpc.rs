@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::{
     command::Command,
     names::{ItemId, Name},
-    rl::{GameEvent, GameState, SourceId},
+    rl::{GameEvent, GameState, SourceId, SourceInfo},
 };
 
 /// Version of this protocol.
@@ -221,6 +221,12 @@ shapes! {
     GameLost {
         subscription: u64,
         count: u64,
+    }
+
+    /// `sources.changed`, a notification. Begins with the current list.
+    SourcesChanged {
+        subscription: u64,
+        sources: Vec<SourceInfo>,
     }
 
     /// `data.publish`

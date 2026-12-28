@@ -4,7 +4,7 @@
  * The same file works in Node.js and in a page. It has no dependency.
  */
 
-import type { CameraView, Command, GameEvent, GameState } from "./rl.js";
+import type { CameraView, Command, GameEvent, GameState, SourceInfo } from "./rl.js";
 
 export type * from "./rl.js";
 
@@ -221,7 +221,10 @@ export class Baking {
         }
       }),
 
-    /** Receives the messages exactly as the game sent them. */
+    /**
+     * Receives the messages exactly as the game sent them. Only for the game of
+     * this PC: other PCs do not send them.
+     */
     onRaw: (
       listener: (event: string, data: unknown, source: string) => void,
       { source = "active" }: GameOptions = {},
@@ -231,6 +234,15 @@ export class Baking {
           listener(params.event as string, params.data, params.source as string);
         }
       }),
+
+    /**
+     * Receives the list of followed games, at each change. There is one for each
+     * PC. Give the `id` of one as the `source` of the other functions.
+     */
+    onSources: (listener: (sources: SourceInfo[]) => void): Stop =>
+      this.#subscribe("sources.subscribe", {}, (_, params) =>
+        listener(params.sources as SourceInfo[]),
+      ),
 
     /**
      * Sends a command to the game. The game gives no answer: success means that
