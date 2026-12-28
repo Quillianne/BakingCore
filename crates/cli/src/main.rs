@@ -1,5 +1,6 @@
 //! `baking`, the command line tool of BakingCore.
 
+mod check;
 mod dev;
 mod game;
 mod live;
@@ -32,8 +33,8 @@ enum Task {
     Setup(game::Arguments),
     /// Run plugins while writing them, and restart them at each change
     Dev(dev::Dev),
-    /// Look for mistakes in plugins, without running them
-    Check(dev::Check),
+    /// Look for what the catalogue would refuse, without running anything
+    Check(check::Check),
 }
 
 /// Where the game listens.
@@ -81,6 +82,6 @@ async fn main() -> anyhow::Result<()> {
         Task::Send(arguments) => live::send(arguments).await,
         Task::Setup(arguments) => game::run(arguments),
         Task::Dev(arguments) => dev::run(arguments).await,
-        Task::Check(arguments) => dev::check(arguments),
+        Task::Check(arguments) => check::run(&arguments),
     }
 }

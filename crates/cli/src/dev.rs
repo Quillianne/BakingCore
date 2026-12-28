@@ -8,7 +8,7 @@ use std::{
 use anyhow::Context;
 use bakingcore::{Core, GameAddress, model::SourceId};
 use bakingcore_api::{manifest::PageKind, names::Name};
-use bakingcore_host::{DEFAULT_PORT, Host, HostOptions, Package, Status};
+use bakingcore_host::{DEFAULT_PORT, Host, HostOptions, Status};
 use bakingcore_simulator::{Options, Program, Simulator};
 use clap::Args;
 use notify::{EventKind, RecursiveMode, Watcher};
@@ -196,29 +196,4 @@ fn show_statuses(host: &Host, shown: &mut BTreeMap<Name, (Status, Vec<String>)>)
         }
         shown.insert(id, current);
     }
-}
-
-#[derive(Args)]
-pub struct Check {
-    /// Folders of the plugins, each with its `baking.json`
-    #[arg(required = true)]
-    folders: Vec<PathBuf>,
-}
-
-pub fn check(arguments: Check) -> anyhow::Result<()> {
-    let mut mistakes = 0;
-    for folder in &arguments.folders {
-        match Package::load(folder) {
-            Ok(package) => {
-                let manifest = package.manifest;
-                println!("{} {}: no mistake found", manifest.id, manifest.version);
-            }
-            Err(error) => {
-                mistakes += 1;
-                println!("{error}");
-            }
-        }
-    }
-    anyhow::ensure!(mistakes == 0, "{mistakes} plugin(s) to correct");
-    Ok(())
 }

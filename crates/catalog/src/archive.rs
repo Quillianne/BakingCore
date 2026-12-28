@@ -9,9 +9,10 @@ use std::{
 };
 
 use bakingcore_api::{
-    manifest::{Logic, MANIFEST_FILE, Manifest},
+    manifest::{Contract, Logic, MANIFEST_FILE, Manifest},
     names::InnerPath,
 };
+use serde::de::DeserializeOwned;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 /// Extension of the files that hold a package.
@@ -30,8 +31,8 @@ pub enum ArchiveError {
     Zip(#[from] zip::result::ZipError),
     #[error("the package cannot be read: {0}")]
     Read(#[from] io::Error),
-    #[error("{MANIFEST_FILE}: {0}")]
-    Manifest(#[from] serde_json::Error),
+    #[error("the manifest or a contract is not valid: {0}")]
+    Json(#[from] serde_json::Error),
     #[error("{0} is a link, which a plugin cannot have")]
     Link(PathBuf),
     #[error("`{0}` cannot be the name of a file in a package")]
@@ -53,7 +54,7 @@ impl Archive {
     pub fn from_folder(folder: &Path) -> Result<Self, ArchiveError> {
         let read = |path: &Path| fs::read(path).map_err(at(path));
         let bytes = read(&folder.join(MANIFEST_FILE))?;
-        let manifest = parse(&bytes)?;
+        let manifest: Manifest = parse(&bytes)?;
 
         let mut paths = BTreeSet::from([MANIFEST_FILE.to_owned()]);
         for entry in fs::read_dir(folder).map_err(at(folder))? {
@@ -153,6 +154,17 @@ impl Archive {
         self.files.iter().map(|(path, c)| (path.as_str(), c.len()))
     }
 
+    pub fn file(&self, path: &str) -> Option<&[u8]> {
+        self.files.get(path).map(Vec::as_slice)
+    }
+
+    /// The contracts that the plugin provides.
+    pub fn contracts(&self) -> Result<Vec<Contract>, ArchiveError> {
+        let provides = self.manifest.provides.iter();
+        let files = provides.filter_map(|path| self.file(path.as_str()));
+        files.map(|bytes| Ok(parse(bytes)?)).collect()
+    }
+
     /// What the manifest mentions and the package does not hold.
     pub fn missing(&self) -> Vec<String> {
         let manifest = &self.manifest;
@@ -219,7 +231,7 @@ fn collect(folder: &Path, path: &str, paths: &mut BTreeSet<String>) -> Result<()
     Ok(())
 }
 
-fn parse(bytes: &[u8]) -> Result<Manifest, serde_json::Error> {
+fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, serde_json::Error> {
     // Editors on Windows may add this mark at the beginning.
     serde_json::from_slice(bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes))
 }

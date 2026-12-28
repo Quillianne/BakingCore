@@ -186,12 +186,15 @@ dependencies = [
  "anyhow",
  "bakingcore",
  "bakingcore-api",
+ "bakingcore-catalog",
  "bakingcore-host",
  "bakingcore-protocol",
  "bakingcore-simulator",
  "clap",
  "notify",
  "serde_json",
+ "spdx",
+ "tempfile",
  "tokio",
  "tracing-subscriber",
 ]
@@ -2351,6 +2354,15 @@ checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "spdx"
+version = "0.13.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "25ee68a0bcb4ca2153e4ddaafe134777134e46913edbb2707e139ab5225959f6"
+dependencies = [
+ "smallvec",
 ]
 
 [[package]]
