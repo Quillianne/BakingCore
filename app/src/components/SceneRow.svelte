@@ -13,6 +13,7 @@
 
   let renewing = $state(false);
   const t = $derived(app.t.overlays);
+  const inGame = $derived(app.sceneInGame?.key === scene.key);
   const id = $derived(scene.plugin.details.id);
 
   // The address is never shown, since the screen may be on stream.
@@ -29,6 +30,13 @@
     <strong>{scene.title}</strong>
     {#if source}<span class="soft">{t.from(scene.plugin.details.name)}</span>{/if}
   </div>
+  <button
+    class={["button", { chosen: inGame }]}
+    aria-pressed={inGame}
+    onclick={() => app.showInGame(inGame ? null : scene)}
+  >
+    <Icon name="overlays" size={16} />{app.t.inGame.show}
+  </button>
   <button class="button quiet" onclick={() => (renewing = true)}>{t.renew}</button>
   <button class="button" onclick={() => copy(api.sceneUrl(id, scene.page, scene.variant), t.copied)}>
     <Icon name="copy" size={16} />{t.copy}
@@ -63,6 +71,11 @@
 
   strong {
     font-weight: 600;
+  }
+
+  .chosen {
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .name span {
