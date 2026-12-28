@@ -1,0 +1,33 @@
+# What we know about the Stats API
+
+The [official reference](https://www.rocketleague.com/en/developer/stats-api)
+lists the messages and commands. This page adds what it does not say. It comes
+from two captures of the real game published with
+[rlstatsapi](https://github.com/xentrick/rlstatsapi), one as a player and one
+as a spectator, both through TCP and from an older version of the game.
+
+| Observation | What BakingCore does |
+| --- | --- |
+| TCP messages follow each other with no separator. | Finds the end of each JSON object. |
+| `Data` is JSON text inside a string, while the reference shows an object. | Accepts both. |
+| Car fields that are zero or `false` are left out, including `Boost`. | An absent field of a visible car means zero. |
+| As a player, only your own car has these fields. | Marks the others as `hidden`. |
+| `GoalScored` comes again at the end of the goal replay, with no scorer and no speed. | Sends `goalScored` once, then `goalReplayed`. |
+| Car speeds fit km/h: supersonic cars are between 72 and 83. | Passes the value on. |
+
+## Still to be checked with the real game
+
+- the WebSocket, and whether `Data` is text there too;
+- the order of the events around a match, a goal replay and a saved replay;
+- the commands, and whether TCP expects something after each one;
+- whether several programs can connect at once;
+- the encoding of player names with accents;
+- whether the ports can be reached from Linux when the game runs in Proton.
+
+`baking record` answers most of these in one match.
+
+## Known limit
+
+A saved replay is recognised by the event sent when it opens. If BakingCore
+connects after that, it takes the replay for a goal replay. Its goals are still
+not counted. Likewise, a pause that began before the connection is not seen.
