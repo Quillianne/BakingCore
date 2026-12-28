@@ -67,6 +67,8 @@ impl Report {
     }
 }
 
+pub const NOT_BUILT: &str = "it is not built yet, `baking pack` does it";
+
 /// Reads the source code of a plugin, which may not be built yet.
 pub fn examine(folder: &Path, previous: Option<&Archive>) -> Report {
     let mut report = Report::default();
@@ -80,8 +82,7 @@ pub fn examine(folder: &Path, previous: Option<&Archive>) -> Report {
     let missing = package.missing_files();
     if is_built(folder) {
         if !missing.is_empty() {
-            let text = "it is not built yet, `baking pack` does it";
-            report.notes.push(text.into());
+            report.notes.push(NOT_BUILT.into());
         }
     } else {
         for file in missing {
@@ -269,7 +270,7 @@ fn locks(folder: &Path, files: &BTreeSet<String>, report: &mut Report) {
             .as_object()
             .is_some_and(|all| !all.is_empty())
     };
-    if !kinds.iter().any(|kind| any(&kind)) {
+    if !kinds.iter().any(any) {
         return;
     }
     let lock = files.contains("package-lock.json");
