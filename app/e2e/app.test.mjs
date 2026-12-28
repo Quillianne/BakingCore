@@ -53,6 +53,31 @@ test("shows a code to link another PC", async () => {
   await app.click("main button", "Masquer le code");
 });
 
+test("shows a scene above the screen during a simulated match", async () => {
+  const inGame = async () => {
+    const overview = await app.run(`return window.__TAURI_INTERNALS__.invoke("overview")`);
+    return overview.inGame;
+  };
+  const isAt = (place, editing) => async () => {
+    const now = await inGame();
+    return now.place === place && now.editing === editing;
+  };
+  await app.click("nav button", "Match");
+  await app.click("main button", "Lancer un match simulé");
+  await app.click("nav button", "Overlays");
+  await app.click(".scene button", "En jeu");
+  await until(isAt("shown", false), 30);
+  await app.click("main button", "Modifier par-dessus le jeu");
+  await until(isAt("shown", true));
+  await app.click("main button", "Rendre la main au jeu");
+  await until(isAt("shown", false));
+
+  await app.click("main button", "Masquer");
+  await until(isAt("off", false));
+  await app.click("nav button", "Match");
+  await app.click("main button", "Arrêter la simulation");
+});
+
 test("the page of a plugin cannot reach the app", async () => {
   await app.click(".tools button", "Probe panel");
   await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
