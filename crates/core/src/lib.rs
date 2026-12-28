@@ -21,6 +21,7 @@
 
 mod connection;
 mod engine;
+pub mod game_config;
 pub mod model;
 mod subscription;
 mod tracker;

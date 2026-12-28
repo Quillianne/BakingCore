@@ -1,0 +1,515 @@
+//! Finds Rocket League and turns its Stats API on.
+//!
+//! The API is off by default. It is controlled by a text file in the game's
+//! folder, read when the game starts:
+//!
+//! ```ini
+//! [TAGame.MatchStatsExporter_TA]
+//! Port=49123
+//! WebPort=49124
+//! PacketSendRate=30
+//! ```
+//!
+//! Nothing here changes a file on its own: the app shows the user what
+//! [`GameConfig::read`] found, and calls [`GameConfig::enable`] once they agree.
+
+use std::{
+    collections::BTreeSet,
+    env, fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+
+use bakingcore_protocol::{DEFAULT_TCP_PORT, DEFAULT_WEBSOCKET_PORT, MAX_PACKET_SEND_RATE};
+use serde_json::Value;
+
+use crate::connection::GameAddress;
+
+const SECTION: &str = "TAGame.MatchStatsExporter_TA";
+/// The game's reference names the first, or the second if it does not exist.
+const FILES: [&str; 2] = ["TAStatsAPI.ini", "DefaultStatsAPI.ini"];
+const BACKUP_SUFFIX: &str = ".bakingcore-backup";
+/// Name of the game in the Epic Games launcher.
+const EPIC_APP: &str = "Sugar";
+
+#[derive(Debug, thiserror::Error)]
+pub enum GameConfigError {
+    #[error("no Stats API file in {0}: the game may be out of date, or this is not its folder")]
+    NoFile(PathBuf),
+    #[error("the packet rate must be between 1 and {MAX_PACKET_SEND_RATE}")]
+    Rate,
+    #[error("there is no backup to restore")]
+    NoBackup,
+    #[error("{path}: {source}")]
+    Io { path: PathBuf, source: io::Error },
+}
+
+/// What the file currently says.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StatsApiSettings {
+    /// States per second. Zero turns the API off.
+    pub packet_rate: f64,
+    /// Zero turns the TCP socket off.
+    pub tcp_port: u16,
+    /// Zero turns the WebSocket off.
+    pub websocket_port: u16,
+}
+
+impl StatsApiSettings {
+    pub fn is_enabled(&self) -> bool {
+        self.packet_rate > 0.0 && (self.tcp_port != 0 || self.websocket_port != 0)
+    }
+
+    /// Where to connect once the game runs with these settings.
+    pub fn address(&self) -> GameAddress {
+        GameAddress {
+            websocket_port: (self.websocket_port != 0).then_some(self.websocket_port),
+            tcp_port: (self.tcp_port != 0).then_some(self.tcp_port),
+            ..GameAddress::default()
+        }
+    }
+}
+
+/// The Stats API file of one installation of the game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameConfig {
+    path: PathBuf,
+}
+
+impl GameConfig {
+    /// `install` is the folder that contains `TAGame`.
+    pub fn open(install: &Path) -> Result<Self, GameConfigError> {
+        let folder = install.join("TAGame").join("Config");
+        FILES
+            .iter()
+            .map(|name| folder.join(name))
+            .find(|path| path.is_file())
+            .map(|path| Self { path })
+            .ok_or_else(|| GameConfigError::NoFile(install.to_owned()))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn read(&self) -> Result<StatsApiSettings, GameConfigError> {
+        Ok(settings(&self.load()?.text))
+    }
+
+    /// Turns the API on, after saving the original file next to it. Ports that
+    /// are already set are kept. Returns whether the file had to change, in
+    /// which case the game must be restarted.
+    pub fn enable(&self, packet_rate: u32) -> Result<bool, GameConfigError> {
+        if !(1..=MAX_PACKET_SEND_RATE).contains(&packet_rate) {
+            return Err(GameConfigError::Rate);
+        }
+        let file = self.load()?;
+        let current = settings(&file.text);
+        let mut text = file.text.clone();
+        if current.packet_rate != f64::from(packet_rate) {
+            text = set(&text, "PacketSendRate", &packet_rate.to_string());
+        }
+        if current.tcp_port == 0 && current.websocket_port == 0 {
+            text = set(&text, "Port", &DEFAULT_TCP_PORT.to_string());
+            text = set(&text, "WebPort", &DEFAULT_WEBSOCKET_PORT.to_string());
+        }
+        if text == file.text {
+            return Ok(false);
+        }
+
+        // An existing backup holds the true original, so it is never replaced.
+        let backup = self.backup_path();
+        if !backup.exists() {
+            fs::copy(&self.path, &backup).map_err(at(&backup))?;
+        }
+        self.store(&file.encoding.encode(&text))?;
+        Ok(true)
+    }
+
+    /// Puts back the file as it was before [`enable`](Self::enable).
+    pub fn restore(&self) -> Result<(), GameConfigError> {
+        let backup = self.backup_path();
+        let original = match fs::read(&backup) {
+            Ok(original) => original,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(GameConfigError::NoBackup);
+            }
+            Err(error) => return Err(at(&backup)(error)),
+        };
+        self.store(&original)?;
+        fs::remove_file(&backup).map_err(at(&backup))
+    }
+
+    pub fn has_backup(&self) -> bool {
+        self.backup_path().exists()
+    }
+
+    fn backup_path(&self) -> PathBuf {
+        let mut path = self.path.clone().into_os_string();
+        path.push(BACKUP_SUFFIX);
+        path.into()
+    }
+
+    fn load(&self) -> Result<TextFile, GameConfigError> {
+        let bytes = fs::read(&self.path).map_err(at(&self.path))?;
+        Ok(TextFile::decode(&bytes))
+    }
+
+    /// Writes to a second file first, so that a crash cannot leave the game with
+    /// half a configuration.
+    fn store(&self, bytes: &[u8]) -> Result<(), GameConfigError> {
+        let mut temporary = self.path.clone().into_os_string();
+        temporary.push(".bakingcore-tmp");
+        let temporary = PathBuf::from(temporary);
+
+        let write = || {
+            let mut file = fs::File::create(&temporary)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            fs::rename(&temporary, &self.path)
+        };
+        write().map_err(|source| {
+            let _ = fs::remove_file(&temporary);
+            at(&self.path)(source)
+        })
+    }
+}
+
+fn at(path: &Path) -> impl FnOnce(io::Error) -> GameConfigError {
+    let path = path.to_owned();
+    |source| GameConfigError::Io { path, source }
+}
+
+/// Unreal Engine files are found in plain text and in UTF-16.
+#[derive(Clone, Copy)]
+enum Encoding {
+    Utf8 {
+        mark: bool,
+    },
+    Utf16Le,
+    /// Neither: each byte is kept as one character, so nothing is damaged.
+    Bytes,
+}
+
+struct TextFile {
+    encoding: Encoding,
+    text: String,
+}
+
+impl TextFile {
+    fn decode(bytes: &[u8]) -> Self {
+        if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE])
+            && rest.len() % 2 == 0
+            && let Ok(text) = String::from_utf16(
+                &rest
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| u16::from_le_bytes(*pair))
+                    .collect::<Vec<_>>(),
+            )
+        {
+            return Self {
+                encoding: Encoding::Utf16Le,
+                text,
+            };
+        }
+        let unmarked = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]);
+        match std::str::from_utf8(unmarked.unwrap_or(bytes)) {
+            Ok(text) => Self {
+                encoding: Encoding::Utf8 {
+                    mark: unmarked.is_some(),
+                },
+                text: text.to_owned(),
+            },
+            Err(_) => Self {
+                encoding: Encoding::Bytes,
+                text: bytes.iter().map(|&byte| char::from(byte)).collect(),
+            },
+        }
+    }
+}
+
+impl Encoding {
+    fn encode(self, text: &str) -> Vec<u8> {
+        match self {
+            Self::Utf8 { mark } => {
+                let mut bytes = if mark { vec![0xEF, 0xBB, 0xBF] } else { vec![] };
+                bytes.extend_from_slice(text.as_bytes());
+                bytes
+            }
+            Self::Utf16Le => [0xFF, 0xFE]
+                .into_iter()
+                .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
+                .collect(),
+            Self::Bytes => text.chars().map(|c| c as u8).collect(),
+        }
+    }
+}
+
+fn settings(text: &str) -> StatsApiSettings {
+    let port = |key, default| match get(text, key) {
+        Some(value) => value.parse().unwrap_or(0),
+        None => default,
+    };
+    StatsApiSettings {
+        packet_rate: get(text, "PacketSendRate")
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0.0),
+        tcp_port: port("Port", DEFAULT_TCP_PORT),
+        websocket_port: port("WebPort", DEFAULT_WEBSOCKET_PORT),
+    }
+}
+
+/// Lines of the file, each with whether it belongs to the API's section.
+fn lines(text: &str) -> impl Iterator<Item = (bool, &str)> {
+    let mut inside = false;
+    text.split_inclusive('\n').map(move |line| {
+        let trimmed = line.trim();
+        if let Some(name) = trimmed.strip_prefix('[') {
+            inside = name
+                .strip_suffix(']')
+                .is_some_and(|name| name.trim().eq_ignore_ascii_case(SECTION));
+            return (false, line);
+        }
+        (inside, line)
+    })
+}
+
+/// The value given to `key` by a line such as `Port=49123 ; comment`.
+fn value_of<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let (name, value) = line.split_once('=')?;
+    if !name.trim().eq_ignore_ascii_case(key) {
+        return None;
+    }
+    Some(value.split(';').next().unwrap_or_default().trim())
+}
+
+fn get<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    lines(text)
+        .filter(|(inside, _)| *inside)
+        .filter_map(|(_, line)| value_of(line, key))
+        .last()
+}
+
+/// Changes one value and leaves the rest of the file as it is.
+fn set(text: &str, key: &str, value: &str) -> String {
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let entry = format!("{key}={value}{newline}");
+
+    if get(text, key).is_some() {
+        return lines(text)
+            .map(|(inside, line)| match value_of(line, key) {
+                Some(_) if inside => entry.as_str(),
+                _ => line,
+            })
+            .collect();
+    }
+
+    let header = format!("[{SECTION}]");
+    let mut result = String::with_capacity(text.len() + 64);
+    let mut added = false;
+    for line in text.split_inclusive('\n') {
+        result.push_str(line);
+        if !added && line.trim().eq_ignore_ascii_case(&header) {
+            if !line.ends_with('\n') {
+                result.push_str(newline);
+            }
+            result.push_str(&entry);
+            added = true;
+        }
+    }
+    if !added {
+        if !result.is_empty() && !result.ends_with('\n') {
+            result.push_str(newline);
+        }
+        result.push_str(&header);
+        result.push_str(newline);
+        result.push_str(&entry);
+    }
+    result
+}
+
+/// Looks for the game where Steam, Epic Games and Heroic install it. The user
+/// can always point to another folder.
+pub fn find_installations() -> Vec<PathBuf> {
+    let mut found = BTreeSet::new();
+    for steam in steam_folders() {
+        let list = steam.join("steamapps").join("libraryfolders.vdf");
+        let list = fs::read_to_string(list).unwrap_or_default();
+        for library in library_folders(&list).chain([steam]) {
+            found.insert(library.join("steamapps/common/rocketleague"));
+        }
+    }
+    found.extend(epic_installations());
+    found.extend(heroic_installations());
+
+    // The same folder can be reached by several paths, through links.
+    let mut seen = BTreeSet::new();
+    found
+        .into_iter()
+        .filter(|path| path.join("TAGame").is_dir())
+        .filter(|path| seen.insert(fs::canonicalize(path).unwrap_or_else(|_| path.clone())))
+        .collect()
+}
+
+fn folder(variable: &str) -> Option<PathBuf> {
+    env::var_os(variable)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+fn steam_folders() -> Vec<PathBuf> {
+    let windows = ["ProgramFiles(x86)", "ProgramFiles"]
+        .into_iter()
+        .filter_map(folder)
+        .map(|programs| programs.join("Steam"));
+    let linux = folder("HOME").into_iter().flat_map(|home| {
+        [
+            ".local/share/Steam",
+            ".steam/steam",
+            ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+            "snap/steam/common/.local/share/Steam",
+        ]
+        .map(|path| home.join(path))
+    });
+    windows.chain(linux).collect()
+}
+
+/// Reads lines such as `"path"  "D:\\SteamLibrary"`.
+fn library_folders(list: &str) -> impl Iterator<Item = PathBuf> {
+    list.lines().filter_map(|line| {
+        let mut parts = line.trim().splitn(4, '"');
+        let key = parts.nth(1)?;
+        let value = parts.nth(1)?.strip_suffix('"')?;
+        key.eq_ignore_ascii_case("path")
+            .then(|| PathBuf::from(value.replace("\\\\", "\\")))
+    })
+}
+
+fn epic_installations() -> Vec<PathBuf> {
+    let Some(data) = folder("ProgramData") else {
+        return Vec::new();
+    };
+    let manifests = data.join("Epic/EpicGamesLauncher/Data/Manifests");
+    let Ok(entries) = fs::read_dir(manifests) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "item"))
+        .filter_map(|entry| read_json(&entry.path()))
+        .filter(|manifest| manifest["AppName"] == EPIC_APP)
+        .filter_map(|manifest| manifest["InstallLocation"].as_str().map(PathBuf::from))
+        .collect()
+}
+
+fn heroic_installations() -> Vec<PathBuf> {
+    let Some(home) = folder("HOME") else {
+        return Vec::new();
+    };
+    [
+        ".config/heroic/legendaryConfig/legendary/installed.json",
+        ".var/app/com.heroicgameslauncher.hgl/config/heroic/legendaryConfig/legendary/installed.json",
+        ".config/legendary/installed.json",
+    ]
+    .into_iter()
+    .filter_map(|path| read_json(&home.join(path)))
+    .filter_map(|games| games[EPIC_APP]["install_path"].as_str().map(PathBuf::from))
+    .collect()
+}
+
+fn read_json(path: &Path) -> Option<Value> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ORIGINAL: &str = "; Stats\r\n[TAGame.MatchStatsExporter_TA]\r\nPort=50000 ; mine\r\nPacketSendRate=0\r\n\r\n[Other]\r\nPacketSendRate=7\r\n";
+
+    fn install(file: &str, content: &[u8]) -> (tempfile::TempDir, GameConfig) {
+        let folder = tempfile::tempdir().unwrap();
+        let config = folder.path().join("TAGame/Config");
+        fs::create_dir_all(&config).unwrap();
+        fs::write(config.join(file), content).unwrap();
+        let game = GameConfig::open(folder.path()).unwrap();
+        (folder, game)
+    }
+
+    #[test]
+    fn changes_one_line_and_restores_the_original() {
+        let (_folder, game) = install("TAStatsAPI.ini", ORIGINAL.as_bytes());
+        assert!(!game.read().unwrap().is_enabled());
+
+        assert!(game.enable(60).unwrap());
+        assert_eq!(
+            fs::read_to_string(game.path()).unwrap(),
+            ORIGINAL.replace("PacketSendRate=0", "PacketSendRate=60")
+        );
+        let settings = game.read().unwrap();
+        assert!(settings.is_enabled());
+        assert_eq!(settings.address().tcp_port, Some(50000));
+        assert_eq!(settings.address().websocket_port, Some(49124));
+
+        assert!(!game.enable(60).unwrap());
+        assert!(game.enable(120).unwrap());
+        game.restore().unwrap();
+        assert_eq!(fs::read_to_string(game.path()).unwrap(), ORIGINAL);
+        assert!(matches!(game.restore(), Err(GameConfigError::NoBackup)));
+    }
+
+    #[test]
+    fn keeps_the_encoding() {
+        let text = "[TAGame.MatchStatsExporter_TA]\r\nPacketSendRate=0\r\n; é";
+        for encoding in [
+            Encoding::Utf8 { mark: true },
+            Encoding::Utf16Le,
+            Encoding::Bytes,
+        ] {
+            let (_folder, game) = install("TAStatsAPI.ini", &encoding.encode(text));
+            assert!(game.enable(30).unwrap());
+            assert_eq!(
+                fs::read(game.path()).unwrap(),
+                encoding.encode(&text.replace("=0", "=30"))
+            );
+        }
+    }
+
+    #[test]
+    fn completes_a_file_with_missing_parts() {
+        let (_folder, game) = install("DefaultStatsAPI.ini", b"[Other]\nA=1");
+        assert!(game.enable(30).unwrap());
+        assert_eq!(
+            fs::read_to_string(game.path()).unwrap(),
+            "[Other]\nA=1\n[TAGame.MatchStatsExporter_TA]\nPacketSendRate=30\n"
+        );
+
+        let off = "[TAGame.MatchStatsExporter_TA]\nPort=0\nWebPort=0\nPacketSendRate=30\n";
+        let (_folder, game) = install("TAStatsAPI.ini", off.as_bytes());
+        assert!(!game.read().unwrap().is_enabled());
+        assert!(game.enable(30).unwrap());
+        assert_eq!(game.read().unwrap().address(), GameAddress::default());
+    }
+
+    #[test]
+    fn refuses_what_it_cannot_do() {
+        let folder = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            GameConfig::open(folder.path()),
+            Err(GameConfigError::NoFile(_))
+        ));
+        let (_folder, game) = install("TAStatsAPI.ini", ORIGINAL.as_bytes());
+        for rate in [0, 121] {
+            assert!(matches!(game.enable(rate), Err(GameConfigError::Rate)));
+        }
+    }
+
+    #[test]
+    fn reads_steam_libraries() {
+        let list = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\Steam Library\"\n\t\t\"label\"\t\t\"\"\n";
+        let folders: Vec<_> = library_folders(list).collect();
+        assert_eq!(folders, [PathBuf::from("D:\\Steam Library")]);
+    }
+}
