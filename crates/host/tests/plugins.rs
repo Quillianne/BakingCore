@@ -8,10 +8,13 @@ use std::{
     time::Duration,
 };
 
-use bakingcore::{Core, GameAddress, model::SourceId};
+use bakingcore::{
+    Core, GameAddress,
+    model::{Connection, GameState, SourceId},
+};
 use bakingcore_api::{
     names::Name,
-    rpc::{Packet, RpcError, code},
+    rpc::{Packet, RpcError, SuggestedPc, code},
 };
 use bakingcore_host::{Block, Host, HostError, HostOptions, Status};
 use bakingcore_simulator::{Options, Program, Scenario, Simulator};
@@ -295,6 +298,44 @@ async fn a_scene_shows_what_another_plugin_counts() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_page_can_follow_the_games_of_several_pcs() {
+    let bench = Bench::new().await;
+    let counter = bench.example("goal-counter");
+    bench.host.install(&counter).await.unwrap();
+    let overlay = bench.example("goal-overlay");
+    let overlay = bench.host.install(&overlay).await.unwrap();
+    let mut scene = Page::open(&bench.host.scene_url(&overlay, "score", None).unwrap()).await;
+    scene.request("sources.subscribe", json!({})).await.unwrap();
+    let none = |params: &Value| params["sources"] == json!([]);
+    scene.until("sources.changed", none).await;
+
+    let mut feeds = Vec::new();
+    for (id, name) in [("pc-1", "Gaming"), ("pc-2", "Laptop")] {
+        feeds.push(bench.core.feed(SourceId(id.into()), name).unwrap());
+    }
+    bench.core.set_active(SourceId("pc-2".into()));
+    let source = |id: &str, name: &str, active: bool, connection: &str| json!({ "id": id, "name": name, "active": active, "connection": connection });
+    let both = json!([
+        source("pc-1", "Gaming", false, "searching"),
+        source("pc-2", "Laptop", true, "searching"),
+    ]);
+    scene
+        .until("sources.changed", |params| params["sources"] == both)
+        .await;
+
+    let options = json!({ "source": "pc-1" });
+    scene.request("game.subscribe", options).await.unwrap();
+    let _commands = feeds[0].connect();
+    feeds[0].state(GameState {
+        connection: Connection::Connected,
+        current: None,
+    });
+    let connected =
+        |params: &Value| params["source"] == "pc-1" && params["state"]["connection"] == "connected";
+    scene.until("game.state", connected).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn plugins_follow_those_they_need() {
     let bench = Bench::new().await;
     let overlay = bench.example("goal-overlay");
@@ -347,6 +388,33 @@ async fn a_plugin_that_crashes_is_restarted_then_left_alone() {
         .await;
     assert!(matches!(status, Status::Failed { reason } if reason.contains('3')));
     assert_eq!(bench.host.status(&counter), Some(Status::Running));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_suggests_pcs_while_it_runs() {
+    let bench = Bench::new().await;
+    let script = r#"
+import { connect } from "@bakingcore/sdk";
+const baking = await connect();
+await baking.suggestPcs([{ name: "Studio", address: "100.64.0.7" }]);
+await baking.ready();
+"#;
+    let folder = bench.plugin("test.vpn", json!({}), script);
+    let vpn = bench.host.install(&folder).await.unwrap();
+    bench.running(&vpn).await;
+    let studio = SuggestedPc {
+        name: "Studio".into(),
+        address: "100.64.0.7".into(),
+    };
+    assert_eq!(bench.host.suggested_pcs(), [(vpn.clone(), studio)]);
+    bench.host.set_enabled(&vpn, false).await.unwrap();
+    let mut changes = bench.host.changes();
+    let gone = async {
+        while !bench.host.suggested_pcs().is_empty() {
+            changes.changed().await.unwrap();
+        }
+    };
+    timeout(PATIENCE, gone).await.unwrap();
 }
 
 const CALLS: &str = r#"

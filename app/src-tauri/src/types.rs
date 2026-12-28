@@ -47,6 +47,7 @@ fn the_interface_has_the_same_types() {
         EntryLevel,
         Installation,
         Pcs,
+        SuggestedPcView,
         Reach,
         NetworkView,
         PairingCode,

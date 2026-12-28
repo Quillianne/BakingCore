@@ -212,6 +212,7 @@ export const fr: Texts = {
     linkText:
       "Sur l’autre PC, ouvre cette même page, laisse d’autres PC s’y relier et affiche un code. Recopie ensuite ici ce qu’il affiche.",
     nearby: "Vus sur ce réseau",
+    suggested: "Proposés par tes plugins",
     searching: "Recherche de PC sur ce réseau…",
     addressHint: "Nom du PC ou adresse IP",
     code: "Code",

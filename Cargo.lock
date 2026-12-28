@@ -420,6 +420,7 @@ dependencies = [
  "bakingcore",
  "bakingcore-api",
  "bakingcore-host",
+ "bakingcore-link",
  "bakingcore-protocol",
  "bakingcore-simulator",
  "clap",

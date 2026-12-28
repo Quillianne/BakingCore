@@ -11,7 +11,7 @@ use bakingcore::Core;
 use bakingcore_api::{
     manifest::{Manifest, PageKind},
     names::Name,
-    rpc::{Role, Variant},
+    rpc::{Role, SuggestedPc, Variant},
 };
 use serde_json::Value;
 use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
@@ -170,7 +170,18 @@ impl Host {
             .map(|plugin| plugin.status.clone())
     }
 
-    /// Wakes up each time [`plugins`](Self::plugins) has something new to say.
+    /// The PCs that plugins suggest to pair with, such as those of a VPN. The
+    /// user still has to choose one and type its code.
+    pub fn suggested_pcs(&self) -> Vec<(Name, SuggestedPc)> {
+        let state = self.shared.lock();
+        let suggested = state.suggested_pcs.iter();
+        suggested
+            .flat_map(|(plugin, pcs)| pcs.iter().map(|pc| (plugin.clone(), pc.clone())))
+            .collect()
+    }
+
+    /// Wakes up each time [`plugins`](Self::plugins) or
+    /// [`suggested_pcs`](Self::suggested_pcs) has something new to say.
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.shared.changes.subscribe()
     }

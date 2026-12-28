@@ -14,8 +14,9 @@ use bakingcore::{CommandError, Sources, SubscribeOptions, Update, model::SourceI
 use bakingcore_api::rpc::{
     Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
     FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
-    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PageAddress, PageVariants, Role,
-    RpcError, StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code, params,
+    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PageAddress, PageVariants, PcsSuggest,
+    Role, RpcError, SourcesChanged, StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code,
+    params,
 };
 use futures_util::{
     SinkExt, StreamExt,
@@ -43,6 +44,7 @@ const QUEUE: usize = 256;
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const LONGEST_CALL: Duration = Duration::from_secs(60);
 const LONGEST_KEY: usize = 512;
+const MOST_SUGGESTED_PCS: usize = 256;
 
 type Pending = HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>;
 
@@ -100,8 +102,8 @@ impl Drop for Forget<'_> {
 
 /// Follows a connection from its first message to its end.
 pub(crate) async fn serve(mut socket: WebSocket, shared: Arc<Shared>) {
-    let identity = match timeout(HELLO_TIMEOUT, greet(&mut socket, &shared)).await {
-        Ok(Some(identity)) => identity,
+    let (identity, token) = match timeout(HELLO_TIMEOUT, greet(&mut socket, &shared)).await {
+        Ok(Some(client)) => client,
         _ => return,
     };
     let (outgoing, queue) = mpsc::channel(QUEUE);
@@ -113,6 +115,11 @@ pub(crate) async fn serve(mut socket: WebSocket, shared: Arc<Shared>) {
         closing: Notify::new(),
     });
     shared.lock().sessions.push(Arc::clone(&session));
+    // The token may have been revoked just before the session joined the list of
+    // those to close.
+    if shared.identify(&token).is_none() {
+        session.close();
+    }
 
     let (sink, stream) = socket.split();
     let mut client = Client {
@@ -142,7 +149,20 @@ pub(crate) async fn serve(mut socket: WebSocket, shared: Arc<Shared>) {
             current
         });
     }
+    // A new process of the plugin may already be there, with its own list.
+    let replaced = state.sessions.iter().any(|other| {
+        other.identity.role == Role::Logic && other.identity.plugin == session.identity.plugin
+    });
+    let suggested = session.identity.role == Role::Logic
+        && !replaced
+        && state
+            .suggested_pcs
+            .remove(&session.identity.plugin)
+            .is_some();
     drop(state);
+    if suggested {
+        shared.changed();
+    }
     // Those who wait for an answer learn that it will not come.
     let mut pending = session
         .pending
@@ -151,8 +171,8 @@ pub(crate) async fn serve(mut socket: WebSocket, shared: Arc<Shared>) {
     *pending = None;
 }
 
-/// Reads `hello` and answers it.
-async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<Identity> {
+/// Reads `hello` and answers it. Gives who it is, and their token.
+async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<(Identity, String)> {
     let packet = loop {
         match socket.recv().await?.ok()? {
             Message::Text(text) => break Packet::parse(&text).ok()?,
@@ -169,9 +189,10 @@ async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<Identity> {
                     format!("this app speaks version {PROTOCOL} of the protocol"),
                 ));
             }
-            shared
-                .identify(&hello.token)
-                .ok_or_else(|| RpcError::new(code::FORBIDDEN, "this token opens nothing"))
+            match shared.identify(&hello.token) {
+                Some(identity) => Ok((identity, hello.token)),
+                None => Err(RpcError::new(code::FORBIDDEN, "this token opens nothing")),
+            }
         })
     } else {
         Err(RpcError::new(
@@ -179,14 +200,17 @@ async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<Identity> {
             "the first message must be `hello`",
         ))
     };
-    let answer = outcome.as_ref().map_err(RpcError::clone).map(|identity| {
-        to_value(&Welcome {
-            plugin: identity.plugin.clone(),
-            role: identity.role,
-            version: env!("CARGO_PKG_VERSION").into(),
-            variant: identity.variant.clone(),
-        })
-    });
+    let answer = outcome
+        .as_ref()
+        .map_err(RpcError::clone)
+        .map(|(identity, _)| {
+            to_value(&Welcome {
+                plugin: identity.plugin.clone(),
+                role: identity.role,
+                version: env!("CARGO_PKG_VERSION").into(),
+                variant: identity.variant.clone(),
+            })
+        });
     let text = Packet::answer(id, answer).encode();
     socket.send(Message::text(text)).await.ok()?;
     outcome.ok()
@@ -332,6 +356,7 @@ impl Client {
             }
 
             "game.subscribe" => self.game_subscribe(params(input)?),
+            "sources.subscribe" => Ok(self.sources_subscribe()),
             "game.send" => {
                 if role == Role::Scene {
                     return refuse();
@@ -350,6 +375,17 @@ impl Client {
                         error => RpcError::new(code::NO_GAME, error.to_string()),
                     },
                 )?;
+                Ok(Value::Null)
+            }
+
+            "pcs.suggest" => {
+                if role != Role::Logic {
+                    return refuse();
+                }
+                let PcsSuggest { mut pcs } = params(input)?;
+                pcs.truncate(MOST_SUGGESTED_PCS);
+                self.shared.lock().suggested_pcs.insert(plugin, pcs);
+                self.shared.changed();
                 Ok(Value::Null)
             }
 
@@ -501,6 +537,22 @@ impl Client {
                 }
             }
         }))
+    }
+
+    fn sources_subscribe(&mut self) -> Value {
+        let mut lists = self.shared.core.watch_sources();
+        lists.mark_changed();
+        self.subscribe(|subscription, notifier| async move {
+            while lists.changed().await.is_ok() {
+                let changed = SourcesChanged {
+                    subscription,
+                    sources: lists.borrow_and_update().clone(),
+                };
+                if !notifier.send("sources.changed", &changed).await {
+                    return;
+                }
+            }
+        })
     }
 
     fn publish(&self, DataPublish { item, value }: DataPublish) -> Result<Value, RpcError> {

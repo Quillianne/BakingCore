@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     env,
     path::{Path, PathBuf},
+    pin::pin,
     time::Duration,
 };
 
@@ -99,6 +100,8 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
     let mut news = host.changes();
     let mut shown = BTreeMap::new();
     let mut shown_pages = BTreeSet::new();
+    // Created once, so that a signal that comes during other work is not lost.
+    let mut stop = pin!(tokio::signal::ctrl_c());
     loop {
         show_pages(&host, &mut shown_pages);
         show_statuses(&host, &mut shown);
@@ -120,7 +123,7 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
                     }
                 }
             }
-            stopped = tokio::signal::ctrl_c() => {
+            stopped = &mut stop => {
                 host.stop().await;
                 return Ok(stopped?);
             }

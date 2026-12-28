@@ -85,7 +85,11 @@ impl Backend {
                 .await
                 .map_err(Problem::from);
             match &*host {
-                Ok(host) => forward(host.changes(), &self.plugin_changes),
+                Ok(host) => {
+                    forward(host.changes(), &self.plugin_changes);
+                    // Plugins can suggest PCs.
+                    forward(host.changes(), &self.pc_changes);
+                }
                 Err(problem) => tracing::error!(detail = problem.detail, "plugins cannot start"),
             }
         }
@@ -184,7 +188,12 @@ impl Backend {
     }
 
     pub async fn pcs(&self) -> Option<Pcs> {
-        self.link.read().await.as_ref().ok().map(pcs::describe)
+        let suggested = match &*self.host.read().await {
+            Ok(host) => host.suggested_pcs(),
+            Err(_) => Vec::new(),
+        };
+        let link = self.link.read().await;
+        Some(pcs::describe(link.as_ref().ok()?, suggested))
     }
 
     /// The game shown to the user and given to plugins.

@@ -10,7 +10,7 @@ use bakingcore::Core;
 use bakingcore_api::{
     manifest::PageKind,
     names::{ContractId, ItemId, Name},
-    rpc::{Role, RpcError, code},
+    rpc::{Role, RpcError, SuggestedPc, code},
 };
 use serde_json::Value;
 use tokio::sync::watch;
@@ -64,6 +64,8 @@ pub(crate) struct State {
     pub(crate) loads: u64,
     /// Those of processes and panels, which last until the app closes.
     tokens: HashMap<String, Identity>,
+    /// Other PCs that plugins found, until their process ends.
+    pub(crate) suggested_pcs: BTreeMap<Name, Vec<SuggestedPc>>,
     data: HashMap<ItemId, watch::Sender<Option<Arc<Value>>>>,
 }
 

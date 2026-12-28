@@ -110,6 +110,7 @@ impl Incoming<'_> {
                 } => {
                     self.registered.with(|live, _| {
                         if let Some(session) = &mut live.session {
+                            session.ready = true;
                             session.shares_game = shares_game;
                             session.accepts_commands = accepts_commands;
                         }
