@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app/src-tauri", "crates/*", "sdk/rust"]
+members = ["app/overlay", "app/src-tauri", "crates/*", "sdk/rust"]
 # The app needs a web view and its built pages, so it is only built on request.
 default-members = ["crates/*", "sdk/rust"]
 
@@ -17,6 +17,7 @@ publish = false
 bakingcore-api = { path = "crates/api" }
 bakingcore = { path = "crates/core" }
 bakingcore-host = { path = "crates/host" }
+bakingcore-overlay = { path = "app/overlay" }
 bakingcore-protocol = { path = "crates/protocol" }
 bakingcore-simulator = { path = "crates/simulator" }
 
