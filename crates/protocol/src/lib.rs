@@ -5,10 +5,12 @@
 //!
 //! Reference: <https://www.rocketleague.com/en/developer/stats-api>
 
+pub mod command;
 mod envelope;
 mod framing;
 pub mod message;
 
+pub use command::Command;
 pub use envelope::{DataEncoding, EnvelopeError, RawMessage};
 pub use framing::FrameDecoder;
 pub use message::Message;
