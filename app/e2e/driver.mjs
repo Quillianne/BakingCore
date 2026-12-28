@@ -1,7 +1,7 @@
 // Drives the built app through WebDriver, with WebKitWebDriver on Linux and
 // msedgedriver on Windows. macOS has no driver for the web views of apps.
 import { spawn } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -25,7 +25,10 @@ if (windows && !process.env.CI) throw new Error("on Windows, these tests only ru
 const home = windows ? process.env.LOCALAPPDATA : mkdtempSync(join(tmpdir(), "baking-"));
 
 /** Where the app keeps everything. */
-export const dataFolder = join(home, "io.github.quillianne.bakingcore");
+const dataFolder = join(home, "io.github.quillianne.bakingcore");
+mkdirSync(dataFolder, { recursive: true });
+// Closing the window has to end the app.
+writeFileSync(join(dataFolder, "settings.json"), JSON.stringify({ keepRunning: false }));
 
 export async function openApp() {
   const [program, capabilities] = windows
