@@ -9,6 +9,7 @@ on:
       - Cargo.toml
       - app/e2e/driver.mjs
       - app/e2e/installed/**
+      - app/overlay/**
       - app/scripts/**
       - app/src-tauri/**
       - crates/host/src/process.rs
