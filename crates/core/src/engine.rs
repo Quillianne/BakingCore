@@ -157,7 +157,7 @@ impl Core {
             }
         }
         shared.mailboxes.push(Arc::downgrade(&mailbox));
-        Subscription { mailbox }
+        Subscription::new(mailbox)
     }
 
     /// Sends a command to a game. `origin` names who asked, for the log.
