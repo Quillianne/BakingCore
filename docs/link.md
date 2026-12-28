@@ -4,7 +4,8 @@ A PC can follow the Rocket League of others: a streaming PC and a gaming PC, or 
 caster and the players of a match, in the same house or far apart. BakingCore runs
 on each PC. A PC only shares its game, and each one runs its own plugins.
 
-The app will do this with a few clicks. Until then, `baking link` does the same.
+In the app, this is the *Other PCs* page. `baking link` does the same from a
+terminal, as shown here.
 
 ## Follow another PC
 

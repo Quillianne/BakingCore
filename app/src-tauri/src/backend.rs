@@ -1,0 +1,641 @@
+//! What the app does, whatever the interface looks like.
+
+use std::{
+    path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard, PoisonError},
+};
+
+use bakingcore::{
+    Core, GameAddress, SubscribeOptions, Subscription,
+    model::{GameState, SourceId},
+};
+use bakingcore_api::names::Name;
+use bakingcore_host::{CatalogSource, Host, HostError, HostOptions, Plan};
+use bakingcore_link::Link;
+use bakingcore_simulator::{BUILT_IN, Options, Program, Scenario, Simulator};
+use tokio::sync::{RwLock, watch};
+
+use crate::{
+    game::{self, Installation},
+    journal::Journal,
+    pcs::{self, Pcs},
+    problem::{Code, Problem},
+    settings::Settings,
+    view::{CatalogView, Overview, PluginView, Simulation},
+};
+
+pub struct Backend {
+    pub core: Core,
+    pub journal: Journal,
+    /// Counts what may change the list of plugins or the catalogue.
+    pub plugin_changes: watch::Sender<u64>,
+    /// Counts what may change the list of PCs.
+    pub pc_changes: watch::Sender<u64>,
+    /// Turns true when the app closes, so that nobody waits for a download.
+    closing: watch::Sender<bool>,
+    options: HostOptions,
+    /// Written only to start and stop.
+    host: RwLock<Result<Host, Problem>>,
+    link: RwLock<Result<Link, Problem>>,
+    settings: Mutex<Settings>,
+    /// Held while the followed game changes, so that two changes never mix.
+    simulator: tokio::sync::Mutex<Option<(Simulator, Simulation)>>,
+}
+
+impl Backend {
+    pub fn new(data_folder: PathBuf, journal: Journal) -> Self {
+        let mut options = HostOptions::new(data_folder);
+        if let Some(catalog) = test_catalog() {
+            options.catalog = Some(catalog);
+        }
+        Self::with(options, journal)
+    }
+
+    fn with(options: HostOptions, journal: Journal) -> Self {
+        let settings = Settings::read(&settings_file(&options));
+        Self {
+            core: Core::new(),
+            journal,
+            plugin_changes: watch::Sender::default(),
+            pc_changes: watch::Sender::default(),
+            closing: watch::Sender::default(),
+            options,
+            host: RwLock::new(Err(starting())),
+            link: RwLock::new(Err(starting())),
+            settings: Mutex::new(settings),
+            simulator: tokio::sync::Mutex::default(),
+        }
+    }
+
+    /// Follows the game, starts the plugins and connects to other PCs. Can be
+    /// tried again when it failed.
+    pub async fn start(&self) {
+        if self.core.state(&SourceId::local()).is_none() {
+            self.follow(game::address(self.settings().game_folder.as_deref()));
+        }
+        let mut host = self.host.write().await;
+        if host.is_err() {
+            *host = Host::start(self.core.clone(), self.options.clone())
+                .await
+                .map_err(Problem::from);
+            match &*host {
+                Ok(host) => {
+                    forward(host.changes(), &self.plugin_changes);
+                    // Plugins can suggest PCs.
+                    forward(host.changes(), &self.pc_changes);
+                }
+                Err(problem) => tracing::error!(detail = problem.detail, "plugins cannot start"),
+            }
+        }
+        let mut link = self.link.write().await;
+        if link.is_err() {
+            *link =
+                Link::start(self.core.clone(), &self.options.data_folder).map_err(Problem::from);
+            match &*link {
+                Ok(link) => forward(link.changes(), &self.pc_changes),
+                Err(problem) => {
+                    tracing::error!(detail = problem.detail, "other PCs cannot be linked");
+                }
+            }
+        }
+    }
+
+    pub async fn stop(&self) {
+        self.closing.send_replace(true);
+        let host = std::mem::replace(&mut *self.host.write().await, Err(closing()));
+        if let Ok(host) = host {
+            host.stop().await;
+        }
+        let link = std::mem::replace(&mut *self.link.write().await, Err(closing()));
+        if let Ok(link) = link {
+            link.stop().await;
+        }
+    }
+
+    pub async fn overview(&self) -> Overview {
+        Overview {
+            version: env!("CARGO_PKG_VERSION").into(),
+            system: std::env::consts::OS.into(),
+            problem: self.host.read().await.as_ref().err().cloned(),
+            settings: self.settings(),
+            game: self.game(),
+            sources: self.core.sources(),
+            pcs: self.pcs().await,
+            simulation: self.simulation().await,
+            scenarios: BUILT_IN.map(String::from).into(),
+            plugins: self.plugins().await,
+            catalog: self.catalog().await,
+            journal: self.journal.after(0),
+        }
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.lock_settings().clone()
+    }
+
+    fn lock_settings(&self) -> MutexGuard<'_, Settings> {
+        self.settings.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn save_settings(&self, settings: Settings) -> Result<(), Problem> {
+        settings.write(&settings_file(&self.options))?;
+        *self.lock_settings() = settings;
+        Ok(())
+    }
+
+    /// Runs an action on the host, provided it started.
+    pub async fn host<T>(
+        &self,
+        action: impl AsyncFnOnce(&Host) -> Result<T, HostError>,
+    ) -> Result<T, Problem> {
+        match &*self.host.read().await {
+            Ok(host) => Ok(action(host).await?),
+            Err(problem) => Err(problem.clone()),
+        }
+    }
+
+    pub async fn plugins(&self) -> Vec<PluginView> {
+        match &*self.host.read().await {
+            Ok(host) => host.plugins().into_iter().map(PluginView::from).collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    pub async fn catalog(&self) -> CatalogView {
+        match &*self.host.read().await {
+            Ok(host) => host.into(),
+            Err(_) => CatalogView::default(),
+        }
+    }
+
+    pub async fn refresh_catalog(&self) -> Result<(), Problem> {
+        self.unless_closing(async |host| host.refresh_catalog().await)
+            .await
+    }
+
+    pub async fn install_plan(&self, plan: &Plan) -> Result<(), Problem> {
+        self.unless_closing(async |host| host.install_plan(plan).await)
+            .await
+    }
+
+    /// Runs an action that may wait for the network.
+    async fn unless_closing<T>(
+        &self,
+        action: impl AsyncFnOnce(&Host) -> Result<T, HostError>,
+    ) -> Result<T, Problem> {
+        let mut closes = self.closing.subscribe();
+        tokio::select! {
+            result = self.host(action) => result,
+            _ = closes.wait_for(|closing| *closing) => Err(closing()),
+        }
+    }
+
+    pub async fn plugin_folder(&self, plugin: &Name) -> Option<PathBuf> {
+        let host = self.host.read().await;
+        let plugins = host.as_ref().ok()?.plugins();
+        plugins
+            .into_iter()
+            .find(|other| other.manifest.id == *plugin)
+            .map(|plugin| plugin.folder)
+    }
+
+    /// Runs an action on the link with other PCs, provided it started.
+    pub async fn link<T, E: Into<Problem>>(
+        &self,
+        action: impl AsyncFnOnce(&Link) -> Result<T, E>,
+    ) -> Result<T, Problem> {
+        match &*self.link.read().await {
+            Ok(link) => action(link).await.map_err(Into::into),
+            Err(problem) => Err(problem.clone()),
+        }
+    }
+
+    pub async fn pcs(&self) -> Option<Pcs> {
+        let suggested = match &*self.host.read().await {
+            Ok(host) => host.suggested_pcs(),
+            Err(_) => Vec::new(),
+        };
+        let link = self.link.read().await;
+        Some(pcs::describe(link.as_ref().ok()?, suggested))
+    }
+
+    /// The game shown to the user and given to plugins.
+    pub fn game(&self) -> GameState {
+        let active = self.core.active();
+        let state = active.and_then(|active| self.core.state(&active));
+        state.map(|state| (*state).clone()).unwrap_or_default()
+    }
+
+    pub fn follow_updates(&self, options: SubscribeOptions) -> Subscription {
+        self.core.subscribe(options)
+    }
+
+    pub async fn simulation(&self) -> Option<Simulation> {
+        let simulator = self.simulator.lock().await;
+        simulator.as_ref().map(|(_, simulation)| simulation.clone())
+    }
+
+    /// Plugins follow a simulated match instead of the game.
+    pub async fn start_simulation(&self, simulation: Simulation) -> Result<(), Problem> {
+        let mut current = self.simulator.lock().await;
+        let scenario = Scenario::built_in(&simulation.scenario)
+            .ok_or_else(|| Problem::new(Code::Other, "there is no such scenario"))?;
+        let options = Options {
+            tcp_port: 0,
+            websocket_port: 0,
+            speed: simulation.speed,
+            repeat: true,
+            wait_for_client: true,
+            ..Options::default()
+        };
+        let simulator = Simulator::start(Program::Scenario(scenario), options).await?;
+        self.follow(GameAddress {
+            websocket_port: Some(simulator.websocket_port()),
+            tcp_port: Some(simulator.tcp_port()),
+            ..GameAddress::default()
+        });
+        // Even if the game of another PC was chosen.
+        self.core.set_active(SourceId::local());
+        *current = Some((simulator, simulation));
+        Ok(())
+    }
+
+    /// Goes back to the real game.
+    pub async fn stop_simulation(&self) {
+        if self.simulator.lock().await.take().is_some() {
+            self.follow(game::address(self.settings().game_folder.as_deref()));
+        }
+    }
+
+    pub fn installations(&self) -> Vec<Installation> {
+        game::installations(self.settings().game_folder.as_deref())
+    }
+
+    /// Remembers a folder that the app does not find by itself.
+    pub fn set_game_folder(&self, folder: PathBuf) -> Result<(), Problem> {
+        bakingcore::game_config::GameConfig::open(&folder)?;
+        let settings = Settings {
+            game_folder: Some(folder),
+            ..self.settings()
+        };
+        self.save_settings(settings)
+    }
+
+    /// Changes the file of an installation, then connects with the ports it
+    /// gives. Only accepts a folder that the user was shown.
+    pub async fn change_game<T>(
+        &self,
+        folder: &Path,
+        change: impl FnOnce(&Path) -> Result<T, Problem>,
+    ) -> Result<T, Problem> {
+        let known = self.installations();
+        if !known
+            .iter()
+            .any(|installation| installation.folder == folder)
+        {
+            return Err(Problem::new(Code::NotTheGame, folder.display()));
+        }
+        let simulator = self.simulator.lock().await;
+        let result = change(folder)?;
+        if simulator.is_none() {
+            self.follow(game::address(self.settings().game_folder.as_deref()));
+        }
+        Ok(result)
+    }
+
+    /// Changes where the game of this PC is, whether or not it is the active one.
+    fn follow(&self, address: GameAddress) {
+        let active = self.core.active();
+        self.core.unfollow(&SourceId::local());
+        if let Err(error) = self.core.follow(SourceId::local(), address) {
+            tracing::error!(%error, "the game cannot be followed");
+        }
+        if let Some(active) = active {
+            self.core.set_active(active);
+        }
+    }
+}
+
+fn closing() -> Problem {
+    Problem::new(Code::NotStarted, "the app is closing")
+}
+
+fn starting() -> Problem {
+    Problem::new(Code::NotStarted, "the app is starting")
+}
+
+/// Repeats changes to those who wait since before the start.
+fn forward(mut changes: watch::Receiver<u64>, to: &watch::Sender<u64>) {
+    let to = to.clone();
+    to.send_modify(|count| *count += 1);
+    tokio::spawn(async move {
+        while changes.changed().await.is_ok() {
+            to.send_modify(|count| *count += 1);
+        }
+    });
+}
+
+/// While developing, a catalogue made on this computer can take the place of the
+/// real one.
+fn test_catalog() -> Option<CatalogSource> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    Some(CatalogSource {
+        location: std::env::var("BAKING_CATALOG").ok()?,
+        keys: vec![std::env::var("BAKING_CATALOG_PUBLIC_KEY").ok()?],
+    })
+}
+
+fn settings_file(options: &HostOptions) -> PathBuf {
+    options.data_folder.join("settings.json")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bakingcore::{Update, model::Connection};
+    use tokio::time::timeout;
+
+    use super::*;
+    use bakingcore_link::{Listening, Network, Permissions};
+
+    use bakingcore_catalog::{
+        archive::Archive,
+        index::{Entry, Index, Origin, Release, Revocation},
+        signature::{SecretKey, sign},
+    };
+
+    use crate::{
+        pcs::PcStatus,
+        view::{PlanView, StatusView},
+    };
+
+    fn backend(folder: &Path) -> Backend {
+        let options = HostOptions {
+            port: 0,
+            ..HostOptions::new(folder)
+        };
+        Backend::with(options, Journal::default())
+    }
+
+    /// Waits until the followed game is connected, with a match or not.
+    async fn wait_for(backend: &Backend, connection: Connection) {
+        let mut updates = backend.follow_updates(SubscribeOptions::default());
+        let wait = async {
+            while let Some(update) = updates.next().await {
+                if matches!(update, Update::State { state, .. } if state.connection == connection) {
+                    return;
+                }
+            }
+        };
+        timeout(Duration::from_secs(10), wait).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn goes_from_the_game_to_a_simulation_and_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let backend = backend(folder.path());
+        backend.start().await;
+        assert!(backend.overview().await.problem.is_none());
+
+        let mut simulation = Simulation {
+            scenario: "player".into(),
+            speed: 10.0,
+        };
+        backend.start_simulation(simulation.clone()).await.unwrap();
+        wait_for(&backend, Connection::Connected).await;
+        // Another one takes its place.
+        simulation.scenario = "spectator".into();
+        backend.start_simulation(simulation.clone()).await.unwrap();
+        wait_for(&backend, Connection::Connected).await;
+        assert_eq!(backend.simulation().await, Some(simulation));
+
+        backend.stop_simulation().await;
+        assert_eq!(backend.game(), GameState::default());
+        assert_eq!(backend.simulation().await, None);
+        backend.stop().await;
+    }
+
+    #[tokio::test]
+    async fn keeps_the_chosen_pc_when_the_game_here_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let backend = backend(folder.path());
+        backend.start().await;
+        let other = SourceId("other".into());
+        let _feed = backend.core.feed(other.clone(), "Gaming PC").unwrap();
+        backend.core.set_active(other.clone());
+        backend.follow(GameAddress::default());
+        assert_eq!(backend.core.active(), Some(other.clone()));
+
+        let simulation = Simulation {
+            scenario: "player".into(),
+            speed: 1.0,
+        };
+        backend.start_simulation(simulation).await.unwrap();
+        assert_eq!(backend.core.active(), Some(SourceId::local()));
+        backend.core.set_active(other.clone());
+        backend.stop_simulation().await;
+        assert_eq!(backend.core.active(), Some(other));
+        backend.stop().await;
+    }
+
+    #[tokio::test]
+    async fn links_two_pcs() {
+        let folders = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+        let [home, away] = folders.each_ref().map(|folder| backend(folder.path()));
+        home.start().await;
+        away.start().await;
+        let listening = Listening {
+            network: Network::Address([127, 0, 0, 1].into()),
+            port: 0,
+        };
+        let mut changes = home.pc_changes.subscribe();
+        home.link(async |link| link.listen(Some(listening)))
+            .await
+            .unwrap();
+        while home.pcs().await.unwrap().addresses.is_empty() {
+            changes.changed().await.unwrap();
+        }
+        let address = home.pcs().await.unwrap().addresses[0].clone();
+
+        let share = Permissions {
+            share_game: true,
+            ..Permissions::default()
+        };
+        let follow = Permissions {
+            follow_game: true,
+            ..Permissions::default()
+        };
+        let refused = away
+            .link(async |link| link.pair(&address, "0000-0000", follow).await)
+            .await;
+        assert_eq!(refused.unwrap_err().code, Code::PcNotPairing);
+        home.link(async |link| link.open_pairing(share))
+            .await
+            .unwrap();
+        let code = home.pcs().await.unwrap().code.unwrap().code;
+        away.link(async |link| link.pair(&address, &code, follow).await)
+            .await
+            .unwrap();
+
+        let mut changes = away.pc_changes.subscribe();
+        let connected = async {
+            loop {
+                let pc = away.pcs().await.unwrap().linked.remove(0);
+                if pc.status == (PcStatus::Connected { shares_game: true }) {
+                    return pc;
+                }
+                changes.changed().await.unwrap();
+            }
+        };
+        let pc = timeout(Duration::from_secs(10), connected).await.unwrap();
+        assert!(pc.allowed.follow_game && !pc.allowed.share_game);
+        assert_eq!(away.overview().await.sources.len(), 2);
+        home.stop().await;
+        away.stop().await;
+    }
+
+    #[tokio::test]
+    async fn starts_later_if_the_port_is_taken() {
+        let folder = tempfile::tempdir().unwrap();
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let options = HostOptions {
+            port: taken.local_addr().unwrap().port(),
+            ..HostOptions::new(folder.path())
+        };
+        let backend = Backend::with(options, Journal::default());
+        backend.start().await;
+        let problem = backend.overview().await.problem.unwrap();
+        assert_eq!(problem.code, Code::PortInUse);
+
+        drop(taken);
+        backend.start().await;
+        assert!(backend.overview().await.problem.is_none());
+        backend.stop().await;
+    }
+
+    #[tokio::test]
+    async fn shows_plugins_and_why_they_do_not_run() {
+        let folder = tempfile::tempdir().unwrap();
+        let backend = backend(folder.path());
+        let mut changes = backend.plugin_changes.subscribe();
+        backend.start().await;
+        let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/goal-overlay");
+        backend
+            .host(async |host| host.install(&example).await)
+            .await
+            .unwrap();
+        changes.changed().await.unwrap();
+
+        let plugins = backend.plugins().await;
+        assert_eq!(plugins[0].details.id, "example.goal-overlay");
+        assert_eq!(plugins[0].details.pages.len(), 2);
+        assert!(matches!(
+            &plugins[0].status,
+            StatusView::Missing { contract, .. } if contract == "example.goals"
+        ));
+        backend.stop().await;
+    }
+
+    #[tokio::test]
+    async fn installs_from_the_catalogue_until_it_is_withdrawn() {
+        let shop = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().unwrap();
+        let manifest = r#"{ "id": "test.clock", "name": "Clock", "version": "1.2.0", "api": 1,
+            "author": "a", "license": "MIT", "access": { "network": "Reads the time" } }"#;
+        std::fs::write(source.path().join("baking.json"), manifest).unwrap();
+        let archive = Archive::from_folder(source.path()).unwrap();
+        let bytes = archive.to_bytes().unwrap();
+        std::fs::write(shop.path().join("clock.baking"), &bytes).unwrap();
+        let origin = Origin {
+            commit: "c".into(),
+            published: 0,
+            url: "clock.baking".into(),
+        };
+        let entry = Entry {
+            repository: "https://github.com/a/clock".into(),
+            folder: None,
+            releases: vec![Release::new(&archive, &bytes, Vec::new(), origin)],
+        };
+        let clock: Name = "test.clock".parse().unwrap();
+        let mut index = Index {
+            number: 1,
+            plugins: [(clock.clone(), entry)].into(),
+            ..Index::default()
+        };
+        let key = SecretKey::generate();
+        let publish = |index: &Index| {
+            let text = sign(index, std::slice::from_ref(&key)).unwrap();
+            std::fs::write(shop.path().join("index.json"), text).unwrap();
+        };
+        publish(&index);
+
+        let data = tempfile::tempdir().unwrap();
+        let options = HostOptions {
+            port: 0,
+            catalog: Some(CatalogSource {
+                location: shop.path().join("index.json").to_str().unwrap().into(),
+                keys: vec![key.public()],
+            }),
+            ..HostOptions::new(data.path())
+        };
+        let backend = Backend::with(options, Journal::default());
+        backend.start().await;
+        backend.refresh_catalog().await.unwrap();
+        let catalog = backend.catalog().await;
+        assert!(catalog.open);
+        assert_eq!(catalog.offers.unwrap()[0].details.name, "Clock");
+
+        let plan = backend.host(async |host| host.plan(&clock)).await.unwrap();
+        let shown = PlanView::from(&plan);
+        assert_eq!(shown.install[0].details.access[0].what, "network");
+        backend.install_plan(&plan).await.unwrap();
+        let again = backend.install_plan(&plan).await;
+        assert_eq!(again.unwrap_err().code, Code::PlanChanged);
+        let plugin = backend.plugins().await.remove(0);
+        assert!(plugin.reviewed && plugin.status == StatusView::Running);
+
+        index.number = 2;
+        index.revoked.push(Revocation {
+            plugin: clock,
+            versions: None,
+            reason: "It lied".into(),
+        });
+        publish(&index);
+        backend.refresh_catalog().await.unwrap();
+        let reason = "It lied".into();
+        let plugin = backend.plugins().await.remove(0);
+        assert_eq!(plugin.status, StatusView::Revoked { reason });
+        assert!(backend.catalog().await.offers.unwrap().is_empty());
+        backend.stop().await;
+    }
+
+    #[tokio::test]
+    async fn only_changes_the_game_it_has_shown() {
+        let data = tempfile::tempdir().unwrap();
+        let game = tempfile::tempdir().unwrap();
+        let backend = backend(data.path());
+        assert!(backend.set_game_folder(game.path().into()).is_err());
+        let refused = backend.change_game(game.path(), game::enable).await;
+        assert_eq!(refused.unwrap_err().code, Code::NotTheGame);
+
+        let config = game.path().join("TAGame").join("Config");
+        std::fs::create_dir_all(&config).unwrap();
+        let original =
+            "[TAGame.MatchStatsExporter_TA]\nPort=5001\nWebPort=5002\nPacketSendRate=0\n";
+        std::fs::write(config.join("TAStatsAPI.ini"), original).unwrap();
+        backend.set_game_folder(game.path().into()).unwrap();
+        assert!(
+            backend
+                .change_game(game.path(), game::enable)
+                .await
+                .unwrap()
+        );
+        let shown = backend.installations();
+        let shown = shown.iter().find(|i| i.folder == game.path()).unwrap();
+        assert!(shown.enabled && shown.has_backup);
+        assert_eq!(game::address(Some(game.path())).websocket_port, Some(5002));
+    }
+}

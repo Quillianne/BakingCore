@@ -1,0 +1,89 @@
+//! The installations of the game, and whether they let us follow matches.
+
+use std::path::{Path, PathBuf};
+
+use bakingcore::{
+    GameAddress,
+    game_config::{GameConfig, StatsApiSettings, find_installations},
+};
+use serde::Serialize;
+
+use crate::problem::Problem;
+
+/// States per second asked to the game. Smooth, and half of what it can do.
+const PACKET_RATE: u32 = 60;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Installation {
+    pub folder: PathBuf,
+    /// The file that turns the API on.
+    pub file: Option<PathBuf>,
+    pub enabled: bool,
+    pub packet_rate: f64,
+    /// The original file was saved and can be put back.
+    pub has_backup: bool,
+    pub problem: Option<Problem>,
+}
+
+/// The installations found, then the folder chosen by the user.
+pub fn installations(chosen: Option<&Path>) -> Vec<Installation> {
+    folders(chosen)
+        .into_iter()
+        .map(|folder| match read(&folder) {
+            Ok((config, settings)) => Installation {
+                file: Some(config.path().to_owned()),
+                enabled: settings.is_enabled(),
+                packet_rate: settings.packet_rate,
+                has_backup: config.has_backup(),
+                problem: None,
+                folder,
+            },
+            Err(problem) => Installation {
+                file: None,
+                enabled: false,
+                packet_rate: 0.0,
+                has_backup: false,
+                problem: Some(problem),
+                folder,
+            },
+        })
+        .collect()
+}
+
+/// Where the game will listen, according to its own file.
+pub fn address(chosen: Option<&Path>) -> GameAddress {
+    folders(chosen)
+        .iter()
+        .filter_map(|folder| read(folder).ok())
+        .map(|(_, settings)| settings)
+        .find(StatsApiSettings::is_enabled)
+        .map(|settings| settings.address())
+        .unwrap_or_default()
+}
+
+/// Returns whether the file had to change.
+pub fn enable(folder: &Path) -> Result<bool, Problem> {
+    Ok(GameConfig::open(folder)?.enable(PACKET_RATE)?)
+}
+
+pub fn restore(folder: &Path) -> Result<(), Problem> {
+    Ok(GameConfig::open(folder)?.restore()?)
+}
+
+fn read(folder: &Path) -> Result<(GameConfig, StatsApiSettings), Problem> {
+    let config = GameConfig::open(folder)?;
+    let settings = config.read()?;
+    Ok((config, settings))
+}
+
+fn folders(chosen: Option<&Path>) -> Vec<PathBuf> {
+    let mut folders = find_installations();
+    if let Some(chosen) = chosen
+        && !folders.iter().any(|folder| folder == chosen)
+    {
+        folders.push(chosen.to_owned());
+    }
+    folders
+}

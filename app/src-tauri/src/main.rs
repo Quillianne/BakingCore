@@ -1,0 +1,78 @@
+//! The BakingCore app: a window and a tray icon around the core and the host.
+//!
+//! What the app does is in [`backend`], which does not depend on Tauri. The
+//! rest shows it to the user.
+
+// Otherwise Windows opens a console next to the app.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod backend;
+mod commands;
+mod game;
+mod journal;
+mod pcs;
+mod problem;
+mod settings;
+#[cfg(test)]
+mod types;
+mod view;
+mod window;
+
+use std::sync::Arc;
+
+use tauri::{Manager, RunEvent, WindowEvent};
+
+use crate::{backend::Backend, journal::Journal};
+
+fn main() {
+    let journal = Journal::start();
+    let app = tauri::Builder::default()
+        // First, so that a second launch does nothing but show the window.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            window::show(app);
+        }))
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(commands::handler())
+        .setup(move |app| {
+            let data_folder = app.path().app_local_data_dir()?;
+            let backend = Arc::new(Backend::new(data_folder, journal));
+            app.manage(Arc::clone(&backend));
+            app.manage(commands::Shown::default());
+            app.manage(commands::Search::default());
+            tauri::async_runtime::block_on(backend.start());
+            window::open(app.handle())?;
+            window::add_tray(app.handle())?;
+            tauri::async_runtime::spawn(window::forward(app.handle().clone(), backend));
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.state::<Arc<Backend>>().settings().keep_running
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("BakingCore cannot start: {error}");
+            std::process::exit(1);
+        }
+    };
+
+    app.run(|app, event| match event {
+        // Plugins get a moment to save their work.
+        RunEvent::Exit => {
+            window::hide(app);
+            let backend = Arc::clone(&app.state::<Arc<Backend>>());
+            tauri::async_runtime::block_on(backend.stop());
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => window::show(app),
+        _ => {}
+    });
+}

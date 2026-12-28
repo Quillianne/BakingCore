@@ -5,13 +5,35 @@ BakingCore connects to Rocket League through its official
 match available to plugins. It never injects anything into the game and never
 opens its process.
 
-The project is at an early stage. The connection to the game, the match
+The project is at an early stage. The app, the connection to the game, the match
 simulator, the plugins and the link between PCs work, all tested with simulated
-matches. The app itself comes next.
+matches. There is no installer yet.
 
-## Try it without the game
+## Open the app
 
-With [Rust](https://rustup.rs) installed, start a simulated match:
+It is made for Windows and Linux, and also runs on macOS to try it and to write
+plugins. You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 22 or
+later, and what [Tauri asks for](https://v2.tauri.app/start/prerequisites/) on
+your system.
+
+```sh
+cd app
+npm ci
+npm run app
+```
+
+Without the game, choose *Start a simulated match*. To have something to show,
+prepare the two example plugins, then add their folders from the *Plugins* page,
+`examples/goal-counter` first:
+
+```sh
+npm ci --prefix sdk/typescript
+npm install --install-links --prefix examples/goal-counter
+```
+
+## From a terminal
+
+The `baking` tool does the same without a window. Start a simulated match:
 
 ```sh
 cargo run -- simulate
@@ -87,6 +109,7 @@ already works, and [Write a plugin](docs/plugins.md) explains the rest.
 
 | Folder | Content |
 | --- | --- |
+| `app` | The app: its interface in Svelte, and the Tauri program around it |
 | `crates/protocol` | The game's messages, commands and recordings |
 | `crates/core` | Connection, match model `rl@1`, distribution to subscribers |
 | `crates/simulator` | Stands in for Rocket League |
@@ -102,7 +125,18 @@ already works, and [Write a plugin](docs/plugins.md) explains the rest.
 | `docs/catalog.md` | How plugins are published, updated and withdrawn |
 | `docs/plugin-protocol.md` | To write plugins in any other language |
 
-`cargo test` runs every test, without the game. Some need Node.js 22 or later.
+`cargo test` runs every test but those of the app, without the game. Some need
+Node.js 22 or later. For the app, from its folder:
+
+```sh
+npm run check
+npm run build:test
+cargo test --package bakingcore-app
+npm test
+```
+
+The last one opens the real app, on Linux only. It needs `WebKitWebDriver`, from
+the package `webkitgtk-webdriver`, or `webkit2gtk-driver` before Ubuntu 26.04.
 
 ## Licence
 

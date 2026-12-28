@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "sdk/rust"]
+members = ["app/src-tauri", "crates/*", "sdk/rust"]
+# The app needs a web view and its built pages, so it is only built on request.
+default-members = ["crates/*", "sdk/rust"]
 
 [workspace.package]
 version = "0.1.0"

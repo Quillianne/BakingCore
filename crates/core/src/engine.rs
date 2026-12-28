@@ -463,8 +463,20 @@ impl Follower {
     }
 
     fn set_commands(&self, commands: Option<mpsc::Sender<CommandRequest>>) {
-        if let Some(inner) = self.inner.upgrade() {
-            inner.lock().set_commands(&self.source, commands);
+        self.if_followed(|shared| shared.set_commands(&self.source, commands));
+    }
+
+    /// Stopping this task lets it go on until its next wait. By then, the game
+    /// may be gone, or another one may have taken its name.
+    fn if_followed(&self, action: impl FnOnce(&mut Shared)) {
+        let Some(inner) = self.inner.upgrade() else {
+            return;
+        };
+        let mut shared = inner.lock();
+        let game = shared.games.get(&self.source);
+        let task = game.and_then(|game| game.task.as_ref());
+        if task.is_some_and(|task| task.id() == tokio::task::id()) {
+            action(&mut shared);
         }
     }
 
@@ -485,10 +497,7 @@ impl Follower {
             });
         let updates: Vec<_> = raw.into_iter().chain(events).collect();
 
-        if let Some(inner) = self.inner.upgrade() {
-            let mut shared = inner.lock();
-            shared.share(&self.source, &updates, self.tracker.state());
-        }
+        self.if_followed(|shared| shared.share(&self.source, &updates, self.tracker.state()));
     }
 }
 
@@ -497,4 +506,36 @@ pub(crate) fn now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Connection;
+
+    /// Stopping a task lets it go on until its next wait.
+    #[tokio::test]
+    async fn a_late_word_does_not_reach_the_next_game() {
+        let core = Core::new();
+        let source = SourceId::local();
+        core.follow(source.clone(), GameAddress::default()).unwrap();
+        let mut late = Follower {
+            inner: Arc::downgrade(&core.inner),
+            source: source.clone(),
+            tracker: Tracker::default(),
+            complaints: HashSet::new(),
+        };
+        let late = tokio::spawn(async move {
+            late.tracker.connected(now());
+            late.set_commands(Some(mpsc::channel(1).0));
+            late.share(None);
+        });
+        late.await.unwrap();
+
+        assert_eq!(
+            core.state(&source).unwrap().connection,
+            Connection::Searching
+        );
+        assert!(core.inner.lock().games[&source].commands.is_none());
+    }
 }

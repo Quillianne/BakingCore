@@ -32,10 +32,63 @@ jobs:
           node-version: 22
       # rust-toolchain.toml chooses the version and its components.
       - run: rustup toolchain install
-      - run: cargo fmt --check
+      - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo test --locked --package bakingcore-api --features typescript
       # The app contains a copy of the built SDK, which must be up to date.
       - run: npm ci --prefix sdk/typescript
       - run: git diff --exit-code
+
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkitgtk-webdriver xvfb
+      - run: rustup toolchain install
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build:test
+      - run: cargo clippy --locked --package bakingcore-app --all-targets -- -D warnings
+      - run: cargo test --locked --package bakingcore-app
+      # Opens the real app and checks that a plugin's page cannot reach it.
+      - if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run --auto-servernum npm test
+        timeout-minutes: 5
+      # The driver has to match WebView2, whose version is not the one of Edge.
+      - if: runner.os == 'Windows'
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $version = (Get-ItemProperty $key).pv
+          $folder = Join-Path $env:RUNNER_TEMP 'msedgedriver'
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$folder.zip"
+          Expand-Archive "$folder.zip" $folder
+          Write-Output "WebView2 $version"
+          $folder >> $env:GITHUB_PATH
+      # The runner is an administrator, and WebView2 refuses to be driven in the
+      # apps of an administrator, so gsudo takes these rights away.
+      - if: runner.os == 'Windows'
+        run: |
+          choco install gsudo --version=2.6.1 --yes --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          icacls $env:GITHUB_WORKSPACE /grant "*${user}:(OI)(CI)M"
+          C:\tools\gsudo\Current\gsudo.exe --integrity Medium npm.cmd test
+        timeout-minutes: 5

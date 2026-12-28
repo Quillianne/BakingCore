@@ -1,0 +1,128 @@
+// Opens the real app. Build it first with `npm run build:test`.
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { install, openApp, until } from "./driver.mjs";
+
+let app;
+
+const isReady = () => app.run(`return Boolean(document.querySelector("main h1"))`);
+const title = () => app.run(`return document.querySelector("main h1").textContent`);
+
+before(async () => {
+  // The first launch creates the folders.
+  app = await openApp();
+  await until(isReady);
+  await app.close();
+  install("test.probe", join(import.meta.dirname, "probe"));
+  app = await openApp();
+  await until(isReady);
+});
+
+after(() => app?.close());
+
+test("changes language and theme at once", async () => {
+  await app.click("nav > button:last-of-type");
+  await app.run(`
+    for (const [index, value] of [[0, "french"], [1, "dark"]]) {
+      const select = document.querySelectorAll("main select")[index];
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }`);
+  await until(async () => (await title()) === "Réglages");
+  await until(() => app.run(`return matchMedia("(prefers-color-scheme: dark)").matches`));
+});
+
+test("shows a simulated match", async () => {
+  await app.click("nav button", "Match");
+  await app.click("main button", "Lancer un match simulé");
+  await until(() => app.run(`return document.querySelectorAll("main tbody th").length >= 4`));
+  await app.click("main button", "Arrêter la simulation");
+  await until(() => app.run(`return !document.querySelector("main table")`));
+});
+
+test("shows a code to link another PC", async () => {
+  await app.click("nav button", "Autres PC");
+  await app.run(`
+    const select = document.querySelector("main select");
+    select.value = "1";
+    select.dispatchEvent(new Event("change", { bubbles: true }));`);
+  await app.click("main button", "Afficher un code");
+  const code = () => app.run(`return document.querySelector("main output")?.textContent ?? ""`);
+  await until(async () => /^\d{4}-\d{4}$/.test(await code()));
+  await app.click("main button", "Masquer le code");
+});
+
+test("the page of a plugin cannot reach the app", async () => {
+  await app.click(".tools button", "Probe panel");
+  await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
+  await app.enter("iframe");
+  await until(() => app.run(`return Boolean(window.baking)`));
+
+  const page = await app.run(`
+    return {
+      language: new URLSearchParams(location.search).get("language"),
+      dark: matchMedia("(prefers-color-scheme: dark)").matches,
+    }`);
+  assert.deepEqual(page, { language: "fr", dark: true });
+
+  const results = await app.run(`
+    const attempt = async (action) => {
+      try {
+        return String(await action());
+      } catch {
+        return "refused";
+      }
+    };
+    const request = {
+      cmd: "uninstall_plugin",
+      callback: 1,
+      error: 2,
+      payload: { plugin: "test.probe" },
+      options: { headers: {} },
+      __TAURI_INVOKE_KEY__: "guess",
+    };
+    const post = (url) => () =>
+      fetch(url + "/uninstall_plugin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Tauri-Callback": "1",
+          "Tauri-Error": "2",
+          "Tauri-Invoke-Key": "guess",
+        },
+        body: JSON.stringify(request.payload),
+      }).then((response) => response.status);
+    const quickly = (promise) =>
+      Promise.race([promise, new Promise((_, refuse) => setTimeout(refuse, 2000))]);
+    return {
+      invoke: await attempt(() =>
+        quickly(window.__TAURI_INTERNALS__.invoke(request.cmd, request.payload)),
+      ),
+      ipc: await attempt(() => quickly(post("ipc://localhost")())),
+      http: await attempt(() => quickly(post("http://ipc.localhost")())),
+      message: await attempt(() => {
+        const text = JSON.stringify(request);
+        window.ipc?.postMessage(text);
+        window.webkit?.messageHandlers?.ipc?.postMessage(text);
+        window.chrome?.webview?.postMessage(text);
+      }),
+      parent: await attempt(() => window.parent.document.title),
+      top: await attempt(() => {
+        window.top.location.href = location.href;
+      }),
+    };`);
+  console.log(results);
+  assert.equal(results.invoke, "refused");
+  assert.equal(results.ipc, "refused");
+  assert.equal(results.http, "refused");
+  assert.equal(results.parent, "refused");
+
+  // Whatever the page believes, the app did not move and the plugin is there.
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await app.enter(null);
+  const { plugins } = await app.run(`return window.__TAURI_INTERNALS__.invoke("overview")`);
+  assert.equal(plugins.length, 1);
+  await app.click("nav button", "Plugins");
+  assert.equal(await title(), "Plugins");
+});

@@ -28,6 +28,10 @@ catalogue opens: its keys are then written in `crates/host/src/catalog.rs`.
 | `is_reviewed(file)` | Whether that file is one of the catalogue. If not, warn the user |
 | `plugins()` | `reviewed` tells where a plugin comes from, and `update` the version to propose |
 
+To try the app with a catalogue made on this computer, start it with the path of
+its index in `BAKING_CATALOG` and its public key in `BAKING_CATALOG_PUBLIC_KEY`.
+Only development builds read these variables.
+
 A withdrawn version stops with the status `Block::Revoked`, even without a
 network, and even if an older index comes back. This concerns the plugins that
 come from the catalogue: it says nothing of a plugin installed from elsewhere.
