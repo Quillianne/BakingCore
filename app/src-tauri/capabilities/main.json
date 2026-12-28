@@ -1,0 +1,32 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What the app's own pages can do. Pages of plugins have no capability at all.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-overview",
+    "allow-start-again",
+    "allow-save-settings",
+    "allow-label-tray",
+    "allow-copy-text",
+    "allow-open-page",
+    "allow-set-plugin-enabled",
+    "allow-reload-plugin",
+    "allow-uninstall-plugin",
+    "allow-open-plugin-folder",
+    "allow-choose-plugin",
+    "allow-install-chosen-plugin",
+    "allow-panel-url",
+    "allow-scene-url",
+    "allow-renew-scene-url",
+    "allow-game-installations",
+    "allow-choose-game-folder",
+    "allow-enable-game-api",
+    "allow-restore-game-file",
+    "allow-start-simulation",
+    "allow-stop-simulation"
+  ]
+}
