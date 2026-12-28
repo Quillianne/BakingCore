@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 /// What the spectator camera looks at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(type = "string"))]
 #[serde(into = "String", try_from = "String")]
 pub enum Focus {
     Ball,
@@ -37,7 +38,9 @@ impl TryFrom<String> for Focus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Perspective {
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+/// How the camera is held.
+pub enum CameraView {
     Fly,
     SoftAttach,
     HardAttach,
@@ -48,6 +51,7 @@ pub enum Perspective {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(tag = "Command", content = "Data")]
 pub enum Command {
     /// Moves the camera. Only while spectating or watching a replay.
@@ -56,7 +60,7 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         focus: Option<Focus>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        perspective: Option<Perspective>,
+        perspective: Option<CameraView>,
     },
     #[serde(rename_all = "PascalCase")]
     LoadReplay {
@@ -148,7 +152,7 @@ mod tests {
             (
                 Command::ChangePOV {
                     focus: Some(Focus::Player(1)),
-                    perspective: Some(Perspective::Director),
+                    perspective: Some(CameraView::Director),
                 },
                 json!({ "Command": "ChangePOV", "Data": { "Focus": "1", "Perspective": "Camera_Director" } }),
             ),

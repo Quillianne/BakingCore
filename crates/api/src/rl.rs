@@ -10,6 +10,7 @@ pub const CONTRACT: &str = "rl@1";
 
 /// Names one followed game. There is one per connected PC.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(transparent)]
 pub struct SourceId(pub String);
 
@@ -27,6 +28,7 @@ impl std::fmt::Display for SourceId {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Connection {
     /// The game is closed, or its Stats API is off.
@@ -37,6 +39,7 @@ pub enum Connection {
 
 /// Everything known about one game at a given moment.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct GameState {
     pub connection: Connection,
@@ -46,6 +49,7 @@ pub struct GameState {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Match {
     /// Always present and unique. It is the game's own identifier when there is
@@ -78,6 +82,7 @@ pub struct Match {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Phase {
     /// Players are joining.
@@ -93,6 +98,7 @@ pub enum Phase {
 
 /// From where the match is seen, deduced from what the game shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Perspective {
     /// Not enough information yet, or the player is alone.
@@ -102,6 +108,7 @@ pub enum Perspective {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Clock {
     pub seconds: i64,
@@ -109,6 +116,7 @@ pub struct Clock {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Team {
     pub number: u8,
@@ -120,6 +128,7 @@ pub struct Team {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
     /// Unique within the match. Use it to follow a player.
@@ -135,6 +144,7 @@ pub struct Player {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerStats {
     pub score: u32,
@@ -151,6 +161,7 @@ pub struct PlayerStats {
 ///
 /// Written `{"value": ...}` or `{"missing": "hidden"}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Reading<T> {
     Value(T),
@@ -167,6 +178,7 @@ impl<T> Reading<T> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Missing {
     /// The game keeps it for spectators.
@@ -176,6 +188,7 @@ pub enum Missing {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Car {
     /// As sent by the game. Captures are consistent with km/h.
@@ -194,6 +207,7 @@ pub struct Car {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Ball {
     pub speed: f64,
@@ -202,6 +216,7 @@ pub struct Ball {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerRef {
     pub shortcut: u32,
@@ -210,6 +225,7 @@ pub struct PlayerRef {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SavedReplay {
     pub file_name: String,
@@ -217,6 +233,7 @@ pub struct SavedReplay {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ReplayPosition {
     pub frame: Option<i64>,
@@ -225,6 +242,7 @@ pub struct ReplayPosition {
 
 /// Something that happened.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct GameEvent {
     /// Milliseconds since the Unix epoch.
@@ -239,6 +257,7 @@ pub struct GameEvent {
 
 /// Written `{"type": "goalScored", "data": {...}}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(
     tag = "type",
     content = "data",
@@ -315,6 +334,7 @@ pub enum EventKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum LeaveReason {
     /// The game said so.
@@ -326,6 +346,7 @@ pub enum LeaveReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Goal {
     pub scorer: Option<PlayerRef>,
@@ -338,6 +359,7 @@ pub struct Goal {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Vector3 {
     pub x: f64,
     pub y: f64,

@@ -12,7 +12,7 @@ use bakingcore::{
 };
 use bakingcore_protocol::{
     Command,
-    command::{Focus, Perspective},
+    command::{self, Focus},
     recording::RecordingWriter,
 };
 use clap::{Args, Subcommand, ValueEnum};
@@ -290,12 +290,12 @@ impl TryFrom<Order> for Command {
             Order::Camera { focus, view } => Self::ChangePOV {
                 focus: focus.map(Focus::try_from).transpose()?,
                 perspective: view.map(|view| match view {
-                    CameraView::Fly => Perspective::Fly,
-                    CameraView::SoftAttach => Perspective::SoftAttach,
-                    CameraView::HardAttach => Perspective::HardAttach,
-                    CameraView::PlayerView => Perspective::PlayerView,
-                    CameraView::AutoCam => Perspective::AutoCam,
-                    CameraView::Director => Perspective::Director,
+                    CameraView::Fly => command::CameraView::Fly,
+                    CameraView::SoftAttach => command::CameraView::SoftAttach,
+                    CameraView::HardAttach => command::CameraView::HardAttach,
+                    CameraView::PlayerView => command::CameraView::PlayerView,
+                    CameraView::AutoCam => command::CameraView::AutoCam,
+                    CameraView::Director => command::CameraView::Director,
                 }),
             },
             Order::Load { file_name } => Self::LoadReplay {

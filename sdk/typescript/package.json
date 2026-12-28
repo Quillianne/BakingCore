@@ -1,0 +1,33 @@
+{
+  "name": "@bakingcore/sdk",
+  "version": "0.1.0",
+  "description": "Write plugins for BakingCore",
+  "license": "MIT",
+  "author": "Quillianne",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Quillianne/BakingCore.git",
+    "directory": "sdk/typescript"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc && node embed.js",
+    "prepare": "npm run build"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}

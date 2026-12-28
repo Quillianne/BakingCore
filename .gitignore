@@ -1,2 +1,4 @@
 /target
+node_modules
+/sdk/typescript/dist
 *.jsonl.tmp
