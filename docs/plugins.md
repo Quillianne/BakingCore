@@ -83,6 +83,7 @@ folder.
 | `pages` | Panels and scenes. `file` is relative to `web`. `editor` is for [scenes edited above the game](#above-the-game) |
 | `provides` | Contract files |
 | `uses` | Contracts it needs, with the lowest version that is enough |
+| `shortcuts` | [Keyboard shortcuts](#keyboard-shortcuts) that work even when the game is in front |
 | `extends` | Entries added to the places of other plugins |
 | `files` | Other files and folders that the plugin needs to run |
 | `compiled` | Compiled files kept with the source code, and why |
@@ -178,6 +179,7 @@ rights:
 | Send commands to the game | yes | yes | no |
 | Use the storage | yes | yes | no |
 | Publish values, answer calls and suggest PCs | yes | no | no |
+| Hear its shortcuts | yes | yes | yes |
 | Get and renew the addresses of its scenes | yes | yes | no |
 | Set the variants of its scenes | yes | no | no |
 
@@ -227,6 +229,44 @@ time. `window.close()` gives the hand back to the game. So does Escape, unless t
 page calls `preventDefault()` on it.
 
 Without an `editor`, the scene itself becomes clickable, with the rights of a scene.
+
+## Keyboard shortcuts
+
+A shortcut works whichever window is in front, so also during a match:
+
+```json
+"shortcuts": {
+  "pause": { "title": "Pause the match", "default": "Control+Alt+KeyP" },
+  "nextPlayer": { "title": "Follow the next player" }
+}
+```
+
+```js
+baking.shortcuts.onPress("pause", () => baking.game.pause());
+```
+
+The user can change or remove the keys of each one on the page of the plugin in the
+app, and has to choose them when there is no `default`. To show the current keys in a
+panel, use `watch`:
+
+```js
+baking.shortcuts.watch((shortcuts) => {
+  for (const { name, title, keys, works } of shortcuts) { /* ... */ }
+});
+```
+
+- Keys are written as in web pages, with their
+  [codes](https://developer.mozilla.org/docs/Web/API/UI_Events/Keyboard_event_code_values).
+  There must be `Control`, `Alt` or `Meta`, or a key from `F1` to `F24`, since a
+  shortcut takes its keys from every other program while the plugin is on.
+- `works` is `false` when something else has the keys: another program, the in-game
+  window, or a plugin that was added before.
+- On Linux with Wayland, shortcuts only arrive while the game, or another window that
+  goes through XWayland, is in front.
+- Every open page and the process can listen. If both do the same thing when a key is
+  pressed, it happens twice.
+- `baking dev` does not listen to the keyboard. Type `author.plugin/pause` in its
+  terminal to press a shortcut.
 
 ## Offer something to other plugins
 

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::keys::Keys;
 use crate::names::{ContractId, ContractVersion, InnerPath, ItemId, Name, is_item};
 
 /// File at the root of every plugin.
@@ -38,6 +39,10 @@ pub struct Manifest {
     pub web: InnerPath,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pages: BTreeMap<String, Page>,
+    /// Shortcuts that work whichever window is in front. The user can change
+    /// their keys in the app.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub shortcuts: BTreeMap<String, Shortcut>,
     /// Contract files this plugin fulfils.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub provides: Vec<InnerPath>,
@@ -120,6 +125,16 @@ pub enum PageKind {
     Scene,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Shortcut {
+    /// Shown to users.
+    pub title: String,
+    /// Keys to begin with. The user has to choose some if there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<Keys>,
+}
+
 /// Written `"1.0"`, or `{ "version": "1.0", "optional": true }`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "UseShape", into = "UseShape")]
@@ -178,7 +193,7 @@ pub struct Extension {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum InvalidManifest {
-    #[error("`{0}` is not a valid name for a page or an item")]
+    #[error("`{0}` is not a valid name for a page, a shortcut or an item")]
     Item(String),
     #[error("`{0}` cannot be empty")]
     Empty(&'static str),
@@ -217,6 +232,7 @@ impl Manifest {
                 return Err(InvalidManifest::Editor(name.clone()));
             }
         }
+        check_items(self.shortcuts.keys())?;
         check_items(self.pages.keys())
     }
 }
@@ -338,6 +354,18 @@ mod tests {
                 .is_err()
         );
     }
+
+    #[test]
+    fn a_shortcut_starts_with_keys_that_are_free() {
+        let read = |keys: &str| {
+            manifest(json!({ "shortcuts": { "pause": { "title": "Pause", "default": keys } } }))
+        };
+        assert_eq!(read("F8").unwrap().validate(), Ok(()));
+        assert!(read("KeyP").is_err());
+        let unnamed = json!({ "shortcuts": { "a b": { "title": "A" } } });
+        assert!(manifest(unnamed).unwrap().validate().is_err());
+    }
+
     #[test]
     fn only_a_scene_has_an_editor_and_it_is_a_panel() {
         let check = |kind: &str, editor: &str| {

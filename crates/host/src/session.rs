@@ -15,8 +15,8 @@ use bakingcore_api::rpc::{
     Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
     FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
     GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PageAddress, PageVariants, PcsSuggest,
-    Role, RpcError, SourcesChanged, StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code,
-    params,
+    Role, RpcError, ShortcutPressed, ShortcutsChanged, SourcesChanged, StorageKey, StorageKeys,
+    StorageSet, Subscribed, Welcome, code, params,
 };
 use futures_util::{
     SinkExt, StreamExt,
@@ -25,7 +25,7 @@ use futures_util::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::{
-    sync::{Notify, mpsc, oneshot, watch},
+    sync::{Notify, broadcast, mpsc, oneshot, watch},
     task::{AbortHandle, JoinSet},
     time::{Instant, interval, timeout, timeout_at},
 };
@@ -396,6 +396,7 @@ impl Client {
                 self.publish(params(input)?)
             }
             "data.subscribe" => self.data_subscribe(params(input)?),
+            "shortcuts.subscribe" => Ok(self.shortcuts_subscribe()),
             "extensions.subscribe" => self.extensions_subscribe(params(input)?),
 
             "storage.get" | "storage.set" | "storage.delete" | "storage.keys" => {
@@ -549,6 +550,52 @@ impl Client {
                     sources: lists.borrow_and_update().clone(),
                 };
                 if !notifier.send("sources.changed", &changed).await {
+                    return;
+                }
+            }
+        })
+    }
+
+    /// Gives the shortcuts of the plugin, then what the user presses.
+    fn shortcuts_subscribe(&mut self) -> Value {
+        let plugin = self.session.identity.plugin.clone();
+        let shared = Arc::clone(&self.shared);
+        let mut presses = shared.presses.subscribe();
+        let mut changes = shared.changes.subscribe();
+        changes.mark_changed();
+        self.subscribe(|subscription, notifier| async move {
+            let mut last = None;
+            loop {
+                let sent = tokio::select! {
+                    // In this order, so that the list comes first.
+                    biased;
+                    Ok(()) = changes.changed() => {
+                        let package = shared.lock().plugins.get(&plugin).map(|p| p.package.clone());
+                        let Some(package) = package else { return };
+                        let shortcuts = match shared.shortcuts(&package.manifest) {
+                            Ok(shortcuts) => shortcuts,
+                            Err(error) => {
+                                tracing::error!(%error, "the shortcuts cannot be read");
+                                continue;
+                            }
+                        };
+                        if last.as_ref() == Some(&shortcuts) {
+                            continue;
+                        }
+                        last = Some(shortcuts.clone());
+                        let changed = ShortcutsChanged { subscription, shortcuts };
+                        notifier.send("shortcuts.changed", &changed).await
+                    }
+                    pressed = presses.recv() => match pressed {
+                        Ok(id) if id.plugin == plugin => {
+                            let pressed = ShortcutPressed { subscription, shortcut: id.shortcut };
+                            notifier.send("shortcuts.pressed", &pressed).await
+                        }
+                        Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(broadcast::error::RecvError::Closed) => return,
+                    },
+                };
+                if !sent {
                     return;
                 }
             }

@@ -2,8 +2,8 @@
   import { app } from "../lib/app.svelte";
 
   interface Props {
-    /** Such as `Control+Shift+KeyO`. */
-    value: string;
+    /** Such as `Control+Shift+KeyO`, or nothing. */
+    value: string | null;
     label: string;
     onchange: (value: string) => void;
   }
@@ -77,6 +77,8 @@
 >
   {#if listening}
     {app.t.inGame.shortcutPress}
+  {:else if value === null}
+    {app.t.shortcuts.choose}
   {:else}
     {value.split("+").map(name).join(" + ")}
   {/if}

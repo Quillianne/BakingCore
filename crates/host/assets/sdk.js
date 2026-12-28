@@ -191,6 +191,23 @@ export class Baking {
     extensions(point, listener) {
         return this.#subscribe("extensions.subscribe", { point }, (_, params) => listener(params.entries));
     }
+    /** The shortcuts of `baking.json`, which work whichever window is in front. */
+    shortcuts = {
+        onPress: (name, action) => this.#subscribe("shortcuts.subscribe", {}, (method, params) => {
+            if (method === "shortcuts.pressed") {
+                if (params.shortcut === name)
+                    action();
+            }
+            else if (!params.shortcuts.some((shortcut) => shortcut.name === name)) {
+                this.log.error(`baking.json has no shortcut "${name}"`);
+            }
+        }),
+        /** Receives all of them, at the start and when the user changes their keys. */
+        watch: (listener) => this.#subscribe("shortcuts.subscribe", {}, (method, params) => {
+            if (method === "shortcuts.changed")
+                listener(params.shortcuts);
+        }),
+    };
     /** The addresses of this plugin's scenes. */
     pages = {
         /**

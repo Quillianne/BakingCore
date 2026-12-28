@@ -50,6 +50,8 @@ export const api = {
 
   showInGame: (scene: SceneId | null) => invoke<void>("show_in_game", { scene }),
   setInGameShortcut: (shortcut: string) => invoke<void>("set_in_game_shortcut", { shortcut }),
+  setPluginShortcut: (plugin: string, shortcut: string, keys: string | null) =>
+    invoke<void>("set_plugin_shortcut", { plugin, shortcut, keys }),
   editInGame: (on: boolean) => invoke<void>("edit_in_game", { on }),
 
   startSimulation: (simulation: Simulation) => invoke<void>("start_simulation", { simulation }),

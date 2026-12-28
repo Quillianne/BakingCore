@@ -116,6 +116,8 @@ class App {
 
   #noticeTimer: ReturnType<typeof setTimeout> | undefined;
   #events = 0;
+  /** The last change of the settings to be saved. */
+  #saving: Promise<unknown> = Promise.resolve();
 
   async start() {
     // Listens first, so that nothing is missed in between.
@@ -174,7 +176,11 @@ class App {
   async change(settings: Partial<Settings>) {
     // At once, so that the next change starts from this one.
     this.settings = { ...this.settings, ...settings };
-    await this.attempt(() => api.saveSettings(this.settings));
+    // One at a time, or an older change could be the last one applied.
+    this.#saving = this.#saving.then(() =>
+      this.attempt(() => api.saveSettings(this.settings)),
+    );
+    await this.#saving;
   }
 
   /** Shows a scene above the game, or nothing. */

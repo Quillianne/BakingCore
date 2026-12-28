@@ -1,7 +1,7 @@
 //! What the parts of the host know in common.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
@@ -13,7 +13,7 @@ use bakingcore_api::{
     rpc::{Role, RpcError, SuggestedPc, code},
 };
 use serde_json::Value;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 
 use crate::{
     catalog::Catalog,
@@ -21,6 +21,7 @@ use crate::{
     process::Supervisor,
     resolve::Resolution,
     session::Session,
+    shortcuts::ShortcutId,
     store::{Registry, Storage},
 };
 
@@ -53,6 +54,7 @@ pub(crate) struct Shared {
     pub(crate) resolution: watch::Sender<Arc<Resolution>>,
     /// Counts changes to the list of plugins or to their status.
     pub(crate) changes: watch::Sender<u64>,
+    pub(crate) presses: broadcast::Sender<ShortcutId>,
     /// Held while plugins change, so that two changes never mix.
     pub(crate) operation: tokio::sync::Mutex<()>,
     state: Mutex<State>,
@@ -70,6 +72,8 @@ pub(crate) struct State {
     tokens: HashMap<String, Identity>,
     /// Other PCs that plugins found, until their process ends.
     pub(crate) suggested_pcs: BTreeMap<Name, Vec<SuggestedPc>>,
+    /// Those whose keys the app listens to.
+    pub(crate) working_shortcuts: BTreeSet<ShortcutId>,
     data: HashMap<ItemId, watch::Sender<Option<Arc<Value>>>>,
 }
 
@@ -113,6 +117,7 @@ impl Shared {
             port,
             resolution: watch::Sender::default(),
             changes: watch::Sender::default(),
+            presses: broadcast::Sender::new(32),
             operation: tokio::sync::Mutex::default(),
             state: Mutex::default(),
         }

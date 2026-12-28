@@ -3,6 +3,7 @@
   import Icon from "../components/Icon.svelte";
   import InstallOffer from "../components/InstallOffer.svelte";
   import PluginAccess from "../components/PluginAccess.svelte";
+  import PluginShortcuts from "../components/PluginShortcuts.svelte";
   import PluginStatus from "../components/PluginStatus.svelte";
   import PluginSwitch from "../components/PluginSwitch.svelte";
   import PluginTrouble from "../components/PluginTrouble.svelte";
@@ -83,6 +84,8 @@
     {#each scenes as scene (scene.key)}<SceneRow {scene} />{/each}
   </section>
 {/if}
+
+{#if isActive(plugin) && plugin.shortcuts.length > 0}<PluginShortcuts {plugin} />{/if}
 
 <section class="card stack">
   <h2>{t.about}</h2>
