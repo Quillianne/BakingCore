@@ -1,0 +1,22 @@
+[package]
+name = "bakingcore-catalog"
+description = "The packages of plugins and the signed list of those that were reviewed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bakingcore-api.workspace = true
+thiserror = "2.0.27"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+serde_json = "1.0.157"
+
+[dev-dependencies]
+tempfile = "3.27.0"
