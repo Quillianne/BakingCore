@@ -6,6 +6,7 @@ use bakingcore_host::{Block, Package, PluginInfo, Status};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    in_game::InGame,
     journal::Entry,
     pcs::{NearbyPc, Pcs},
     problem::Problem,
@@ -27,6 +28,8 @@ pub struct Overview {
     pub sources: Vec<SourceInfo>,
     /// Absent if the app could not start.
     pub pcs: Option<Pcs>,
+    /// The window that shows a scene above the game.
+    pub in_game: InGame,
     pub simulation: Option<Simulation>,
     /// Matches that can be simulated.
     pub scenarios: Vec<String>,
@@ -46,6 +49,7 @@ pub enum News {
     Pcs(Option<Pcs>),
     /// PCs found on the network during a search.
     Nearby(Vec<NearbyPc>),
+    InGame(InGame),
     Journal(Vec<Entry>),
     /// A page saved a file in the downloads folder, or failed to.
     Downloaded(bool),

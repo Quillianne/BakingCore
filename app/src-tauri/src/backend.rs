@@ -7,16 +7,17 @@ use std::{
 
 use bakingcore::{
     Core, GameAddress, SubscribeOptions, Subscription,
-    model::{GameState, SourceId},
+    model::{Connection, GameState, SourceId},
 };
 use bakingcore_api::names::Name;
-use bakingcore_host::{Host, HostOptions};
+use bakingcore_host::{Host, HostOptions, Status};
 use bakingcore_link::Link;
 use bakingcore_simulator::{BUILT_IN, Options, Program, Scenario, Simulator};
-use tokio::sync::{RwLock, watch};
+use tokio::sync::{RwLock, broadcast, watch};
 
 use crate::{
     game::{self, Installation},
+    in_game::{InGame, Place, SceneId},
     journal::Journal,
     pcs::{self, Pcs},
     problem::{Code, Problem},
@@ -31,7 +32,15 @@ pub struct Backend {
     pub plugin_changes: watch::Sender<u64>,
     /// Counts what may change the list of PCs.
     pub pc_changes: watch::Sender<u64>,
+    /// How the in-game window is doing. Written by [`crate::in_game::run`].
+    pub in_game: watch::Sender<InGame>,
+    /// Counts what the user chose that may change this window.
+    pub in_game_choices: watch::Sender<u64>,
+    /// Asks this window to become clickable, or not any more.
+    pub in_game_edits: broadcast::Sender<bool>,
     options: HostOptions,
+    /// The language of the interface, which knows the one of the system.
+    language: Mutex<String>,
     /// Written only to start and stop.
     host: RwLock<Result<Host, Problem>>,
     link: RwLock<Result<Link, Problem>>,
@@ -52,7 +61,11 @@ impl Backend {
             journal,
             plugin_changes: watch::Sender::default(),
             pc_changes: watch::Sender::default(),
+            in_game: watch::Sender::new(Place::Off.into()),
+            in_game_choices: watch::Sender::default(),
+            in_game_edits: broadcast::Sender::new(8),
             options,
+            language: Mutex::new("en".into()),
             host: RwLock::new(Err(starting())),
             link: RwLock::new(Err(starting())),
             settings: Mutex::new(settings),
@@ -110,6 +123,7 @@ impl Backend {
             game: self.game(),
             sources: self.core.sources(),
             pcs: self.pcs().await,
+            in_game: self.in_game(),
             simulation: self.simulation().await,
             scenarios: BUILT_IN.map(String::from).into(),
             plugins: self.plugins().await,
@@ -180,6 +194,12 @@ impl Backend {
         state.map(|state| (*state).clone()).unwrap_or_default()
     }
 
+    /// Whether the game runs on this PC. A simulated match counts too.
+    pub fn is_game_here(&self) -> bool {
+        let state = self.core.state(&SourceId::local());
+        state.is_some_and(|state| state.connection == Connection::Connected)
+    }
+
     pub fn follow_updates(&self, options: SubscribeOptions) -> Subscription {
         self.core.subscribe(options)
     }
@@ -211,6 +231,8 @@ impl Backend {
         // Even if the game of another PC was chosen.
         self.core.set_active(SourceId::local());
         *current = Some((simulator, simulation));
+        drop(current);
+        self.in_game_choice();
         Ok(())
     }
 
@@ -218,7 +240,90 @@ impl Backend {
     pub async fn stop_simulation(&self) {
         if self.simulator.lock().await.take().is_some() {
             self.follow(game::address(self.settings().game_folder.as_deref()));
+            self.in_game_choice();
         }
+    }
+
+    /// Chooses what to show above the game, or nothing.
+    pub fn show_in_game(&self, scene: Option<SceneId>) -> Result<(), Problem> {
+        let mut settings = self.settings();
+        settings.in_game.scene = scene;
+        self.save_settings(settings)?;
+        self.in_game_choice();
+        Ok(())
+    }
+
+    pub fn set_in_game_shortcut(&self, shortcut: String) -> Result<(), Problem> {
+        if !bakingcore_overlay::is_shortcut(&shortcut) {
+            return Err(Problem::new(Code::Shortcut, shortcut));
+        }
+        let mut settings = self.settings();
+        settings.in_game.shortcut = shortcut;
+        self.save_settings(settings)?;
+        self.in_game_choice();
+        Ok(())
+    }
+
+    pub fn in_game(&self) -> InGame {
+        self.in_game.borrow().clone()
+    }
+
+    /// Makes the in-game window clickable, or gives the hand back to the game.
+    /// Without a window, nothing happens.
+    pub fn edit_in_game(&self, on: bool) {
+        let _ = self.in_game_edits.send(on);
+    }
+
+    fn in_game_choice(&self) {
+        self.in_game_choices.send_modify(|count| *count += 1);
+    }
+
+    /// The interface says which language the user reads.
+    pub fn set_language(&self, language: String) {
+        let mut current = self.language.lock().unwrap_or_else(PoisonError::into_inner);
+        if *current != language {
+            *current = language;
+            drop(current);
+            self.in_game_choice();
+        }
+    }
+
+    /// Where the in-game window finds a scene, provided its plugin is active.
+    pub async fn scene_addresses(&self, scene: &SceneId) -> Option<SceneAddresses> {
+        let SceneId {
+            plugin,
+            page,
+            variant,
+        } = scene;
+        let host = self.host.read().await;
+        let host = host.as_ref().ok()?;
+        let info = host
+            .plugins()
+            .into_iter()
+            .find(|info| info.manifest.id == *plugin)?;
+        if matches!(info.status, Status::Disabled | Status::Blocked(_)) {
+            return None;
+        }
+        let language = self
+            .language
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let address = host.scene_url(plugin, page, variant.as_deref()).ok()?;
+        let editor = info.manifest.pages.get(page)?.editor.as_ref();
+        let editor = editor
+            .and_then(|editor| host.panel_url(plugin, editor).ok())
+            .map(|address| {
+                let mut query = format!("language={language}&inGame={page}");
+                if let Some(variant) = variant {
+                    query += &format!("&variant={variant}");
+                }
+                with_query(&address, &query)
+            });
+        Some(SceneAddresses {
+            scene: with_query(&address, &format!("language={language}")),
+            editor,
+        })
     }
 
     pub fn installations(&self) -> Vec<Installation> {
@@ -285,6 +390,20 @@ fn forward(mut changes: watch::Receiver<u64>, to: &watch::Sender<u64>) {
     });
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct SceneAddresses {
+    pub scene: String,
+    /// The panel that edits it above the game, if it has one.
+    pub editor: Option<String>,
+}
+
+/// Adds to an address, before its token. The names of pages and variants hold no
+/// character that would need care.
+fn with_query(address: &str, query: &str) -> String {
+    let (page, token) = address.split_once('#').unwrap_or((address, ""));
+    format!("{page}?{query}#{token}")
+}
+
 fn settings_file(options: &HostOptions) -> PathBuf {
     options.data_folder.join("settings.json")
 }
@@ -293,7 +412,7 @@ fn settings_file(options: &HostOptions) -> PathBuf {
 mod tests {
     use std::time::Duration;
 
-    use bakingcore::{Update, model::Connection};
+    use bakingcore::Update;
     use tokio::time::timeout;
 
     use super::*;
@@ -465,6 +584,44 @@ mod tests {
             &plugins[0].status,
             StatusView::Missing { contract, .. } if contract == "example.goals"
         ));
+        backend.stop().await;
+    }
+
+    #[tokio::test]
+    async fn gives_the_in_game_window_a_scene_and_its_editor() {
+        let folder = tempfile::tempdir().unwrap();
+        let backend = backend(folder.path());
+        backend.start().await;
+        let probe = Path::new(env!("CARGO_MANIFEST_DIR")).join("../e2e/probe");
+        let scene = SceneId {
+            plugin: "test.probe".parse().unwrap(),
+            page: "scene".into(),
+            variant: None,
+        };
+        assert_eq!(backend.scene_addresses(&scene).await, None);
+        backend
+            .host(async |host| host.install(&probe).await)
+            .await
+            .unwrap();
+        backend.set_language("fr".into());
+        let addresses = backend.scene_addresses(&scene).await.unwrap();
+        assert!(addresses.scene.contains("/scene.html?language=fr#token="));
+        let editor = addresses.editor.unwrap();
+        assert!(editor.contains("/panel.html?language=fr&inGame=scene#token="));
+
+        backend
+            .host(async |host| host.set_enabled(&scene.plugin, false).await)
+            .await
+            .unwrap();
+        assert_eq!(backend.scene_addresses(&scene).await, None);
+
+        backend.show_in_game(Some(scene.clone())).unwrap();
+        let refused = backend.set_in_game_shortcut("KeyA".into()).unwrap_err();
+        assert_eq!(refused.code, Code::Shortcut);
+        backend.set_in_game_shortcut("Alt+KeyA".into()).unwrap();
+        let kept = Settings::read(&settings_file(&backend.options)).in_game;
+        assert_eq!(kept.scene, Some(scene));
+        assert_eq!(kept.shortcut, "Alt+KeyA");
         backend.stop().await;
     }
 

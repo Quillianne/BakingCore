@@ -9,6 +9,7 @@ use ts_rs::{Config, TS};
 
 use crate::{
     game::Installation,
+    in_game::{InGame, InGameSettings, Place, SceneId},
     journal::{Entry, EntryLevel},
     pcs::*,
     problem::{Code, Problem},
@@ -53,6 +54,10 @@ fn the_interface_has_the_same_types() {
         Allowed,
         PcStatus,
         NearbyPc,
+        InGame,
+        Place,
+        InGameSettings,
+        SceneId,
         Settings,
         Language,
         Theme,

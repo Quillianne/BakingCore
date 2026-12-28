@@ -19,6 +19,7 @@ use tokio::{sync::oneshot, task::JoinHandle};
 use crate::{
     backend::Backend,
     game::{self, Installation},
+    in_game::SceneId,
     pcs::{Allowed, NearbyPc, Reach},
     problem::{Code, Problem},
     settings::Settings,
@@ -84,6 +85,9 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         choose_game_folder,
         enable_game_api,
         restore_game_file,
+        show_in_game,
+        set_in_game_shortcut,
+        edit_in_game,
         start_simulation,
         stop_simulation,
         set_active_game,
@@ -119,17 +123,29 @@ async fn save_settings(
     settings: Settings,
 ) -> Result<(), Problem> {
     window::set_theme(&app, settings.theme);
-    // The folder of the game has its own command, which checks it.
-    let game_folder = backend.settings().game_folder;
+    // These have their own commands, which check them.
+    let Settings {
+        game_folder,
+        in_game,
+        ..
+    } = backend.settings();
     backend.save_settings(Settings {
         game_folder,
+        in_game,
         ..settings
     })
 }
 
 /// The interface knows the language, so it names the entries of the tray.
 #[tauri::command]
-async fn label_tray(app: AppHandle, show: String, quit: String) -> Result<(), Problem> {
+async fn label_tray(
+    app: AppHandle,
+    backend: Shared<'_>,
+    language: String,
+    show: String,
+    quit: String,
+) -> Result<(), Problem> {
+    backend.set_language(language);
     window::label_tray(&app, &show, &quit).map_err(other)
 }
 
@@ -285,6 +301,22 @@ async fn restore_game_file(
 ) -> Result<Vec<Installation>, Problem> {
     backend.change_game(&folder, game::restore).await?;
     Ok(backend.installations())
+}
+
+#[tauri::command]
+async fn show_in_game(backend: Shared<'_>, scene: Option<SceneId>) -> Result<(), Problem> {
+    backend.show_in_game(scene)
+}
+
+#[tauri::command]
+async fn set_in_game_shortcut(backend: Shared<'_>, shortcut: String) -> Result<(), Problem> {
+    backend.set_in_game_shortcut(shortcut)
+}
+
+#[tauri::command]
+async fn edit_in_game(backend: Shared<'_>, on: bool) -> Result<(), Problem> {
+    backend.edit_in_game(on);
+    Ok(())
 }
 
 #[tauri::command]
