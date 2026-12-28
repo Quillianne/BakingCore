@@ -5,7 +5,13 @@
 //!
 //! Reference: <https://www.rocketleague.com/en/developer/stats-api>
 
-pub mod framing;
+mod envelope;
+mod framing;
+pub mod message;
+
+pub use envelope::{DataEncoding, EnvelopeError, RawMessage};
+pub use framing::FrameDecoder;
+pub use message::Message;
 
 /// Port of the plain TCP socket, unless the game's configuration says otherwise.
 pub const DEFAULT_TCP_PORT: u16 = 49123;
