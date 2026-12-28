@@ -2,6 +2,7 @@
 
 mod dev;
 mod game;
+mod link;
 mod live;
 mod simulate;
 
@@ -30,6 +31,9 @@ enum Task {
     Send(live::Send),
     /// See whether the game's Stats API is on, and turn it on or off
     Setup(game::Arguments),
+    /// Follow and share games between PCs
+    #[command(subcommand)]
+    Link(link::Task),
     /// Run plugins while writing them, and restart them at each change
     Dev(dev::Dev),
     /// Look for mistakes in plugins, without running them
@@ -80,6 +84,7 @@ async fn main() -> anyhow::Result<()> {
         Task::Record(arguments) => live::record(arguments).await,
         Task::Send(arguments) => live::send(arguments).await,
         Task::Setup(arguments) => game::run(arguments),
+        Task::Link(task) => link::run(task).await,
         Task::Dev(arguments) => dev::run(arguments).await,
         Task::Check(arguments) => dev::check(arguments),
     }

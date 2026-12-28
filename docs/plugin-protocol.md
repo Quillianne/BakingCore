@@ -42,7 +42,9 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 | --- | --- | --- |
 | `ready` | | `null` |
 | `game.subscribe` | `source?`, `maxRate?`, `raw?` | `{ subscription }` |
+| `sources.subscribe` | | `{ subscription }` |
 | `game.send` | `command`, `source?` | `null` |
+| `pcs.suggest` | `pcs`: each has `name` and `address` | `null` |
 | `data.publish` | `item`, `value` | `null` |
 | `data.subscribe` | `item`, `for?` | `{ subscription }` |
 | `functions.call` | `item`, `input?`, `timeoutMs?`, `for?` | What the function returned |
@@ -57,7 +59,9 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 | `pages.renewAddress` | `page`, `variant?` | The new address |
 | `log` | `level`, `message` | `null` |
 
-- `source` is `active` (by default), `all`, or the identifier of a game.
+- `source` is `active` (by default), `all`, or the identifier of a game, found with
+  `sources.subscribe`. There is one game for each PC.
+- `raw` only gives the messages of the game of this PC.
 - `maxRate` is the most states per second: all of them if absent, none if zero.
 - `command` has the format of the game: `{ "Command": "...", "Data": { ... } }`.
 - `timeoutMs` is 10 seconds by default and 60 at most.
@@ -80,12 +84,13 @@ gives it.
 | `game.event` | `subscription`, `source`, `event` |
 | `game.raw` | `subscription`, `source`, `event`, `data` |
 | `game.lost` | `subscription`, `count`: the reader was too slow and missed updates |
+| `sources.changed` | `subscription`, `sources`: each has `id`, `name`, `active` and `connection` |
 | `data.changed` | `subscription`, `item`, `value` |
 | `extensions.changed` | `subscription`, `point`, `entries` |
 | `stop` | None. The process has three seconds to end |
 | `reload` | None. For pages, when their files changed |
 
-`game.state`, `data.changed` and `extensions.changed` start with the current
+`game.state`, `sources.changed`, `data.changed` and `extensions.changed` start with the current
 value, if there is one. When values change faster than they are read, a reader
 skips some and always ends up with the last one.
 
@@ -114,7 +119,7 @@ Besides the usual JSON-RPC codes:
 
 | Code | Meaning |
 | --- | --- |
-| 1 | This page or plugin is not allowed to do this |
+| 1 | This page or plugin is not allowed to do this, or the PC of this game takes no commands from here |
 | 2 | The contract is not in the manifest, or has no such item |
 | 3 | Nobody provides it at the moment |
 | 4 | The other plugin did not answer in time |
