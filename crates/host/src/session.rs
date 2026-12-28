@@ -100,8 +100,8 @@ impl Drop for Forget<'_> {
 
 /// Follows a connection from its first message to its end.
 pub(crate) async fn serve(mut socket: WebSocket, shared: Arc<Shared>) {
-    let identity = match timeout(HELLO_TIMEOUT, greet(&mut socket, &shared)).await {
-        Ok(Some(identity)) => identity,
+    let (identity, token) = match timeout(HELLO_TIMEOUT, greet(&mut socket, &shared)).await {
+        Ok(Some(client)) => client,
         _ => return,
     };
     let (outgoing, queue) = mpsc::channel(QUEUE);
@@ -113,6 +113,11 @@ pub(crate) async fn serve(mut socket: WebSocket, shared: Arc<Shared>) {
         closing: Notify::new(),
     });
     shared.lock().sessions.push(Arc::clone(&session));
+    // The token may have been revoked just before the session joined the list of
+    // those to close.
+    if shared.identify(&token).is_none() {
+        session.close();
+    }
 
     let (sink, stream) = socket.split();
     let mut client = Client {
@@ -151,8 +156,8 @@ pub(crate) async fn serve(mut socket: WebSocket, shared: Arc<Shared>) {
     *pending = None;
 }
 
-/// Reads `hello` and answers it.
-async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<Identity> {
+/// Reads `hello` and answers it. Gives who it is, and their token.
+async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<(Identity, String)> {
     let packet = loop {
         match socket.recv().await?.ok()? {
             Message::Text(text) => break Packet::parse(&text).ok()?,
@@ -169,9 +174,10 @@ async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<Identity> {
                     format!("this app speaks version {PROTOCOL} of the protocol"),
                 ));
             }
-            shared
-                .identify(&hello.token)
-                .ok_or_else(|| RpcError::new(code::FORBIDDEN, "this token opens nothing"))
+            match shared.identify(&hello.token) {
+                Some(identity) => Ok((identity, hello.token)),
+                None => Err(RpcError::new(code::FORBIDDEN, "this token opens nothing")),
+            }
         })
     } else {
         Err(RpcError::new(
@@ -179,13 +185,16 @@ async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<Identity> {
             "the first message must be `hello`",
         ))
     };
-    let answer = outcome.as_ref().map_err(RpcError::clone).map(|identity| {
-        to_value(&Welcome {
-            plugin: identity.plugin.clone(),
-            role: identity.role,
-            version: env!("CARGO_PKG_VERSION").into(),
-        })
-    });
+    let answer = outcome
+        .as_ref()
+        .map_err(RpcError::clone)
+        .map(|(identity, _)| {
+            to_value(&Welcome {
+                plugin: identity.plugin.clone(),
+                role: identity.role,
+                version: env!("CARGO_PKG_VERSION").into(),
+            })
+        });
     let text = Packet::answer(id, answer).encode();
     socket.send(Message::text(text)).await.ok()?;
     outcome.ok()
