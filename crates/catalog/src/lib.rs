@@ -2,3 +2,6 @@
 //! signed list of those that were reviewed.
 
 pub mod archive;
+mod hex;
+pub mod index;
+pub mod signature;
