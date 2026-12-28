@@ -3,6 +3,7 @@
   import Sidebar from "./components/Sidebar.svelte";
   import { api } from "./lib/api";
   import { app } from "./lib/app.svelte";
+  import Catalog from "./pages/Catalog.svelte";
   import Journal from "./pages/Journal.svelte";
   import Match from "./pages/Match.svelte";
   import Overlays from "./pages/Overlays.svelte";
@@ -58,6 +59,8 @@
                 <Plugin {plugin} />
               {:else if app.view.name === "plugins" || app.view.name === "plugin"}
                 <Plugins />
+              {:else if app.view.name === "catalog"}
+                <Catalog />
               {:else if app.view.name === "overlays"}
                 <Overlays />
               {:else if app.view.name === "pcs"}

@@ -3,6 +3,7 @@ import { api, onNews, toProblem } from "./api";
 import { en, type Texts } from "./i18n/en";
 import { fr } from "./i18n/fr";
 import type {
+  CatalogView,
   Entry,
   Installation,
   NearbyPc,
@@ -10,6 +11,7 @@ import type {
   Overview,
   PageView,
   Pcs,
+  PluginDetails,
   PluginView,
   Problem,
   Settings,
@@ -17,7 +19,7 @@ import type {
 } from "./types";
 
 export type View =
-  | { name: "match" | "plugins" | "overlays" | "pcs" | "journal" | "settings" }
+  | { name: "match" | "plugins" | "catalog" | "overlays" | "pcs" | "journal" | "settings" }
   | { name: "plugin"; plugin: string }
   | { name: "panel"; plugin: string; page: string };
 
@@ -76,6 +78,7 @@ class App {
   simulation = $state<Simulation | null>(null);
   scenarios = $state<string[]>([]);
   plugins = $state.raw<PluginView[]>([]);
+  catalog = $state.raw<CatalogView>({ open: false, offers: null });
   journal = $state.raw<Entry[]>([]);
   feed = $state.raw<FeedItem[]>([]);
   installations = $state.raw<Installation[] | null>(null);
@@ -159,6 +162,14 @@ class App {
     await this.attempt(() => api.saveSettings(this.settings));
   }
 
+  /** Installs the plugin that the user was shown. */
+  install({ id, name }: PluginDetails): Promise<boolean> {
+    return this.attempt(async () => {
+      await api.installPlugin(id);
+      this.say(this.t.install.done(name));
+    });
+  }
+
   async simulate(simulation: Simulation) {
     if (await this.attempt(() => api.startSimulation(simulation))) {
       this.simulation = simulation;
@@ -190,6 +201,7 @@ class App {
     this.simulation = overview.simulation;
     this.scenarios = overview.scenarios;
     this.plugins = overview.plugins;
+    this.catalog = overview.catalog;
     this.journal = overview.journal;
   }
 
@@ -200,6 +212,9 @@ class App {
         break;
       case "plugins":
         this.plugins = news.data;
+        break;
+      case "catalog":
+        this.catalog = news.data;
         break;
       case "sources": {
         const before = this.otherPc?.id;

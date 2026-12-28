@@ -2,10 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
   Allowed,
+  ChosenView,
   Installation,
   News,
   Overview,
-  PluginDetails,
+  PlanView,
   Problem,
   Reach,
   Settings,
@@ -26,8 +27,14 @@ export const api = {
   reloadPlugin: (plugin: string) => invoke<void>("reload_plugin", { plugin }),
   uninstallPlugin: (plugin: string) => invoke<void>("uninstall_plugin", { plugin }),
   openPluginFolder: (plugin: string) => invoke<void>("open_plugin_folder", { plugin }),
-  choosePlugin: (title: string) => invoke<PluginDetails | null>("choose_plugin", { title }),
-  installChosenPlugin: (plugin: string) => invoke<void>("install_chosen_plugin", { plugin }),
+  choosePluginFolder: (title: string) =>
+    invoke<ChosenView | null>("choose_plugin_folder", { title }),
+  choosePluginFile: (title: string) => invoke<ChosenView | null>("choose_plugin_file", { title }),
+  planPlugin: (plugin: string) => invoke<PlanView>("plan_plugin", { plugin }),
+  /** Installs what one of the three commands above has just described. */
+  installPlugin: (plugin: string) => invoke<void>("install_plugin", { plugin }),
+  refreshCatalog: () => invoke<void>("refresh_catalog"),
+  openSource: (plugin: string) => invoke<void>("open_source", { plugin }),
   panelUrl: (plugin: string, page: string) => invoke<string>("panel_url", { plugin, page }),
   sceneUrl: (plugin: string, page: string, variant: string | null) =>
     invoke<string>("scene_url", { plugin, page, variant }),
