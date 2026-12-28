@@ -1,8 +1,31 @@
 //! The core of BakingCore: it follows Rocket League and shares what it learns.
 //!
 //! The core has no window and depends on no user interface.
+//!
+//! ```no_run
+//! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+//! use bakingcore::{Core, GameAddress, SubscribeOptions, Update, model::SourceId};
+//!
+//! let core = Core::new();
+//! core.follow(SourceId::local(), GameAddress::default())?;
+//!
+//! let mut updates = core.subscribe(SubscribeOptions::default());
+//! while let Some(update) = updates.next().await {
+//!     if let Update::Event { event, .. } = update {
+//!         println!("{:?}", event.kind);
+//!     }
+//! }
+//! # Ok(())
+//! # }
+//! ```
 
+mod connection;
+mod engine;
 pub mod model;
+mod subscription;
 mod tracker;
 
+pub use connection::GameAddress;
+pub use engine::{CommandError, Core, FollowError};
+pub use subscription::{Sources, SubscribeOptions, Subscription, Update};
 pub use tracker::Tracker;
