@@ -26,6 +26,8 @@ pub enum Block {
     Conflict { contract: ContractId, with: Name },
     /// It has no program for this system.
     WrongSystem,
+    /// The catalogue asked to stop this version, and says why.
+    Revoked { reason: String },
 }
 
 impl fmt::Display for Block {
@@ -38,6 +40,7 @@ impl fmt::Display for Block {
                 write!(f, "{with} already provides {contract}")
             }
             Self::WrongSystem => write!(f, "it has no program for this system"),
+            Self::Revoked { reason } => write!(f, "the catalogue withdrew it: {reason}"),
         }
     }
 }
@@ -52,7 +55,8 @@ pub(crate) struct Resolution {
 }
 
 /// `plugins` are the enabled ones, the first having priority on conflicts.
-pub(crate) fn resolve(plugins: &[Arc<Package>]) -> Resolution {
+/// `revoked` gives the reason for those that must not run.
+pub(crate) fn resolve(plugins: &[Arc<Package>], revoked: &BTreeMap<Name, String>) -> Resolution {
     // Fixed reasons first, then those that come from others being absent. Each
     // turn removes at least one plugin, so this ends.
     let mut missing: BTreeMap<Name, Block> = plugins
@@ -62,6 +66,10 @@ pub(crate) fn resolve(plugins: &[Arc<Package>]) -> Resolution {
         })
         .map(|plugin| (plugin.manifest.id.clone(), Block::WrongSystem))
         .collect();
+    missing.extend(revoked.iter().map(|(plugin, reason)| {
+        let reason = reason.clone();
+        (plugin.clone(), Block::Revoked { reason })
+    }));
 
     let (providers, conflicts) = loop {
         let candidates = plugins
@@ -206,6 +214,10 @@ mod tests {
         Arc::new(Package::load(folder.path()).unwrap())
     }
 
+    fn resolve_all(plugins: &[Arc<Package>]) -> Resolution {
+        resolve(plugins, &BTreeMap::new())
+    }
+
     fn name(text: &str) -> Name {
         text.parse().unwrap()
     }
@@ -226,14 +238,14 @@ mod tests {
                 json!({ "uses": { "c.none": { "version": "1.0", "optional": true } } }),
             ),
         ];
-        let blocked = resolve(&plugins).blocked;
+        let blocked = resolve_all(&plugins).blocked;
         assert_eq!(
             blocked.keys().map(Name::as_str).collect::<Vec<_>>(),
             ["t.last", "t.middle"]
         );
         let updated = plugin("t.first", &["c.first 1.2"], json!({}));
         let plugins = [plugins[0].clone(), plugins[1].clone(), updated];
-        assert!(resolve(&plugins).blocked.is_empty());
+        assert!(resolve_all(&plugins).blocked.is_empty());
     }
 
     #[test]
@@ -242,7 +254,7 @@ mod tests {
             plugin("t.a", &["c.x 1.0", "c.x 2.0"], json!({})),
             plugin("t.b", &["c.x 1.5"], json!({})),
         ];
-        let resolution = resolve(&plugins);
+        let resolution = resolve_all(&plugins);
         assert_eq!(resolution.providers.len(), 2);
         assert!(matches!(
             &resolution.blocked[&name("t.b")],
@@ -256,7 +268,7 @@ mod tests {
             plugin("t.a", &["c.a 1.0"], json!({ "uses": { "c.b": "1.0" } })),
             plugin("t.b", &["c.b 1.0"], json!({ "uses": { "c.a": "1.0" } })),
         ];
-        assert!(resolve(&plugins).blocked.is_empty());
+        assert!(resolve_all(&plugins).blocked.is_empty());
     }
 
     #[test]
@@ -268,11 +280,11 @@ mod tests {
             plugin("t.bad", &[], extend(json!({}))),
             plugin("t.over", &["c.over 1.0"], json!({})),
         ];
-        let resolution = resolve(&plugins);
+        let resolution = resolve_all(&plugins);
         let entries = &resolution.extensions[&"c.over@1/elements".parse().unwrap()];
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].base_url, "/plugins/t.good/~0/");
         assert_eq!(resolution.problems.len(), 1);
-        assert!(resolve(&plugins[..1]).extensions.is_empty());
+        assert!(resolve_all(&plugins[..1]).extensions.is_empty());
     }
 }

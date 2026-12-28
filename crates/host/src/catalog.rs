@@ -1,0 +1,210 @@
+//! Reads the catalogue: the signed index, then the packages it mentions.
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
+
+use bakingcore_api::names::Name;
+use bakingcore_catalog::{
+    archive::MAX_SIZE,
+    index::{Index, Release, digest},
+    signature::{SignatureError, verify},
+};
+use reqwest::Client;
+
+use crate::package::PackageFile;
+
+/// Where the catalogue of BakingCore publishes its index.
+const OFFICIAL: &str =
+    "https://raw.githubusercontent.com/Quillianne/baking-catalog/index/index.json";
+/// The public keys that sign it. There is none until the catalogue opens.
+const OFFICIAL_KEYS: [&str; 0] = [];
+
+const MAX_INDEX: u64 = 32 * 1024 * 1024;
+
+/// A catalogue to install plugins from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogSource {
+    /// Address of the index, or its path on this computer.
+    pub location: String,
+    /// Public keys. An index signed by none of them is refused.
+    pub keys: Vec<String>,
+}
+
+impl CatalogSource {
+    /// The catalogue of BakingCore, once it is open.
+    pub fn official() -> Option<Self> {
+        (!OFFICIAL_KEYS.is_empty()).then(|| Self {
+            location: OFFICIAL.into(),
+            keys: OFFICIAL_KEYS.map(String::from).into(),
+        })
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CatalogError {
+    #[error("there is no catalogue yet")]
+    None,
+    #[error("the catalogue cannot be reached: {0}")]
+    Network(#[from] reqwest::Error),
+    #[error("{path}: {source}")]
+    Io { path: PathBuf, source: io::Error },
+    #[error(transparent)]
+    Signature(#[from] SignatureError),
+    #[error("the package of {0} is not the one that was reviewed")]
+    Altered(Name),
+    #[error("what {0} sent is too large")]
+    TooLarge(String),
+}
+
+/// Reads a catalogue and keeps its index. The app uses it through the host.
+pub struct Catalog {
+    source: Option<CatalogSource>,
+    client: Client,
+    /// The last index received, as it was signed, for when there is no network.
+    cache: PathBuf,
+    index: Mutex<Option<Arc<Index>>>,
+    refreshing: tokio::sync::Mutex<()>,
+}
+
+impl Catalog {
+    /// Starts from what an earlier launch kept in `data_folder`.
+    pub fn open(source: Option<CatalogSource>, data_folder: &Path) -> Result<Self, CatalogError> {
+        let client = Client::builder()
+            .user_agent(concat!("BakingCore/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(30))
+            .build()?;
+        let cache = data_folder.join("catalog.json");
+        let index = source.as_ref().and_then(|source| {
+            let bytes = fs::read(&cache).ok()?;
+            let index = verify(&bytes, &source.keys);
+            index
+                .inspect_err(|error| tracing::warn!(%error, "the saved catalogue is not used"))
+                .ok()
+        });
+        Ok(Self {
+            source,
+            client,
+            cache,
+            index: Mutex::new(index.map(Arc::new)),
+            refreshing: tokio::sync::Mutex::default(),
+        })
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.source.is_some()
+    }
+
+    /// The last one received.
+    pub fn index(&self) -> Option<Arc<Index>> {
+        let index = self.index.lock().unwrap_or_else(PoisonError::into_inner);
+        index.clone()
+    }
+
+    /// Returns whether there is something new.
+    pub async fn refresh(&self) -> Result<bool, CatalogError> {
+        let source = self.source.as_ref().ok_or(CatalogError::None)?;
+        let _refreshing = self.refreshing.lock().await;
+        let bytes = self.read(&source.location, MAX_INDEX).await?;
+        let index = verify(&bytes, &source.keys)?;
+        // The servers of the catalogue do not all have the new index at once. An
+        // older one could also be sent on purpose, to hide a revocation.
+        if self
+            .index()
+            .is_some_and(|current| current.number >= index.number)
+        {
+            return Ok(false);
+        }
+        let temporary = self.cache.with_extension("json.new");
+        fs::write(&temporary, &bytes)
+            .and_then(|()| fs::rename(&temporary, &self.cache))
+            .map_err(at(&self.cache))?;
+        *self.index.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(index));
+        Ok(true)
+    }
+
+    /// Gets the package of a release, provided it is the one that was reviewed.
+    pub async fn download(
+        &self,
+        plugin: &Name,
+        release: &Release,
+    ) -> Result<PackageFile, CatalogError> {
+        let source = self.source.as_ref().ok_or(CatalogError::None)?;
+        let altered = || CatalogError::Altered(plugin.clone());
+        let file = &release.package;
+        let location = resolve(&source.location, &file.url);
+        let bytes = self.read(&location, file.size.min(MAX_SIZE)).await?;
+        // Checked before anything reads the file.
+        if digest(&bytes) != file.sha256 {
+            return Err(altered());
+        }
+        let package = PackageFile::from_bytes(&bytes).map_err(|_| altered())?;
+        let manifest = package.manifest();
+        if manifest.id != *plugin || manifest.version != release.version {
+            return Err(altered());
+        }
+        Ok(package)
+    }
+
+    async fn read(&self, location: &str, limit: u64) -> Result<Vec<u8>, CatalogError> {
+        let too_large = || CatalogError::TooLarge(location.to_owned());
+        if !is_url(location) {
+            let path = Path::new(location);
+            if fs::metadata(path).map_err(at(path))?.len() > limit {
+                return Err(too_large());
+            }
+            return fs::read(path).map_err(at(path));
+        }
+        let response = self.client.get(location).send().await?;
+        let mut response = response.error_for_status()?;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            bytes.extend_from_slice(&chunk);
+            if bytes.len() as u64 > limit {
+                return Err(too_large());
+            }
+        }
+        Ok(bytes)
+    }
+}
+
+fn is_url(location: &str) -> bool {
+    location.starts_with("https://") || location.starts_with("http://")
+}
+
+/// The place of a package, which the index gives in full or from its own place.
+fn resolve(index: &str, package: &str) -> String {
+    if is_url(package) {
+        return package.to_owned();
+    }
+    let separators: &[char] = if is_url(index) { &['/'] } else { &['/', '\\'] };
+    let folder = index.rfind(separators).map_or("", |end| &index[..=end]);
+    format!("{folder}{package}")
+}
+
+fn at(path: &Path) -> impl FnOnce(io::Error) -> CatalogError {
+    let path = path.to_owned();
+    |source| CatalogError::Io { path, source }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_packages_from_the_index() {
+        let web = "https://a.example/index/index.json";
+        assert_eq!(
+            resolve(web, "p/a.baking"),
+            "https://a.example/index/p/a.baking"
+        );
+        assert_eq!(resolve(web, "https://b.example/a"), "https://b.example/a");
+        assert_eq!(resolve("/tmp/index.json", "a.baking"), "/tmp/a.baking");
+        assert_eq!(resolve("C:\\c\\index.json", "a.baking"), "C:\\c\\a.baking");
+        assert_eq!(resolve("index.json", "a.baking"), "a.baking");
+    }
+}

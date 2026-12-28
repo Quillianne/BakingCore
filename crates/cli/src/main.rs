@@ -1,9 +1,13 @@
 //! `baking`, the command line tool of BakingCore.
 
+mod catalog;
+mod check;
+mod create;
 mod dev;
 mod game;
 mod link;
 mod live;
+mod pack;
 mod simulate;
 
 use clap::{Args, Parser, Subcommand};
@@ -13,7 +17,10 @@ use bakingcore::GameAddress;
 use bakingcore_protocol::{DEFAULT_TCP_PORT, DEFAULT_WEBSOCKET_PORT};
 
 #[derive(Parser)]
-#[command(version, about = "Follow, record and simulate Rocket League matches")]
+#[command(
+    version,
+    about = "Write plugins for BakingCore, and follow or simulate Rocket League matches"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Task,
@@ -34,10 +41,17 @@ enum Task {
     /// Follow and share games between PCs
     #[command(subcommand)]
     Link(link::Task),
+    /// Start a new plugin from the template
+    Create(create::Create),
     /// Run plugins while writing them, and restart them at each change
     Dev(dev::Dev),
-    /// Look for mistakes in plugins, without running them
-    Check(dev::Check),
+    /// Look for what the catalogue would refuse, without running anything
+    Check(check::Check),
+    /// Build a plugin and put it in a file that the app can install
+    Pack(pack::Pack),
+    /// Check, build and sign the plugins of a catalogue, for those who run one
+    #[command(subcommand)]
+    Catalog(catalog::Task),
 }
 
 /// Where the game listens.
@@ -86,6 +100,9 @@ async fn main() -> anyhow::Result<()> {
         Task::Setup(arguments) => game::run(arguments),
         Task::Link(task) => link::run(task).await,
         Task::Dev(arguments) => dev::run(arguments).await,
-        Task::Check(arguments) => dev::check(arguments),
+        Task::Create(arguments) => create::run(arguments),
+        Task::Check(arguments) => check::run(&arguments),
+        Task::Pack(arguments) => pack::run(arguments).await,
+        Task::Catalog(task) => catalog::run(task).await,
     }
 }
