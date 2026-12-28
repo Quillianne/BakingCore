@@ -13,6 +13,23 @@ Everything is optional. [`goal-counter`](../examples/goal-counter) has a process
 and a contract. [`goal-overlay`](../examples/goal-overlay) only has pages, and
 uses what the first one provides.
 
+## Start
+
+You need Node.js 22 or later, and the `baking` tool. It is not published yet:
+with Rust, `cargo install --path crates/cli` installs it from this repository.
+
+```sh
+baking create my-plugin
+cd my-plugin
+npm install
+npm run watch
+```
+
+This makes a complete plugin in TypeScript, with a process, a panel, a scene and
+a contract. In another terminal, `baking dev .` runs it with a simulated match.
+`--name`, `--author`, `--id` and `--license` choose what `baking.json` says. The
+identifier is definitive: the app takes another one for another plugin.
+
 ## Try the examples
 
 You need Rust, and Node.js 22 or later. The game is not needed: `baking dev`
@@ -30,8 +47,6 @@ pages reload.
 
 - `--scenario overtime` and `--speed 10` choose the match, as with `simulate`.
 - `--game` follows the real game.
-- `baking check <folder>` looks for mistakes in `baking.json` and in the
-  contracts, without running anything.
 
 The SDK is not published on npm yet, which is why the example refers to its
 folder.
@@ -69,6 +84,8 @@ folder.
 | `provides` | Contract files |
 | `uses` | Contracts it needs, with the lowest version that is enough |
 | `extends` | Entries added to the places of other plugins |
+| `files` | Other files and folders that the plugin needs to run |
+| `compiled` | Compiled files kept with the source code, and why |
 
 A plugin has the same rights on the computer as any program the user starts.
 There is no sandbox.
@@ -261,6 +278,47 @@ await baking.call("example.goals@1/reset", null, { for: plugin });
 This only works for plugins that extend a point you opened. The limits of scenes
 stay the same.
 
+## Give it to others
+
+```sh
+baking check .
+baking pack .
+```
+
+`check` runs the checks of the catalogue, without running the plugin. In a git
+repository, it also looks for compiled files and for dependencies whose version
+is not fixed.
+
+`pack` builds the plugin, then writes a file such as `author.plugin-1.0.0.baking`:
+
+1. It runs `npm ci` and the `build` script of `package.json`, and
+   `cargo build --release` if there is a `Cargo.toml`. For another language, call
+   its compiler from the `build` script.
+2. It takes `baking.json`, the program, the `web` folder, the contracts, what
+   `files` mentions, the licence and the README. Nothing else is in the package:
+   a JavaScript process must be bundled in one file with its dependencies, as the
+   template does.
+3. It starts the result once, away from the source code, to be sure that nothing
+   is missing.
+
+A program is built on each system. Pack the plugin on Windows and on Linux, then
+join both with `baking pack . --add other.baking`.
+
+The app installs this file, and warns that nobody reviewed it. To offer the
+plugin to everyone, propose it to the
+[catalogue](https://github.com/Quillianne/baking-catalog): it reviews the source
+code, then builds the package by itself. [The catalogue](catalog.md) explains how
+the app trusts it.
+
+### New versions
+
+A contract follows stricter rules than the rest, since other plugins rely on it.
+With the same major version, you can add an item, or a property to a value, and
+accept more than before. You cannot remove anything, nor publish a value that
+those who read it do not expect. `baking check . --previous old.baking` tells what
+would break.
+
 ## Licence
 
-The SDKs and the `bakingcore-api` crate are under the MIT licence.
+The SDKs, the template and the `bakingcore-api` crate are under the MIT licence.
+You choose the licence of your plugin.

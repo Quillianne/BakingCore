@@ -1,0 +1,59 @@
+# The catalogue
+
+A plugin can do anything on the computer. The only protection is that someone
+read its code, so the app must be sure to install what was read.
+
+1. The author proposes a public repository and an exact commit.
+2. Someone else reads the code, and accepts it.
+3. The catalogue builds the package from that commit. Authors never send one.
+4. It signs an index with the digest of each package. The app has the public key.
+5. The app checks the signature, then the digest, before it opens anything.
+
+The rules and the reviewed commits are in
+[baking-catalog](https://github.com/Quillianne/baking-catalog).
+
+## In the app
+
+`HostOptions::catalog` says where the index is and which keys sign it.
+`CatalogSource::official()` gives those of BakingCore, and `None` until the
+catalogue opens: its keys are then written in `crates/host/src/catalog.rs`.
+
+| `Host` | |
+| --- | --- |
+| `offers()` | What can be installed on this computer |
+| `plan(plugin)` | What installing or updating it takes: other plugins to install, update or turn on. Explains why if it is impossible |
+| `install_plan(plan)` | Does what the user agreed to, all or nothing |
+| `refresh_catalog()` | Reads the index now. It is also read at the start and every six hours |
+| `install_package(file)` | Installs a `.baking` file, opened with `PackageFile::open` |
+| `is_reviewed(file)` | Whether that file is one of the catalogue. If not, warn the user |
+| `plugins()` | `reviewed` tells where a plugin comes from, and `update` the version to propose |
+
+A withdrawn version stops with the status `Block::Revoked`, even without a
+network, and even if an older index comes back. This concerns the plugins that
+come from the catalogue: it says nothing of a plugin installed from elsewhere.
+
+## The index
+
+A JSON file with the index as text and its signatures (Ed25519), so that it can
+be served from anywhere. [`index.rs`](../crates/catalog/src/index.rs) describes
+its content. Every version of the app reads the same file: unknown fields are
+ignored, and existing ones never change meaning.
+
+`number` grows at each publication, and an app never goes back to a lower one.
+The address of a package can be relative to that of the index.
+
+## Commands
+
+A catalogue is a folder with `plugins/<id>.json`, `revoked.json` and
+`public-keys.txt`.
+
+| `baking catalog` | |
+| --- | --- |
+| `key <file>` | Makes a secret key in a file, and shows its public key |
+| `check` | Checks the files and shows what is not published yet |
+| `build <plugin>` | Gets the reviewed commit, checks it, builds and packs it |
+| `publish --packages <folder>` | Writes the index and signs it with the key in `BAKING_CATALOG_KEY` |
+
+`build` runs the code of plugins and `publish` holds the secret key. Never run
+both on the same machine. `--index` gives the index already published. A path
+works as well as an address, so everything can be tried on one computer.

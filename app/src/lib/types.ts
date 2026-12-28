@@ -68,7 +68,7 @@ export type PluginView = { details: PluginDetails, enabled: boolean, status: Sta
  */
 problems: Array<string>, };
 
-export type StatusView = { "type": "disabled" } | { "type": "missing", contract: string, version: string, } | { "type": "conflict", contract: string, with: string, } | { "type": "wrongSystem" } | { "type": "starting" } | { "type": "running" } | { "type": "restarting", reason: string, } | { "type": "failed", reason: string, };
+export type StatusView = { "type": "disabled" } | { "type": "missing", contract: string, version: string, } | { "type": "conflict", contract: string, with: string, } | { "type": "wrongSystem" } | { "type": "revoked", reason: string, } | { "type": "starting" } | { "type": "running" } | { "type": "restarting", reason: string, } | { "type": "failed", reason: string, };
 
 export type Entry = { 
 /**

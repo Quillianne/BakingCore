@@ -120,12 +120,15 @@ export const fr: Texts = {
       running: "Actif",
       restarting: "Redémarrage",
       failed: "Arrêté",
+      revoked: "Retiré",
     },
     missing: (contract, version) =>
       `Il a besoin d’un plugin qui fournit « ${contract} » (version ${version} ou plus récente). Ajoutes-en un, ou active-le.`,
     conflict: (contract, other) =>
       `${other} fournit déjà « ${contract} ». Un seul des deux peut être actif.`,
     wrongSystem: "Son auteur n’a pas prévu de version pour ce système.",
+    revoked: (reason) =>
+      `Le catalogue a retiré cette version, elle ne tourne donc plus. Raison donnée : « ${reason} »`,
     restarting: "Il s’est arrêté tout seul et redémarre.",
     failed: "Il s’est arrêté plusieurs fois de suite. Réessaie, ou contacte son auteur.",
     retry: "Réessayer",

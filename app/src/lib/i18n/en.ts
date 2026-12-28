@@ -120,12 +120,15 @@ export const en = {
       running: "On",
       restarting: "Restarting",
       failed: "Stopped",
+      revoked: "Withdrawn",
     },
     missing: (contract: string, version: string) =>
       `It needs a plugin that provides “${contract}” (version ${version} or later). Add one, or turn it on.`,
     conflict: (contract: string, other: string) =>
       `${other} already provides “${contract}”. Only one of the two can be on.`,
     wrongSystem: "Its author did not make a version for this system.",
+    revoked: (reason: string) =>
+      `The catalogue withdrew this version, so it no longer runs. The reason given: “${reason}”`,
     restarting: "It stopped by itself and starts again.",
     failed: "It stopped several times in a row. Try again, or contact its author.",
     retry: "Try again",

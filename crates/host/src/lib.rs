@@ -1,8 +1,10 @@
 //! Runs plugins, and connects them to the game and to each other.
 
+mod catalog;
 mod host;
 mod package;
 mod pages;
+mod plan;
 mod process;
 mod resolve;
 mod server;
@@ -10,8 +12,11 @@ mod session;
 mod shared;
 mod store;
 
-pub use host::{DEFAULT_PORT, Host, HostError, HostOptions, PluginInfo};
-pub use package::{LoadedContract, Package, PackageError};
+pub use bakingcore_catalog::{archive::ArchiveError, index};
+pub use catalog::{Catalog, CatalogError, CatalogSource};
+pub use host::{DEFAULT_PORT, Host, HostError, HostOptions, Offer, PluginInfo};
+pub use package::{LoadedContract, Package, PackageError, PackageFile};
+pub use plan::{Plan, PlanError, Step};
 pub use resolve::Block;
 pub use shared::Status;
 pub use store::StoreError;

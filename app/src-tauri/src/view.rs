@@ -156,6 +156,10 @@ pub enum StatusView {
     },
     /// It has no program for this system.
     WrongSystem,
+    /// The catalogue withdrew this version. The reason is for the user.
+    Revoked {
+        reason: String,
+    },
     Starting,
     Running,
     Restarting {
@@ -251,6 +255,7 @@ impl From<Status> for StatusView {
                 with: with.to_string(),
             },
             Status::Blocked(Block::WrongSystem) => Self::WrongSystem,
+            Status::Blocked(Block::Revoked { reason }) => Self::Revoked { reason },
             Status::Starting => Self::Starting,
             Status::Running => Self::Running,
             Status::Restarting { reason } => Self::Restarting { reason },
