@@ -10,6 +10,7 @@ use ts_rs::{Config, TS};
 use crate::{
     game::Installation,
     journal::{Entry, EntryLevel},
+    pcs::*,
     problem::{Code, Problem},
     settings::{Language, Settings, Theme},
     view::*,
@@ -44,6 +45,14 @@ fn the_interface_has_the_same_types() {
         Entry,
         EntryLevel,
         Installation,
+        Pcs,
+        Reach,
+        NetworkView,
+        PairingCode,
+        Pc,
+        Allowed,
+        PcStatus,
+        NearbyPc,
         Settings,
         Language,
         Theme,
@@ -52,7 +61,7 @@ fn the_interface_has_the_same_types() {
     );
     let text = format!(
         "// Written by src-tauri/src/types.rs. Do not edit.\n\n\
-         import type {{ GameEvent, GameState }} from \"../../../sdk/typescript/src/rl.ts\";\n\n\
+         import type {{ GameEvent, GameState, SourceInfo }} from \"../../../sdk/typescript/src/rl.ts\";\n\n\
          {types}"
     );
 

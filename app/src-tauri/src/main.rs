@@ -10,6 +10,7 @@ mod backend;
 mod commands;
 mod game;
 mod journal;
+mod pcs;
 mod problem;
 mod settings;
 #[cfg(test)]
@@ -39,6 +40,7 @@ fn main() {
             let backend = Arc::new(Backend::new(data_folder, journal));
             app.manage(Arc::clone(&backend));
             app.manage(commands::ChosenPlugin::default());
+            app.manage(commands::Search::default());
             tauri::async_runtime::block_on(backend.start());
             window::open(app.handle())?;
             window::add_tray(app.handle())?;

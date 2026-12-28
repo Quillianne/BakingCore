@@ -5,18 +5,21 @@
 
 use std::{path::PathBuf, sync::Arc};
 
+use bakingcore::model::SourceId;
 use bakingcore_api::names::Name;
 use bakingcore_host::Package;
+use bakingcore_link::PeerId;
 use serde::Deserialize;
 use tauri::{AppHandle, State, Wry, ipc::Invoke};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
-use tokio::sync::oneshot;
+use tokio::{sync::oneshot, task::JoinHandle};
 
 use crate::{
     backend::Backend,
     game::{self, Installation},
+    pcs::{Allowed, NearbyPc, Reach},
     problem::{Code, Problem},
     settings::Settings,
     view::{Overview, PluginDetails, Simulation},
@@ -35,6 +38,19 @@ impl ChosenPlugin {
     fn replace(&self, folder: Option<PathBuf>) -> Option<PathBuf> {
         let mut chosen = self.0.lock().unwrap_or_else(|error| error.into_inner());
         std::mem::replace(&mut chosen, folder)
+    }
+}
+
+/// The search for PCs in progress.
+#[derive(Default)]
+pub struct Search(std::sync::Mutex<Option<JoinHandle<()>>>);
+
+impl Search {
+    fn replace(&self, task: Option<JoinHandle<()>>) {
+        let mut current = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(old) = std::mem::replace(&mut *current, task) {
+            old.abort();
+        }
     }
 }
 
@@ -70,6 +86,17 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         restore_game_file,
         start_simulation,
         stop_simulation,
+        set_active_game,
+        name_this_pc,
+        open_to_pcs,
+        show_code,
+        hide_code,
+        link_pc,
+        allow_pc,
+        rename_pc,
+        move_pc,
+        forget_pc,
+        search_pcs,
     ]
 }
 
@@ -268,6 +295,104 @@ async fn start_simulation(backend: Shared<'_>, simulation: Simulation) -> Result
 #[tauri::command]
 async fn stop_simulation(backend: Shared<'_>) -> Result<(), Problem> {
     backend.stop_simulation().await;
+    Ok(())
+}
+
+/// Chooses the game that the app shows and that plugins receive.
+#[tauri::command]
+async fn set_active_game(backend: Shared<'_>, source: SourceId) -> Result<(), Problem> {
+    backend.core.set_active(source);
+    Ok(())
+}
+
+#[tauri::command]
+async fn name_this_pc(backend: Shared<'_>, name: String) -> Result<(), Problem> {
+    backend.link(async |link| link.set_name(&name)).await
+}
+
+/// Lets other PCs reach this one, or closes the door.
+#[tauri::command]
+async fn open_to_pcs(backend: Shared<'_>, reach: Option<Reach>) -> Result<(), Problem> {
+    let listening = reach.map(Into::into);
+    backend.link(async |link| link.listen(listening)).await
+}
+
+#[tauri::command]
+async fn show_code(backend: Shared<'_>, allowed: Allowed) -> Result<(), Problem> {
+    backend
+        .link(async |link| link.open_pairing(allowed.into()))
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn hide_code(backend: Shared<'_>) -> Result<(), Problem> {
+    backend
+        .link(async |link| {
+            link.close_pairing();
+            Ok::<_, Problem>(())
+        })
+        .await
+}
+
+#[tauri::command]
+async fn link_pc(
+    backend: Shared<'_>,
+    address: String,
+    code: String,
+    allowed: Allowed,
+) -> Result<(), Problem> {
+    backend
+        .link(async |link| link.pair(&address, &code, allowed.into()).await)
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn allow_pc(backend: Shared<'_>, pc: PeerId, allowed: Allowed) -> Result<(), Problem> {
+    backend
+        .link(async |link| link.set_permissions(&pc, allowed.into()))
+        .await
+}
+
+#[tauri::command]
+async fn rename_pc(backend: Shared<'_>, pc: PeerId, name: String) -> Result<(), Problem> {
+    backend.link(async |link| link.rename(&pc, &name)).await
+}
+
+#[tauri::command]
+async fn move_pc(backend: Shared<'_>, pc: PeerId, address: Option<String>) -> Result<(), Problem> {
+    backend
+        .link(async |link| link.set_address(&pc, address.as_deref()))
+        .await
+}
+
+#[tauri::command]
+async fn forget_pc(backend: Shared<'_>, pc: PeerId) -> Result<(), Problem> {
+    backend.link(async |link| link.forget(&pc)).await
+}
+
+/// Looks for PCs on the same network, until told to stop.
+#[tauri::command]
+async fn search_pcs(
+    app: AppHandle,
+    backend: Shared<'_>,
+    search: State<'_, Search>,
+    active: bool,
+) -> Result<(), Problem> {
+    search.replace(None);
+    if !active {
+        return Ok(());
+    }
+    let mut discovery = backend
+        .link(async |link| link.discover().map_err(other))
+        .await?;
+    search.replace(Some(tokio::spawn(async move {
+        while let Some(found) = discovery.next().await {
+            let nearby = found.into_iter().filter_map(NearbyPc::read).collect();
+            window::send_nearby(&app, nearby);
+        }
+    })));
     Ok(())
 }
 

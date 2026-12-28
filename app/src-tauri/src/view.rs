@@ -1,11 +1,16 @@
 //! What the interface receives.
 
-use bakingcore::model::{GameEvent, GameState};
+use bakingcore::model::{GameEvent, GameState, SourceInfo};
 use bakingcore_api::manifest::{Manifest, PageKind};
 use bakingcore_host::{Block, Package, PluginInfo, Status};
 use serde::{Deserialize, Serialize};
 
-use crate::{journal::Entry, problem::Problem, settings::Settings};
+use crate::{
+    journal::Entry,
+    pcs::{NearbyPc, Pcs},
+    problem::Problem,
+    settings::Settings,
+};
 
 /// Everything the interface shows when it opens.
 #[derive(Debug, Clone, Serialize)]
@@ -18,6 +23,10 @@ pub struct Overview {
     pub problem: Option<Problem>,
     pub settings: Settings,
     pub game: GameState,
+    /// The games that can be followed, here and on other PCs.
+    pub sources: Vec<SourceInfo>,
+    /// Absent if the app could not start.
+    pub pcs: Option<Pcs>,
     pub simulation: Option<Simulation>,
     /// Matches that can be simulated.
     pub scenarios: Vec<String>,
@@ -33,6 +42,10 @@ pub enum News {
     Game(GameState),
     Event(GameEvent),
     Plugins(Vec<PluginView>),
+    Sources(Vec<SourceInfo>),
+    Pcs(Option<Pcs>),
+    /// PCs found on the network during a search.
+    Nearby(Vec<NearbyPc>),
     Journal(Vec<Entry>),
     /// A page saved a file in the downloads folder, or failed to.
     Downloaded(bool),

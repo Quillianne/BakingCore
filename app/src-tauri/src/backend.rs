@@ -11,12 +11,14 @@ use bakingcore::{
 };
 use bakingcore_api::names::Name;
 use bakingcore_host::{Host, HostOptions};
+use bakingcore_link::Link;
 use bakingcore_simulator::{BUILT_IN, Options, Program, Scenario, Simulator};
 use tokio::sync::{RwLock, watch};
 
 use crate::{
     game::{self, Installation},
     journal::Journal,
+    pcs::{self, Pcs},
     problem::{Code, Problem},
     settings::Settings,
     view::{Overview, PluginView, Simulation},
@@ -27,9 +29,12 @@ pub struct Backend {
     pub journal: Journal,
     /// Counts what may change the list of plugins.
     pub plugin_changes: watch::Sender<u64>,
+    /// Counts what may change the list of PCs.
+    pub pc_changes: watch::Sender<u64>,
     options: HostOptions,
     /// Written only to start and stop.
     host: RwLock<Result<Host, Problem>>,
+    link: RwLock<Result<Link, Problem>>,
     settings: Mutex<Settings>,
     /// Held while the followed game changes, so that two changes never mix.
     simulator: tokio::sync::Mutex<Option<(Simulator, Simulation)>>,
@@ -46,37 +51,53 @@ impl Backend {
             core: Core::new(),
             journal,
             plugin_changes: watch::Sender::default(),
+            pc_changes: watch::Sender::default(),
             options,
-            host: RwLock::new(Err(Problem::new(Code::NotStarted, "the app is starting"))),
+            host: RwLock::new(Err(starting())),
+            link: RwLock::new(Err(starting())),
             settings: Mutex::new(settings),
             simulator: tokio::sync::Mutex::default(),
         }
     }
 
-    /// Follows the game and starts the plugins. Can be tried again when it
-    /// failed.
+    /// Follows the game, starts the plugins and connects to other PCs. Can be
+    /// tried again when it failed.
     pub async fn start(&self) {
-        if self.core.active().is_none() {
+        if self.core.state(&SourceId::local()).is_none() {
             self.follow(game::address(self.settings().game_folder.as_deref()));
         }
         let mut host = self.host.write().await;
-        if host.is_ok() {
-            return;
+        if host.is_err() {
+            *host = Host::start(self.core.clone(), self.options.clone())
+                .await
+                .map_err(Problem::from);
+            match &*host {
+                Ok(host) => forward(host.changes(), &self.plugin_changes),
+                Err(problem) => tracing::error!(detail = problem.detail, "plugins cannot start"),
+            }
         }
-        *host = Host::start(self.core.clone(), self.options.clone())
-            .await
-            .map_err(Problem::from);
-        match &*host {
-            Ok(host) => self.forward_plugin_changes(host),
-            Err(problem) => tracing::error!(detail = problem.detail, "plugins cannot start"),
+        let mut link = self.link.write().await;
+        if link.is_err() {
+            *link =
+                Link::start(self.core.clone(), &self.options.data_folder).map_err(Problem::from);
+            match &*link {
+                Ok(link) => forward(link.changes(), &self.pc_changes),
+                Err(problem) => {
+                    tracing::error!(detail = problem.detail, "other PCs cannot be linked");
+                }
+            }
         }
     }
 
     pub async fn stop(&self) {
-        let stopped = Err(Problem::new(Code::NotStarted, "the app is closing"));
-        let host = std::mem::replace(&mut *self.host.write().await, stopped);
+        let closing = || Problem::new(Code::NotStarted, "the app is closing");
+        let host = std::mem::replace(&mut *self.host.write().await, Err(closing()));
         if let Ok(host) = host {
             host.stop().await;
+        }
+        let link = std::mem::replace(&mut *self.link.write().await, Err(closing()));
+        if let Ok(link) = link {
+            link.stop().await;
         }
     }
 
@@ -87,6 +108,8 @@ impl Backend {
             problem: self.host.read().await.as_ref().err().cloned(),
             settings: self.settings(),
             game: self.game(),
+            sources: self.core.sources(),
+            pcs: self.pcs().await,
             simulation: self.simulation().await,
             scenarios: BUILT_IN.map(String::from).into(),
             plugins: self.plugins().await,
@@ -135,8 +158,25 @@ impl Backend {
             .map(|plugin| plugin.folder)
     }
 
+    /// Runs an action on the link with other PCs, provided it started.
+    pub async fn link<T, E: Into<Problem>>(
+        &self,
+        action: impl AsyncFnOnce(&Link) -> Result<T, E>,
+    ) -> Result<T, Problem> {
+        match &*self.link.read().await {
+            Ok(link) => action(link).await.map_err(Into::into),
+            Err(problem) => Err(problem.clone()),
+        }
+    }
+
+    pub async fn pcs(&self) -> Option<Pcs> {
+        self.link.read().await.as_ref().ok().map(pcs::describe)
+    }
+
+    /// The game shown to the user and given to plugins.
     pub fn game(&self) -> GameState {
-        let state = self.core.state(&SourceId::local());
+        let active = self.core.active();
+        let state = active.and_then(|active| self.core.state(&active));
         state.map(|state| (*state).clone()).unwrap_or_default()
     }
 
@@ -168,6 +208,8 @@ impl Backend {
             tcp_port: Some(simulator.tcp_port()),
             ..GameAddress::default()
         });
+        // Even if the game of another PC was chosen.
+        self.core.set_active(SourceId::local());
         *current = Some((simulator, simulation));
         Ok(())
     }
@@ -215,25 +257,32 @@ impl Backend {
         Ok(result)
     }
 
-    /// Plugins see a single game, wherever it comes from.
+    /// Changes where the game of this PC is, whether or not it is the active one.
     fn follow(&self, address: GameAddress) {
+        let active = self.core.active();
         self.core.unfollow(&SourceId::local());
         if let Err(error) = self.core.follow(SourceId::local(), address) {
             tracing::error!(%error, "the game cannot be followed");
         }
+        if let Some(active) = active {
+            self.core.set_active(active);
+        }
     }
+}
 
-    fn forward_plugin_changes(&self, host: &Host) {
-        let mut changes = host.changes();
-        let sender = self.plugin_changes.clone();
-        sender.send_modify(|count| *count += 1);
-        // Ends with the host.
-        tokio::spawn(async move {
-            while changes.changed().await.is_ok() {
-                sender.send_modify(|count| *count += 1);
-            }
-        });
-    }
+fn starting() -> Problem {
+    Problem::new(Code::NotStarted, "the app is starting")
+}
+
+/// Repeats changes to those who wait since before the start.
+fn forward(mut changes: watch::Receiver<u64>, to: &watch::Sender<u64>) {
+    let to = to.clone();
+    to.send_modify(|count| *count += 1);
+    tokio::spawn(async move {
+        while changes.changed().await.is_ok() {
+            to.send_modify(|count| *count += 1);
+        }
+    });
 }
 
 fn settings_file(options: &HostOptions) -> PathBuf {
@@ -248,7 +297,9 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
-    use crate::view::StatusView;
+    use bakingcore_link::{Listening, Network, Permissions};
+
+    use crate::{pcs::PcStatus, view::StatusView};
 
     fn backend(folder: &Path) -> Backend {
         let options = HostOptions {
@@ -294,6 +345,85 @@ mod tests {
         assert_eq!(backend.game(), GameState::default());
         assert_eq!(backend.simulation().await, None);
         backend.stop().await;
+    }
+
+    #[tokio::test]
+    async fn keeps_the_chosen_pc_when_the_game_here_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let backend = backend(folder.path());
+        backend.start().await;
+        let other = SourceId("other".into());
+        let _feed = backend.core.feed(other.clone(), "Gaming PC").unwrap();
+        backend.core.set_active(other.clone());
+        backend.follow(GameAddress::default());
+        assert_eq!(backend.core.active(), Some(other.clone()));
+
+        let simulation = Simulation {
+            scenario: "player".into(),
+            speed: 1.0,
+        };
+        backend.start_simulation(simulation).await.unwrap();
+        assert_eq!(backend.core.active(), Some(SourceId::local()));
+        backend.core.set_active(other.clone());
+        backend.stop_simulation().await;
+        assert_eq!(backend.core.active(), Some(other));
+        backend.stop().await;
+    }
+
+    #[tokio::test]
+    async fn links_two_pcs() {
+        let folders = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+        let [home, away] = folders.each_ref().map(|folder| backend(folder.path()));
+        home.start().await;
+        away.start().await;
+        let listening = Listening {
+            network: Network::Address([127, 0, 0, 1].into()),
+            port: 0,
+        };
+        let mut changes = home.pc_changes.subscribe();
+        home.link(async |link| link.listen(Some(listening)))
+            .await
+            .unwrap();
+        while home.pcs().await.unwrap().addresses.is_empty() {
+            changes.changed().await.unwrap();
+        }
+        let address = home.pcs().await.unwrap().addresses[0].clone();
+
+        let share = Permissions {
+            share_game: true,
+            ..Permissions::default()
+        };
+        let follow = Permissions {
+            follow_game: true,
+            ..Permissions::default()
+        };
+        let refused = away
+            .link(async |link| link.pair(&address, "0000-0000", follow).await)
+            .await;
+        assert_eq!(refused.unwrap_err().code, Code::PcNotPairing);
+        home.link(async |link| link.open_pairing(share))
+            .await
+            .unwrap();
+        let code = home.pcs().await.unwrap().code.unwrap().code;
+        away.link(async |link| link.pair(&address, &code, follow).await)
+            .await
+            .unwrap();
+
+        let mut changes = away.pc_changes.subscribe();
+        let connected = async {
+            loop {
+                let pc = away.pcs().await.unwrap().linked.remove(0);
+                if pc.status == (PcStatus::Connected { shares_game: true }) {
+                    return pc;
+                }
+                changes.changed().await.unwrap();
+            }
+        };
+        let pc = timeout(Duration::from_secs(10), connected).await.unwrap();
+        assert!(pc.allowed.follow_game && !pc.allowed.share_game);
+        assert_eq!(away.overview().await.sources.len(), 2);
+        home.stop().await;
+        away.stop().await;
     }
 
     #[tokio::test]

@@ -27,6 +27,17 @@
     "allow-enable-game-api",
     "allow-restore-game-file",
     "allow-start-simulation",
-    "allow-stop-simulation"
+    "allow-stop-simulation",
+    "allow-set-active-game",
+    "allow-name-this-pc",
+    "allow-open-to-pcs",
+    "allow-show-code",
+    "allow-hide-code",
+    "allow-link-pc",
+    "allow-allow-pc",
+    "allow-rename-pc",
+    "allow-move-pc",
+    "allow-forget-pc",
+    "allow-search-pcs"
   ]
 }

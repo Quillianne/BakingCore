@@ -463,6 +463,7 @@ dependencies = [
  "bakingcore",
  "bakingcore-api",
  "bakingcore-host",
+ "bakingcore-link",
  "bakingcore-simulator",
  "serde",
  "serde_json",

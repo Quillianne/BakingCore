@@ -33,6 +33,15 @@ pub enum Code {
     NotTheGame,
     /// There is no original file to put back.
     NoBackup,
+    /// This is not the address of a PC.
+    PcAddress,
+    PcUnreachable,
+    /// The other PC shows no code.
+    PcNotPairing,
+    PcCodeRefused,
+    /// The address is the one of this PC.
+    PcItself,
+    PcVersion,
     /// A file cannot be read or written.
     File,
     Other,
