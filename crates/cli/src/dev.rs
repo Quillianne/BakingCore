@@ -9,7 +9,7 @@ use std::{
 use anyhow::Context;
 use bakingcore::{Core, GameAddress, model::SourceId};
 use bakingcore_api::{manifest::PageKind, names::Name};
-use bakingcore_host::{DEFAULT_PORT, Host, HostOptions, Status};
+use bakingcore_host::{DEFAULT_PORT, Host, HostOptions, ShortcutId, Status};
 use bakingcore_simulator::{Options, Program, Simulator};
 use clap::Args;
 use notify::{EventKind, RecursiveMode, Watcher};
@@ -97,6 +97,8 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
         plugins.insert(folder, id);
     }
     println!("Watching for changes. Press Ctrl+C to stop.");
+    show_shortcuts(&host);
+    let mut typed = typed_lines();
 
     let mut news = host.changes();
     let mut shown = BTreeMap::new();
@@ -124,12 +126,56 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
                     }
                 }
             }
+            Some(line) = typed.recv() => press(&host, line.trim()),
             stopped = &mut stop => {
                 host.stop().await;
                 return Ok(stopped?);
             }
         }
     }
+}
+
+/// Only the app listens to the keyboard, so shortcuts are typed here.
+fn show_shortcuts(host: &Host) {
+    for plugin in host.plugins() {
+        for shortcut in plugin.shortcuts {
+            println!(
+                "Shortcut \"{}\": type {}/{} to press it",
+                shortcut.title, plugin.manifest.id, shortcut.name
+            );
+        }
+    }
+}
+
+fn press(host: &Host, line: &str) {
+    if line.is_empty() {
+        return;
+    }
+    let id = line.split_once('/').and_then(|(plugin, shortcut)| {
+        Some(ShortcutId {
+            plugin: plugin.parse().ok()?,
+            shortcut: shortcut.into(),
+        })
+    });
+    match id.map(|id| host.press_shortcut(id)) {
+        Some(Ok(())) => println!("{line} pressed"),
+        Some(Err(error)) => println!("{error}"),
+        None => println!("`{line}` is not a shortcut, such as author.plugin/pause"),
+    }
+}
+
+/// In a thread of its own, since nothing can stop a program from waiting for
+/// the next line.
+fn typed_lines() -> mpsc::UnboundedReceiver<String> {
+    let (sender, lines) = mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            if sender.send(line).is_err() {
+                return;
+            }
+        }
+    });
+    lines
 }
 
 /// The plugin a file belongs to, unless it is one that does not matter.
