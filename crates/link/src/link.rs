@@ -198,6 +198,8 @@ pub(crate) struct Session {
     dialed: bool,
     address: SocketAddr,
     close: Arc<Notify>,
+    /// The other PC has said what it allows.
+    pub(crate) ready: bool,
     pub(crate) shares_game: bool,
     pub(crate) accepts_commands: bool,
 }
@@ -398,7 +400,7 @@ impl Link {
         peers
             .map(|saved| {
                 let live = state.peers.get(&saved.id);
-                let status = match live.and_then(|live| live.session.as_ref()) {
+                let status = match live.and_then(|live| live.session.as_ref().filter(|s| s.ready)) {
                     Some(session) => PeerStatus::Connected {
                         address: session.address,
                         shares_game: session.shares_game,
@@ -651,6 +653,7 @@ impl Shared {
             dialed,
             address,
             close: Arc::clone(&close),
+            ready: false,
             shares_game: false,
             accepts_commands: false,
         });
