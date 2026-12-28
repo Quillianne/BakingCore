@@ -1,7 +1,7 @@
 <script lang="ts">
   import Empty from "../components/Empty.svelte";
   import { api } from "../lib/api";
-  import { app } from "../lib/app.svelte";
+  import { app, type SceneToEdit, type View } from "../lib/app.svelte";
 
   interface Opened {
     key: string;
@@ -11,6 +11,8 @@
 
   /** Panels stay open behind the others, so that no work is lost. */
   let opened = $state.raw<Opened[]>([]);
+  /** The last view that asked for a scene, so that it is opened only once. */
+  let answered: View | undefined;
 
   const wanted = $derived(app.view.name === "panel" ? app.view : null);
   const current = $derived(wanted && `${wanted.plugin}/${wanted.page}`);
@@ -18,18 +20,29 @@
     new Map(app.panels.map((panel) => [`${panel.plugin.details.id}/${panel.page.name}`, panel])),
   );
 
-  /** Tells the page which language the user chose. The theme follows by itself. */
-  async function address(plugin: string, page: string): Promise<string> {
+  /**
+   * Tells the page which language the user chose, and which scene to edit. The
+   * theme follows by itself.
+   */
+  async function address(plugin: string, page: string, edit?: SceneToEdit): Promise<string> {
     const url = new URL(await api.panelUrl(plugin, page));
     url.searchParams.set("language", app.locale);
+    if (edit) {
+      url.searchParams.set("edit", edit.page);
+      if (edit.variant !== null) url.searchParams.set("variant", edit.variant);
+    }
     return url.href;
   }
 
   $effect(() => {
-    const kept = opened.filter(({ key }) => available.has(key));
+    let kept = opened.filter(({ key }) => available.has(key));
     const panel = current ? available.get(current) : undefined;
-    if (current && panel && !kept.some(({ key }) => key === current)) {
-      const url = address(panel.plugin.details.id, panel.page.name);
+    const edit = wanted && wanted !== answered ? wanted.edit : undefined;
+    // The page only reads its address when it loads.
+    if (panel && edit) kept = kept.filter(({ key }) => key !== current);
+    if (wanted && current && panel && !kept.some(({ key }) => key === current)) {
+      answered = wanted;
+      const url = address(panel.plugin.details.id, panel.page.name, edit);
       kept.push({ key: current, title: panel.page.title, url });
     }
     const same = kept.length === opened.length && kept.every((one, i) => one === opened[i]);
