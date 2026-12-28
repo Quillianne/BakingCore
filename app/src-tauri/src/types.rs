@@ -38,6 +38,7 @@ fn the_interface_has_the_same_types() {
         UseView,
         PageView,
         PageKindView,
+        VariantView,
         PluginView,
         StatusView,
         Entry,

@@ -7,7 +7,7 @@
   import PluginTrouble from "../components/PluginTrouble.svelte";
   import SceneRow from "../components/SceneRow.svelte";
   import { api } from "../lib/api";
-  import { app, isActive } from "../lib/app.svelte";
+  import { app, isActive, scenesOf } from "../lib/app.svelte";
   import type { PluginView } from "../lib/types";
 
   let { plugin }: { plugin: PluginView } = $props();
@@ -17,7 +17,7 @@
   const details = $derived(plugin.details);
   const id = $derived(details.id);
   const panels = $derived(details.pages.filter((page) => page.kind === "panel"));
-  const scenes = $derived(details.pages.filter((page) => page.kind === "scene"));
+  const scenes = $derived(scenesOf(plugin));
 
   const reload = () =>
     app.attempt(async () => {
@@ -78,7 +78,7 @@
 {#if isActive(plugin) && scenes.length > 0}
   <section class="card stack">
     <h2>{t.scenes}</h2>
-    {#each scenes as page (page.name)}<SceneRow {plugin} {page} />{/each}
+    {#each scenes as scene (scene.key)}<SceneRow {scene} />{/each}
   </section>
 {/if}
 

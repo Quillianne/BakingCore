@@ -197,9 +197,14 @@ async fn panel_url(backend: Shared<'_>, plugin: Name, page: String) -> Result<St
 }
 
 #[tauri::command]
-async fn scene_url(backend: Shared<'_>, plugin: Name, page: String) -> Result<String, Problem> {
+async fn scene_url(
+    backend: Shared<'_>,
+    plugin: Name,
+    page: String,
+    variant: Option<String>,
+) -> Result<String, Problem> {
     backend
-        .host(async |host| host.scene_url(&plugin, &page))
+        .host(async |host| host.scene_url(&plugin, &page, variant.as_deref()))
         .await
 }
 
@@ -208,9 +213,10 @@ async fn renew_scene_url(
     backend: Shared<'_>,
     plugin: Name,
     page: String,
+    variant: Option<String>,
 ) -> Result<String, Problem> {
     backend
-        .host(async |host| host.renew_scene_url(&plugin, &page))
+        .host(async |host| host.renew_scene_url(&plugin, &page, variant.as_deref()))
         .await
 }
 

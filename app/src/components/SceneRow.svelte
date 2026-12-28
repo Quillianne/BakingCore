@@ -1,21 +1,19 @@
 <script lang="ts">
   import { api } from "../lib/api";
-  import { app } from "../lib/app.svelte";
-  import type { PageView, PluginView } from "../lib/types";
+  import { app, type Scene } from "../lib/app.svelte";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
 
   interface Props {
-    plugin: PluginView;
-    page: PageView;
+    scene: Scene;
     /** Says which plugin it comes from. */
     source?: boolean;
   }
-  let { plugin, page, source = false }: Props = $props();
+  let { scene, source = false }: Props = $props();
 
   let renewing = $state(false);
   const t = $derived(app.t.overlays);
-  const id = $derived(plugin.details.id);
+  const id = $derived(scene.plugin.details.id);
 
   // The address is never shown, since the screen may be on stream.
   async function copy(address: Promise<string>, message: string) {
@@ -28,11 +26,11 @@
 
 <div class="scene">
   <div class="name">
-    <strong>{page.title}</strong>
-    {#if source}<span class="soft">{t.from(plugin.details.name)}</span>{/if}
+    <strong>{scene.title}</strong>
+    {#if source}<span class="soft">{t.from(scene.plugin.details.name)}</span>{/if}
   </div>
   <button class="button quiet" onclick={() => (renewing = true)}>{t.renew}</button>
-  <button class="button" onclick={() => copy(api.sceneUrl(id, page.name), t.copied)}>
+  <button class="button" onclick={() => copy(api.sceneUrl(id, scene.page, scene.variant), t.copied)}>
     <Icon name="copy" size={16} />{t.copy}
   </button>
 </div>
@@ -41,7 +39,7 @@
   <Dialog
     title={t.renewTitle}
     confirm={t.renew}
-    onconfirm={() => copy(api.renewSceneUrl(id, page.name), t.renewed)}
+    onconfirm={() => copy(api.renewSceneUrl(id, scene.page, scene.variant), t.renewed)}
     onclose={() => (renewing = false)}
   >
     <p>{t.renewText}</p>

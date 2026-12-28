@@ -10,8 +10,8 @@
 {#if app.scenes.length > 0}
   <p class="soft">{t.intro}</p>
   <section class="card stack">
-    {#each app.scenes as { plugin, page } (`${plugin.details.id}/${page.name}`)}
-      <SceneRow {plugin} {page} source />
+    {#each app.scenes as scene (scene.key)}
+      <SceneRow {scene} source />
     {/each}
   </section>
 {:else}

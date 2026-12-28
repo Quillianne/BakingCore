@@ -43,9 +43,16 @@ export type Access = { what: string, why: string, };
 
 export type UseView = { contract: string, version: string, optional: boolean, };
 
-export type PageView = { name: string, title: string, kind: PageKindView, };
+export type PageView = { name: string, title: string, kind: PageKindView, 
+/**
+ * What the user made of a scene, in an editor for example. These are what
+ * to offer for OBS, rather than the scene itself.
+ */
+variants: Array<VariantView>, };
 
 export type PageKindView = "panel" | "scene";
+
+export type VariantView = { id: string, title: string, };
 
 export type PluginView = { details: PluginDetails, enabled: boolean, status: StatusView, 
 /**

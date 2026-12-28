@@ -24,6 +24,15 @@ export interface PageOfPlugin {
   page: PageView;
 }
 
+/** What can be shown in OBS: a page, or one of the scenes the user made with it. */
+export interface Scene {
+  key: string;
+  plugin: PluginView;
+  page: string;
+  variant: string | null;
+  title: string;
+}
+
 export interface FeedItem {
   number: number;
   event: GameEvent;
@@ -71,7 +80,7 @@ class App {
   readonly t: Texts = $derived(this.locale === "fr" ? fr : en);
 
   readonly panels = $derived(this.#pages("panel"));
-  readonly scenes = $derived(this.#pages("scene"));
+  readonly scenes = $derived(this.plugins.filter(isActive).flatMap(scenesOf));
 
   #noticeTimer: ReturnType<typeof setTimeout> | undefined;
   #events = 0;
@@ -194,6 +203,22 @@ class App {
 
 export function isActive(plugin: PluginView): boolean {
   return !["disabled", "missing", "conflict", "wrongSystem"].includes(plugin.status.type);
+}
+
+export function scenesOf(plugin: PluginView): Scene[] {
+  return plugin.details.pages
+    .filter((page) => page.kind === "scene")
+    .flatMap((page) => {
+      const key = `${plugin.details.id}/${page.name}`;
+      const scene: Scene = { key, plugin, page: page.name, variant: null, title: page.title };
+      if (page.variants.length === 0) return [scene];
+      return page.variants.map(({ id, title }) => ({
+        ...scene,
+        key: `${key}/${id}`,
+        variant: id,
+        title,
+      }));
+    });
 }
 
 export const app = new App();

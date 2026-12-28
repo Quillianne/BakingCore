@@ -88,6 +88,17 @@ pub struct PageView {
     pub name: String,
     pub title: String,
     pub kind: PageKindView,
+    /// What the user made of a scene, in an editor for example. These are what
+    /// to offer for OBS, rather than the scene itself.
+    pub variants: Vec<VariantView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct VariantView {
+    pub id: String,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -174,6 +185,7 @@ impl From<&Manifest> for PluginDetails {
                         PageKind::Panel => PageKindView::Panel,
                         PageKind::Scene => PageKindView::Scene,
                     },
+                    variants: Vec::new(),
                 })
                 .collect(),
             uses: manifest
@@ -190,9 +202,20 @@ impl From<&Manifest> for PluginDetails {
 }
 
 impl From<PluginInfo> for PluginView {
-    fn from(plugin: PluginInfo) -> Self {
+    fn from(mut plugin: PluginInfo) -> Self {
+        let mut details = PluginDetails::from(&plugin.manifest);
+        for page in &mut details.pages {
+            let variants = plugin.variants.remove(&page.name).unwrap_or_default();
+            page.variants = variants
+                .into_iter()
+                .map(|variant| VariantView {
+                    id: variant.id,
+                    title: variant.title,
+                })
+                .collect();
+        }
         Self {
-            details: (&plugin.manifest).into(),
+            details,
             enabled: plugin.enabled,
             status: plugin.status.into(),
             problems: plugin.problems,

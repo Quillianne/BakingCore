@@ -27,9 +27,10 @@ export const api = {
   choosePlugin: (title: string) => invoke<PluginDetails | null>("choose_plugin", { title }),
   installChosenPlugin: (plugin: string) => invoke<void>("install_chosen_plugin", { plugin }),
   panelUrl: (plugin: string, page: string) => invoke<string>("panel_url", { plugin, page }),
-  sceneUrl: (plugin: string, page: string) => invoke<string>("scene_url", { plugin, page }),
-  renewSceneUrl: (plugin: string, page: string) =>
-    invoke<string>("renew_scene_url", { plugin, page }),
+  sceneUrl: (plugin: string, page: string, variant: string | null) =>
+    invoke<string>("scene_url", { plugin, page, variant }),
+  renewSceneUrl: (plugin: string, page: string, variant: string | null) =>
+    invoke<string>("renew_scene_url", { plugin, page, variant }),
 
   gameInstallations: () => invoke<Installation[]>("game_installations"),
   chooseGameFolder: (title: string) => invoke<Installation[]>("choose_game_folder", { title }),
