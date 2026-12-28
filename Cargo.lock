@@ -476,6 +476,7 @@ version = "0.1.0"
 dependencies = [
  "bakingcore",
  "bakingcore-api",
+ "bakingcore-catalog",
  "bakingcore-host",
  "bakingcore-link",
  "bakingcore-simulator",
