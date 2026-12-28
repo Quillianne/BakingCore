@@ -2,6 +2,7 @@ use std::{
     fs::File,
     io::{BufWriter, Write, stdout},
     path::PathBuf,
+    pin::pin,
     time::Duration,
 };
 
@@ -45,10 +46,12 @@ pub async fn watch(arguments: Watch) -> anyhow::Result<()> {
     }
 
     let mut output = stdout();
+    // Created once, so that a signal that comes during other work is not lost.
+    let mut stop = pin!(tokio::signal::ctrl_c());
     loop {
         let update = tokio::select! {
             update = updates.next() => update,
-            stopped = tokio::signal::ctrl_c() => return Ok(stopped?),
+            stopped = &mut stop => return Ok(stopped?),
         };
         let line = match update {
             None => return Ok(()),
@@ -192,6 +195,8 @@ pub async fn record(arguments: Record) -> anyhow::Result<()> {
     let mut start = None;
     let mut count = 0_u64;
     let mut saves = tokio::time::interval(Duration::from_secs(1));
+    // Created once, so that a signal that comes during other work is not lost.
+    let mut stop = pin!(tokio::signal::ctrl_c());
     loop {
         let update = tokio::select! {
             update = updates.next() => update,
@@ -199,7 +204,7 @@ pub async fn record(arguments: Record) -> anyhow::Result<()> {
                 recording.flush()?;
                 continue;
             }
-            stopped = tokio::signal::ctrl_c() => {
+            stopped = &mut stop => {
                 stopped?;
                 break;
             }
