@@ -1,0 +1,303 @@
+use bakingcore::{
+    Tracker,
+    model::{EventKind, LeaveReason, Missing, Perspective, Phase, Reading},
+};
+use bakingcore_protocol::{Message, RawMessage};
+use serde_json::{Value, json};
+
+/// Feeds a tracker, one message every 10 ms.
+struct Game {
+    tracker: Tracker,
+    now: u64,
+    guid: Option<&'static str>,
+}
+
+impl Game {
+    fn new(guid: Option<&'static str>) -> Self {
+        let mut tracker = Tracker::default();
+        tracker.connected(0);
+        tracker.take_events();
+        Self {
+            tracker,
+            now: 1_000,
+            guid,
+        }
+    }
+
+    fn send(&mut self, event: &str, mut data: Value) -> Vec<EventKind> {
+        if let Some(guid) = self.guid {
+            data["MatchGuid"] = guid.into();
+        }
+        self.now += 10;
+        let message = Message::decode(&RawMessage::new(event, data)).unwrap();
+        self.tracker.apply(&message, self.now);
+        self.events()
+    }
+
+    fn events(&mut self) -> Vec<EventKind> {
+        let events = self.tracker.take_events();
+        events.into_iter().map(|event| event.kind).collect()
+    }
+
+    fn state(&mut self, players: Value, replay: bool) -> Vec<EventKind> {
+        self.send(
+            "UpdateState",
+            json!({
+                "Players": players,
+                "Game": {
+                    "Teams": [
+                        { "Name": "Blue", "TeamNum": 0, "Score": 1, "ColorPrimary": "1873FF" },
+                        { "Name": "Orange", "TeamNum": 1, "Score": 0, "ColorPrimary": "C26418" }
+                    ],
+                    "TimeSeconds": 182, "Ball": { "Speed": 52.5, "TeamNum": 255 },
+                    "bReplay": replay, "Arena": "cs_p",
+                    "bHasTarget": true, "Target": { "Name": "Me", "Shortcut": 1, "TeamNum": 0 }
+                }
+            }),
+        )
+    }
+
+    fn current(&self) -> &bakingcore::model::Match {
+        self.tracker.state().current.as_ref().expect("a match")
+    }
+}
+
+fn goal(scorer: Option<&str>) -> Value {
+    json!({
+        "GoalSpeed": if scorer.is_some() { 68.3 } else { 0.0 },
+        "GoalTime": 127,
+        "Scorer": { "Name": scorer.unwrap_or_default(), "Shortcut": i32::from(scorer.is_some()), "TeamNum": 0 },
+        "BallLastTouch": { "Player": { "Name": "Me", "Shortcut": 1, "TeamNum": 0 }, "Speed": 65.2 }
+    })
+}
+
+fn as_player() -> Value {
+    json!([
+        { "Name": "Me", "Shortcut": 1, "TeamNum": 0, "bHasCar": true, "Speed": 12.0 },
+        { "Name": "Mate", "Shortcut": 2, "TeamNum": 0 },
+        { "Name": "Rival", "Shortcut": 5, "TeamNum": 1 }
+    ])
+}
+
+fn as_spectator() -> Value {
+    json!([
+        { "Name": "A", "Shortcut": 1, "TeamNum": 0, "bHasCar": true, "Boost": 40 },
+        { "Name": "B", "Shortcut": 5, "TeamNum": 1, "bHasCar": true, "bDemolished": true,
+          "Attacker": { "Name": "A", "Shortcut": 1, "TeamNum": 0 } },
+        { "Name": "C", "Shortcut": 6, "TeamNum": 1 }
+    ])
+}
+
+/// The order seen in a capture of the game: the goal comes again at the end of
+/// its replay, and no event frames the replay.
+#[test]
+fn a_goal_counts_once_even_without_replay_events() {
+    let mut game = Game::new(Some("A"));
+    game.state(as_spectator(), false);
+    assert!(matches!(
+        game.send("GoalScored", goal(Some("Me")))[..],
+        [EventKind::GoalScored(_)]
+    ));
+    assert_eq!(game.current().phase, Phase::Goal);
+
+    game.state(as_spectator(), false);
+    assert_eq!(
+        game.state(as_spectator(), true),
+        [EventKind::GoalReplayStarted]
+    );
+    assert_eq!(game.current().phase, Phase::GoalReplay);
+    assert!(matches!(
+        game.send("GoalScored", goal(None))[..],
+        [EventKind::GoalReplayed(_)]
+    ));
+    assert_eq!(
+        game.send("CountdownBegin", json!({})),
+        [EventKind::GoalReplayEnded, EventKind::CountdownStarted]
+    );
+    assert_eq!(game.state(as_spectator(), false), []);
+    assert_eq!(
+        game.send("RoundStarted", json!({})),
+        [EventKind::RoundStarted]
+    );
+}
+
+/// States arrive on their own schedule, so the flag they carry can be behind
+/// the events that announce the same change.
+#[test]
+fn a_late_state_does_not_undo_a_replay_event() {
+    let mut game = Game::new(Some("A"));
+    game.state(as_player(), false);
+    game.send("GoalScored", goal(Some("Me")));
+
+    assert_eq!(
+        game.send("GoalReplayStart", json!({})),
+        [EventKind::GoalReplayStarted]
+    );
+    assert_eq!(game.state(as_player(), false), []);
+    assert_eq!(game.state(as_player(), true), []);
+    assert_eq!(game.current().phase, Phase::GoalReplay);
+
+    assert!(matches!(
+        game.send("GoalScored", goal(Some("Me")))[..],
+        [EventKind::GoalReplayed(_)]
+    ));
+    assert_eq!(
+        game.send("GoalReplayEnd", json!({})),
+        [EventKind::GoalReplayEnded]
+    );
+    assert_eq!(game.state(as_player(), true), []);
+    assert_eq!(game.state(as_player(), false), []);
+    assert_eq!(game.current().phase, Phase::Countdown);
+}
+
+#[test]
+fn explains_why_a_car_is_missing() {
+    let mut game = Game::new(None);
+    game.state(as_player(), false);
+    let current = game.current();
+    assert_eq!(current.perspective, Perspective::Player);
+    assert_eq!(current.local_player, Some(1));
+    // The game leaves out a boost of zero.
+    assert_eq!(current.players[0].car.value().unwrap().boost, 0);
+    assert_eq!(current.players[2].car, Reading::Missing(Missing::Hidden));
+    assert_eq!(current.ball.team, None);
+
+    let mut game = Game::new(None);
+    game.state(as_spectator(), false);
+    let current = game.current();
+    assert_eq!(current.perspective, Perspective::Spectator);
+    assert_eq!(current.local_player, None);
+    let demolished = current.players[1].car.value().unwrap();
+    assert!(demolished.demolished);
+    assert_eq!(demolished.demolished_by.as_ref().unwrap().name, "A");
+    assert_eq!(current.players[2].car, Reading::Missing(Missing::NoCar));
+}
+
+#[test]
+fn follows_a_match_from_start_to_finish() {
+    let mut game = Game::new(Some("A"));
+    assert_eq!(
+        game.send("MatchCreated", json!({})),
+        [EventKind::MatchStarted]
+    );
+    assert!(!game.current().joined_in_progress);
+    assert_eq!(game.current().phase, Phase::Waiting);
+    game.send("MatchInitialized", json!({}));
+    game.send("CountdownBegin", json!({}));
+    game.send("RoundStarted", json!({}));
+    game.state(as_player(), false);
+    assert_eq!(
+        game.send("MatchEnded", json!({ "WinnerTeamNum": 0 })),
+        [EventKind::MatchEnded { winner: Some(0) }]
+    );
+    game.state(as_player(), false);
+    assert_eq!(game.current().phase, Phase::Ended);
+    game.send("PodiumStart", json!({}));
+    assert_eq!(
+        game.send("MatchDestroyed", json!({})),
+        [EventKind::MatchLeft {
+            reason: LeaveReason::Left
+        }]
+    );
+
+    // A state sent just before the end must not bring the match back.
+    assert_eq!(game.state(as_player(), false), []);
+    assert_eq!(game.tracker.state().current, None);
+}
+
+#[test]
+fn a_cancelled_match_has_no_winner() {
+    let mut game = Game::new(None);
+    game.state(as_player(), false);
+    assert_eq!(
+        game.send("MatchEnded", json!({ "WinnerTeamNum": -1 })),
+        [EventKind::MatchEnded { winner: None }]
+    );
+}
+
+#[test]
+fn notices_a_new_match_without_a_goodbye() {
+    let mut game = Game::new(Some("A"));
+    game.state(as_player(), false);
+    assert!(game.current().joined_in_progress);
+    game.guid = Some("B");
+    let replaced = EventKind::MatchLeft {
+        reason: LeaveReason::Replaced,
+    };
+    assert_eq!(
+        game.send("MatchCreated", json!({})),
+        [replaced.clone(), EventKind::MatchStarted]
+    );
+    assert_eq!(game.current().key, "B");
+
+    let mut offline = Game::new(None);
+    offline.state(as_player(), false);
+    assert_eq!(
+        offline.send("MatchCreated", json!({})),
+        [replaced, EventKind::MatchStarted]
+    );
+}
+
+#[test]
+fn keeps_an_online_match_through_a_short_cut() {
+    let mut game = Game::new(Some("A"));
+    game.state(as_player(), false);
+    game.tracker.disconnected(5_000);
+    assert!(!game.tracker.expire(6_000));
+    game.tracker.connected(7_000);
+    assert_eq!(
+        game.events(),
+        [EventKind::Disconnected, EventKind::Connected]
+    );
+    assert_eq!(game.state(as_player(), false), []);
+
+    game.tracker.disconnected(10_000);
+    assert!(game.tracker.expire(60_000));
+    assert_eq!(game.tracker.state().current, None);
+}
+
+#[test]
+fn nothing_counts_in_a_replay_file() {
+    let mut game = Game::new(None);
+    game.send(
+        "ReplayCreated",
+        json!({ "FileName": "final", "Date": "2026-01-01" }),
+    );
+    game.send("RoundStarted", json!({}));
+    game.state(as_spectator(), true);
+    assert_eq!(game.current().phase, Phase::Playing);
+    assert!(matches!(
+        game.send("GoalScored", goal(Some("Me")))[..],
+        [EventKind::GoalReplayed(_)]
+    ));
+}
+
+/// Plugins read this JSON, so its shape is part of the contract.
+#[test]
+fn writes_the_public_shape() {
+    let mut game = Game::new(Some("A"));
+    game.state(as_player(), false);
+    let state = serde_json::to_value(game.tracker.state()).unwrap();
+    assert_eq!(state["connection"], "connected");
+    assert_eq!(state["match"]["phase"], "playing");
+    assert_eq!(state["match"]["joinedInProgress"], true);
+    assert_eq!(state["match"]["teams"][0]["primaryColor"], "#1873FF");
+    assert_eq!(
+        state["match"]["players"][0]["car"]["value"]["onGround"],
+        false
+    );
+    assert_eq!(
+        state["match"]["players"][2]["car"],
+        json!({ "missing": "hidden" })
+    );
+
+    let message = RawMessage::new("GoalScored", goal(Some("Me")));
+    game.tracker
+        .apply(&Message::decode(&message).unwrap(), 2_000);
+    let event = serde_json::to_value(&game.tracker.take_events()[0]).unwrap();
+    assert_eq!(event["type"], "goalScored");
+    assert_eq!(event["inReplay"], false);
+    assert_eq!(event["matchKey"], "A");
+    assert_eq!(event["data"]["roundSeconds"], 127.0);
+    assert_eq!(event["data"]["scorer"]["name"], "Me");
+}
