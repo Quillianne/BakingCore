@@ -58,6 +58,16 @@ pub struct LoadedContract {
 
 impl Package {
     pub fn load(folder: &Path) -> Result<Self, PackageError> {
+        let package = Self::read(folder)?;
+        match package.missing_files().into_iter().next() {
+            Some(file) => Err(PackageError::MissingFile(file)),
+            None => Ok(package),
+        }
+    }
+
+    /// Reads the manifest and the contracts. The program and the pages may be
+    /// absent, since the source code of a plugin does not hold them.
+    pub fn read(folder: &Path) -> Result<Self, PackageError> {
         let folder = std::path::absolute(folder).map_err(|source| PackageError::Io {
             path: folder.to_owned(),
             source,
@@ -67,27 +77,6 @@ impl Package {
         manifest
             .validate()
             .map_err(|source| PackageError::Invalid { path, source })?;
-
-        // An executable for another system may well be absent.
-        let program = match &manifest.logic {
-            Some(Logic::Node(file)) => Some(file),
-            Some(Logic::Executable(programs)) => programs.current(),
-            None => None,
-        };
-        let pages = manifest
-            .pages
-            .values()
-            .map(|page| folder.join(manifest.web.as_str()).join(page.file.as_str()));
-        for file in program
-            .map(|file| folder.join(file.as_str()))
-            .into_iter()
-            .chain(pages)
-        {
-            if !file.is_file() {
-                return Err(PackageError::MissingFile(file));
-            }
-        }
-
         let contracts = manifest
             .provides
             .iter()
@@ -99,6 +88,25 @@ impl Package {
             contracts,
             load: 0,
         })
+    }
+
+    /// The program and the pages that are not there.
+    pub fn missing_files(&self) -> Vec<PathBuf> {
+        let manifest = &self.manifest;
+        // An executable for another system may well be absent.
+        let program = match &manifest.logic {
+            Some(Logic::Node(file)) => Some(file),
+            Some(Logic::Executable(programs)) => programs.current(),
+            None => None,
+        };
+        let web = self.folder.join(manifest.web.as_str());
+        let pages = manifest.pages.values();
+        program
+            .map(|file| self.folder.join(file.as_str()))
+            .into_iter()
+            .chain(pages.map(|page| web.join(page.file.as_str())))
+            .filter(|file| !file.is_file())
+            .collect()
     }
 }
 
