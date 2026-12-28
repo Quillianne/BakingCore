@@ -2,6 +2,7 @@
 
 mod host;
 mod package;
+mod pages;
 mod process;
 mod resolve;
 mod server;

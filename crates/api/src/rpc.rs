@@ -167,6 +167,9 @@ shapes! {
         role: Role,
         /// Version of BakingCore.
         version: String,
+        /// Which variant of a scene this is, see [`PageVariants`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        variant: Option<String>,
     }
 
     /// `game.subscribe`
@@ -311,6 +314,27 @@ shapes! {
     StorageKeys {
         #[serde(default)]
         prefix: String,
+    }
+
+    /// `pages.setVariants`: the scenes that the user made from a single page.
+    /// Each has its own address, and those that stay in the list keep theirs.
+    PageVariants {
+        page: String,
+        variants: Vec<Variant>,
+    }
+
+    Variant {
+        id: String,
+        /// Shown to users.
+        title: String,
+    }
+
+    /// `pages.address` and `pages.renewAddress`
+    PageAddress {
+        /// A scene of the plugin.
+        page: String,
+        #[serde(default)]
+        variant: Option<String>,
     }
 
     /// `log`

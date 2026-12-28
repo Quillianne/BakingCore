@@ -92,14 +92,15 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
             .with_context(|| format!("cannot open {}", folder.display()))?;
         let id = host.load_from(&folder).await?;
         watcher.watch(&folder, RecursiveMode::Recursive)?;
-        show_pages(&host, &id)?;
         plugins.insert(folder, id);
     }
     println!("Watching for changes. Press Ctrl+C to stop.");
 
     let mut news = host.changes();
     let mut shown = BTreeMap::new();
+    let mut shown_pages = BTreeSet::new();
     loop {
+        show_pages(&host, &mut shown_pages);
         show_statuses(&host, &mut shown);
         tokio::select! {
             _ = news.changed() => {}
@@ -138,20 +139,37 @@ fn owner<'a>(plugins: &'a BTreeMap<PathBuf, Name>, path: &Path) -> Option<&'a Na
     (!ignored).then_some(id)
 }
 
-fn show_pages(host: &Host, id: &Name) -> anyhow::Result<()> {
-    let plugins = host.plugins();
-    let pages = plugins
-        .iter()
-        .filter(|plugin| plugin.manifest.id == *id)
-        .flat_map(|plugin| &plugin.manifest.pages);
-    for (name, page) in pages {
-        let (kind, url) = match page.kind {
-            PageKind::Panel => ("Panel", host.panel_url(id, name)?),
-            PageKind::Scene => ("Scene", host.scene_url(id, name)?),
-        };
-        println!("{kind} \"{}\": {url}", page.title);
+/// Shows the addresses that are new, since variants come and go.
+fn show_pages(host: &Host, shown: &mut BTreeSet<String>) {
+    for plugin in host.plugins() {
+        let id = &plugin.manifest.id;
+        for (name, page) in &plugin.manifest.pages {
+            let title = &page.title;
+            let variants = plugin.variants.get(name).map_or(&[][..], Vec::as_slice);
+            let mut addresses = Vec::new();
+            match page.kind {
+                PageKind::Panel => {
+                    addresses.push((format!("Panel \"{title}\""), host.panel_url(id, name)));
+                }
+                PageKind::Scene if variants.is_empty() => {
+                    addresses.push((format!("Scene \"{title}\""), host.scene_url(id, name, None)));
+                }
+                PageKind::Scene => addresses.extend(variants.iter().map(|variant| {
+                    (
+                        format!("Scene \"{title}: {}\"", variant.title),
+                        host.scene_url(id, name, Some(&variant.id)),
+                    )
+                })),
+            }
+            for (label, address) in addresses {
+                // It may have been removed in between.
+                let Ok(address) = address else { continue };
+                if shown.insert(address.clone()) {
+                    println!("{label}: {address}");
+                }
+            }
+        }
     }
-    Ok(())
 }
 
 fn show_statuses(host: &Host, shown: &mut BTreeMap<Name, (Status, Vec<String>)>) {

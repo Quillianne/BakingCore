@@ -14,8 +14,8 @@ use bakingcore::{CommandError, Sources, SubscribeOptions, Update, model::SourceI
 use bakingcore_api::rpc::{
     Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
     FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
-    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, Role, RpcError, StorageKey, StorageKeys,
-    StorageSet, Subscribed, Welcome, code, params,
+    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PageAddress, PageVariants, Role,
+    RpcError, StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code, params,
 };
 use futures_util::{
     SinkExt, StreamExt,
@@ -184,6 +184,7 @@ async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<Identity> {
             plugin: identity.plugin.clone(),
             role: identity.role,
             version: env!("CARGO_PKG_VERSION").into(),
+            variant: identity.variant.clone(),
         })
     });
     let text = Packet::answer(id, answer).encode();
@@ -365,6 +366,37 @@ impl Client {
                     return refuse();
                 }
                 self.storage(method, input).await
+            }
+            "pages.setVariants" => {
+                if role != Role::Logic {
+                    return refuse();
+                }
+                let PageVariants { page, variants } = params(input)?;
+                let shared = Arc::clone(&self.shared);
+                on_disk(move || {
+                    shared
+                        .set_variants(&plugin, &page, &variants)
+                        .map(|()| Value::Null)
+                })
+                .await
+            }
+            "pages.address" | "pages.renewAddress" => {
+                if role == Role::Scene {
+                    return refuse();
+                }
+                let PageAddress { page, variant } = params(input)?;
+                let shared = Arc::clone(&self.shared);
+                let renew = method == "pages.renewAddress";
+                on_disk(move || {
+                    let variant = variant.as_deref();
+                    let url = if renew {
+                        shared.renew_scene_url(&plugin, &page, variant)
+                    } else {
+                        shared.scene_url(&plugin, &page, variant)
+                    };
+                    Ok(Value::String(url?))
+                })
+                .await
             }
             "log" => {
                 let Log { level, message } = params(input)?;
@@ -572,7 +604,6 @@ impl Client {
         };
         let shared = Arc::clone(&self.shared);
         let plugin = self.session.identity.plugin.clone();
-        // The disk may be slow, which must not hold up everyone else.
         let work: Box<dyn FnOnce() -> Result<Value, StoreError> + Send> = match method {
             "storage.set" => {
                 let StorageSet { key, value } = params(input)?;
@@ -596,11 +627,17 @@ impl Client {
                 }
             }
         };
-        tokio::task::spawn_blocking(work)
-            .await
-            .map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))?
-            .map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))
+        on_disk(|| work().map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))).await
     }
+}
+
+/// The disk may be slow, which must not hold up everyone else.
+async fn on_disk(
+    work: impl FnOnce() -> Result<Value, RpcError> + Send + 'static,
+) -> Result<Value, RpcError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))?
 }
 
 /// Sends the updates of a subscription.

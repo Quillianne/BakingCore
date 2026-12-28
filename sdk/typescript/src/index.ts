@@ -77,6 +77,14 @@ export interface ExtensionEntry<T> {
   entry: T;
 }
 
+/** A scene that the user made from one of the plugin's pages. */
+export interface Variant {
+  /** Up to 64 letters, digits, `-` or `_`. */
+  id: string;
+  /** Shown to users. */
+  title: string;
+}
+
 export interface GameOptions {
   /** `active` by default: the game chosen in the app. */
   source?: "active" | "all" | (string & {});
@@ -149,6 +157,8 @@ export class Baking {
   readonly role: Role;
   /** Version of BakingCore. */
   readonly version: string;
+  /** For a scene, which one of its variants this is, if it has any. */
+  readonly variant: string | undefined;
 
   readonly #socket: WebSocket;
   readonly #waiting: Map<number, Waiting>;
@@ -162,6 +172,7 @@ export class Baking {
     this.plugin = welcome.plugin as string;
     this.role = welcome.role as Role;
     this.version = welcome.version as string;
+    this.variant = welcome.variant as string | undefined;
   }
 
   /** Prefer {@link connect}, which finds the address and the token. */
@@ -310,6 +321,24 @@ export class Baking {
       listener(params.entries as ExtensionEntry<T>[]),
     );
   }
+
+  /** The addresses of this plugin's scenes. */
+  readonly pages = {
+    /**
+     * Replaces the list of scenes that the user made from a page. The app keeps
+     * it and offers each one for OBS. Those that stay in the list keep their
+     * address, and those that leave it are closed.
+     */
+    setVariants: async (page: string, variants: Variant[]): Promise<void> => {
+      await this.request("pages.setVariants", { page, variants });
+    },
+    /** The full address, to open in OBS or in an `iframe`. It stays the same. */
+    address: async (page: string, variant?: string): Promise<string> =>
+      (await this.request("pages.address", { page, variant })) as string,
+    /** Gives a new address and closes the old one, in case it was seen on stream. */
+    renewAddress: async (page: string, variant?: string): Promise<string> =>
+      (await this.request("pages.renewAddress", { page, variant })) as string,
+  };
 
   /** Values kept for this plugin between two launches. */
   readonly storage = {

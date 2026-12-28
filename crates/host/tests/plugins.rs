@@ -230,7 +230,7 @@ async fn a_scene_shows_what_another_plugin_counts() {
     let overlay = bench.host.install(&overlay).await.unwrap();
     bench.running(&counter).await;
 
-    let mut scene = Page::open(&bench.host.scene_url(&overlay, "score").unwrap()).await;
+    let mut scene = Page::open(&bench.host.scene_url(&overlay, "score", None).unwrap()).await;
     scene
         .request("game.subscribe", json!({ "maxRate": 10 }))
         .await
@@ -309,7 +309,7 @@ async fn plugins_follow_those_they_need() {
     assert_eq!(bench.host.status(&overlay), Some(Status::Running));
     bench.running(&counter).await;
 
-    let url = bench.host.scene_url(&overlay, "score").unwrap();
+    let url = bench.host.scene_url(&overlay, "score", None).unwrap();
     let mut scene = Page::open(&url).await;
     bench.host.set_enabled(&counter, false).await.unwrap();
     assert_eq!(bench.host.status(&counter), Some(Status::Disabled));
@@ -317,7 +317,7 @@ async fn plugins_follow_those_they_need() {
 
     bench.host.set_enabled(&counter, true).await.unwrap();
     bench.running(&counter).await;
-    assert_eq!(bench.host.scene_url(&overlay, "score").unwrap(), url);
+    assert_eq!(bench.host.scene_url(&overlay, "score", None).unwrap(), url);
     Page::open(&url).await;
 
     bench.host.uninstall(&counter).await.unwrap();
@@ -424,7 +424,7 @@ async fn keeps_strangers_out() {
     bench.host.install(&counter).await.unwrap();
     let folder = bench.example("goal-overlay");
     let overlay = bench.host.install(&folder).await.unwrap();
-    let url = bench.host.scene_url(&overlay, "score").unwrap();
+    let url = bench.host.scene_url(&overlay, "score", None).unwrap();
 
     let mut stranger = Page::connect(&url).await;
     let hello = json!({ "token": "0".repeat(64), "protocol": 1 });
@@ -446,7 +446,7 @@ async fn keeps_strangers_out() {
 
     // The old address no longer works once renewed.
     let mut open = Page::open(&url).await;
-    let renewed = bench.host.renew_scene_url(&overlay, "score").unwrap();
+    let renewed = bench.host.renew_scene_url(&overlay, "score", None).unwrap();
     assert_ne!(renewed, url);
     assert!(open.receive().await.is_none());
     Page::open(&renewed).await;
@@ -523,7 +523,7 @@ async fn overlay_and_element(bench: &Bench) -> (Name, Name, PathBuf) {
 async fn an_element_has_a_new_address_once_reloaded() {
     let bench = Bench::new().await;
     let (overlay, element, folder) = overlay_and_element(&bench).await;
-    let mut page = Page::open(&bench.host.scene_url(&overlay, "main").unwrap()).await;
+    let mut page = Page::open(&bench.host.scene_url(&overlay, "main", None).unwrap()).await;
     page.request(
         "extensions.subscribe",
         json!({ "point": "test.overlay@1/elements" }),
@@ -554,7 +554,7 @@ async fn an_element_has_a_new_address_once_reloaded() {
 async fn an_element_uses_what_its_own_plugin_declared() {
     let bench = Bench::new().await;
     let (overlay, element, _) = overlay_and_element(&bench).await;
-    let mut page = Page::open(&bench.host.scene_url(&overlay, "main").unwrap()).await;
+    let mut page = Page::open(&bench.host.scene_url(&overlay, "main", None).unwrap()).await;
     let count = "example.goals@1/count";
 
     let undeclared = page.request("data.subscribe", json!({ "item": count }));
@@ -580,4 +580,89 @@ async fn an_element_uses_what_its_own_plugin_declared() {
     bench.host.set_enabled(&element, false).await.unwrap();
     let gone = page.request("data.subscribe", json!({ "item": count, "for": element }));
     assert_eq!(gone.await.unwrap_err().code, code::FORBIDDEN);
+}
+
+const EDITOR: &str = r#"
+import { connect } from "@bakingcore/sdk";
+const baking = await connect();
+baking.handle("test.editor@1/set", (scenes) => baking.pages.setVariants("main", scenes)
+  .then(() => null, (error) => error.code));
+await baking.ready();
+"#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_scene_made_by_the_user_has_its_address() {
+    let bench = Bench::new().await;
+    let folder = bench.plugin(
+        "test.editor",
+        json!({
+            "provides": ["editor.json"],
+            "pages": {
+                "main": { "kind": "scene", "title": "Main", "file": "index.html" },
+                "edit": { "kind": "panel", "title": "Edit", "file": "index.html" }
+            }
+        }),
+        EDITOR,
+    );
+    let contract = json!({ "name": "test.editor", "version": "1.0", "functions": { "set": {} } });
+    fs::write(folder.join("editor.json"), contract.to_string()).unwrap();
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/index.html"), "").unwrap();
+    let id = bench.host.install(&folder).await.unwrap();
+    let mut panel = Page::open(&bench.host.panel_url(&id, "edit").unwrap()).await;
+    let set = "test.editor@1/set";
+    let (a, b) = (
+        json!({ "id": "1a", "title": "A" }),
+        json!({ "id": "b", "title": "B" }),
+    );
+    assert_eq!(panel.call(set, json!([a, b])).await, Ok(Value::Null));
+    let twice = panel.call(set, json!([a, a])).await;
+    assert_eq!(twice, Ok(json!(code::INVALID_PARAMS)));
+
+    let address = |variant: &str| json!({ "page": "main", "variant": variant });
+    let mut urls = Vec::new();
+    for variant in ["1a", "b"] {
+        let url = panel.request("pages.address", address(variant)).await;
+        let url = url.unwrap().as_str().unwrap().to_owned();
+        assert_eq!(
+            bench.host.scene_url(&id, "main", Some(variant)).unwrap(),
+            url
+        );
+        urls.push(url);
+    }
+    assert_ne!(urls[0], urls[1]);
+    let unknown = panel.request("pages.address", address("c")).await;
+    assert_eq!(unknown.unwrap_err().code, code::UNKNOWN_ITEM);
+
+    let mut first = Page::open(&urls[0]).await;
+    let mut second = Page::connect(&urls[1]).await;
+    let (_, token) = urls[1].split_once("#token=").unwrap();
+    let hello = json!({ "token": token, "protocol": 1 });
+    let welcome = second.request("hello", hello).await.unwrap();
+    assert_eq!(welcome["variant"], "b");
+    let refused = second.request("pages.address", address("1a")).await;
+    assert_eq!(refused.unwrap_err().code, code::FORBIDDEN);
+
+    // Removing one closes it, and leaves the other alone.
+    let renamed = json!({ "id": "b", "title": "New" });
+    assert_eq!(panel.call(set, json!([renamed])).await, Ok(Value::Null));
+    assert!(first.receive().await.is_none());
+    second
+        .request("game.subscribe", json!({ "maxRate": 0 }))
+        .await
+        .unwrap();
+    let renewed = panel.request("pages.renewAddress", address("b")).await;
+    let renewed = renewed.unwrap().as_str().unwrap().to_owned();
+    assert_ne!(renewed, urls[1]);
+    while second.receive().await.is_some() {}
+
+    // All of it outlives the app.
+    bench.host.stop().await;
+    let host = start(&bench.core, bench.folder.path()).await;
+    let variants = &host.plugins()[0].variants["main"];
+    assert_eq!(json!(variants), json!([renamed]));
+    let kept = host.scene_url(&id, "main", Some("b")).unwrap();
+    let token = |url: &str| url.split_once('#').unwrap().1.to_owned();
+    assert_eq!(token(&kept), token(&renewed));
+    Page::open(&kept).await;
 }

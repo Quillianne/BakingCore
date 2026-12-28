@@ -82,6 +82,8 @@ pub(crate) struct Identity {
     pub(crate) role: Role,
     /// For a panel or a scene.
     pub(crate) page: Option<String>,
+    /// For a scene that has several.
+    pub(crate) variant: Option<String>,
 }
 
 impl Shared {
@@ -135,11 +137,12 @@ impl Shared {
     pub(crate) fn identify(&self, token: &str) -> Option<Identity> {
         let known = self.lock().tokens.get(token).cloned();
         let identity = known.or_else(|| {
-            let (plugin, page) = self.registry.scene(token).ok()??;
+            let (plugin, page, variant) = self.registry.scene(token).ok()??;
             Some(Identity {
                 plugin: plugin.parse().ok()?,
                 role: Role::Scene,
                 page: Some(page),
+                variant,
             })
         })?;
 

@@ -1,15 +1,17 @@
 //! What is kept between two launches, in SQLite files.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use bakingcore_api::names::Name;
+use bakingcore_api::{names::Name, rpc::Variant};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
+
+use crate::shared::new_token;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -59,6 +61,15 @@ impl Registry {
                  page TEXT NOT NULL,
                  token TEXT NOT NULL UNIQUE,
                  PRIMARY KEY (plugin, page)
+             ) STRICT;
+             CREATE TABLE IF NOT EXISTS variants (
+                 plugin TEXT NOT NULL,
+                 page TEXT NOT NULL,
+                 id TEXT NOT NULL,
+                 title TEXT NOT NULL,
+                 position INTEGER NOT NULL,
+                 token TEXT NOT NULL UNIQUE,
+                 PRIMARY KEY (plugin, page, id)
              ) STRICT;",
         )?;
         Ok(Self {
@@ -91,17 +102,30 @@ impl Registry {
         let transaction = connection.transaction()?;
         transaction.execute("DELETE FROM plugins WHERE id = ?1", [plugin.as_str()])?;
         transaction.execute("DELETE FROM scenes WHERE plugin = ?1", [plugin.as_str()])?;
+        transaction.execute("DELETE FROM variants WHERE plugin = ?1", [plugin.as_str()])?;
         Ok(transaction.commit()?)
     }
 
-    pub(crate) fn scene_token(&self, plugin: &Name, page: &str) -> Result<Option<String>> {
-        Ok(lock(&self.connection)
-            .query_row(
+    pub(crate) fn scene_token(
+        &self,
+        plugin: &Name,
+        page: &str,
+        variant: Option<&str>,
+    ) -> Result<Option<String>> {
+        let connection = lock(&self.connection);
+        let token = match variant {
+            None => connection.query_row(
                 "SELECT token FROM scenes WHERE plugin = ?1 AND page = ?2",
                 [plugin.as_str(), page],
                 |row| row.get(0),
-            )
-            .optional()?)
+            ),
+            Some(variant) => connection.query_row(
+                "SELECT token FROM variants WHERE plugin = ?1 AND page = ?2 AND id = ?3",
+                [plugin.as_str(), page, variant],
+                |row| row.get(0),
+            ),
+        };
+        Ok(token.optional()?)
     }
 
     pub(crate) fn set_scene_token(&self, plugin: &Name, page: &str, token: &str) -> Result<()> {
@@ -113,13 +137,83 @@ impl Registry {
         Ok(())
     }
 
-    /// The plugin and the page a scene's token opens.
-    pub(crate) fn scene(&self, token: &str) -> Result<Option<(String, String)>> {
+    /// Returns `false` if there is no such variant.
+    pub(crate) fn set_variant_token(
+        &self,
+        plugin: &Name,
+        page: &str,
+        variant: &str,
+        token: &str,
+    ) -> Result<bool> {
+        let changed = lock(&self.connection).execute(
+            "UPDATE variants SET token = ?4 WHERE plugin = ?1 AND page = ?2 AND id = ?3",
+            [plugin.as_str(), page, variant, token],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Replaces the variants of a scene. Those that stay keep their token.
+    pub(crate) fn set_variants(
+        &self,
+        plugin: &Name,
+        page: &str,
+        variants: &[Variant],
+    ) -> Result<()> {
+        let mut connection = lock(&self.connection);
+        let transaction = connection.transaction()?;
+        // Those that are still at this position at the end were removed.
+        transaction.execute(
+            "UPDATE variants SET position = -1 WHERE plugin = ?1 AND page = ?2",
+            [plugin.as_str(), page],
+        )?;
+        for (position, variant) in (0_i64..).zip(variants) {
+            transaction.execute(
+                "INSERT INTO variants (plugin, page, id, title, position, token)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (plugin, page, id) DO UPDATE SET title = ?4, position = ?5",
+                params![
+                    plugin.as_str(),
+                    page,
+                    variant.id,
+                    variant.title,
+                    position,
+                    new_token()
+                ],
+            )?;
+        }
+        transaction.execute(
+            "DELETE FROM variants WHERE plugin = ?1 AND page = ?2 AND position = -1",
+            [plugin.as_str(), page],
+        )?;
+        Ok(transaction.commit()?)
+    }
+
+    /// The variants of each scene of each plugin.
+    pub(crate) fn variants(&self) -> Result<HashMap<String, BTreeMap<String, Vec<Variant>>>> {
+        let connection = lock(&self.connection);
+        let mut query =
+            connection.prepare("SELECT plugin, page, id, title FROM variants ORDER BY position")?;
+        let mut rows = query.query([])?;
+        let mut all = HashMap::<String, BTreeMap<String, Vec<Variant>>>::new();
+        while let Some(row) = rows.next()? {
+            let pages = all.entry(row.get(0)?).or_default();
+            pages.entry(row.get(1)?).or_default().push(Variant {
+                id: row.get(2)?,
+                title: row.get(3)?,
+            });
+        }
+        Ok(all)
+    }
+
+    /// The plugin, the page and the variant that a scene's token opens.
+    pub(crate) fn scene(&self, token: &str) -> Result<Option<(String, String, Option<String>)>> {
         Ok(lock(&self.connection)
             .query_row(
-                "SELECT plugin, page FROM scenes WHERE token = ?1",
+                "SELECT plugin, page, NULL FROM scenes WHERE token = ?1
+                 UNION ALL
+                 SELECT plugin, page, id FROM variants WHERE token = ?1",
                 [token],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?)
     }
@@ -261,7 +355,7 @@ mod tests {
         );
         assert_eq!(
             registry.scene("secret").unwrap(),
-            Some(("t.a".to_owned(), "main".to_owned()))
+            Some(("t.a".to_owned(), "main".to_owned(), None))
         );
         registry.remove(&name("t.a")).unwrap();
         assert_eq!(registry.scene("secret").unwrap(), None);

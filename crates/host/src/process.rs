@@ -73,6 +73,7 @@ async fn supervise(
             plugin: plugin.clone(),
             role: Role::Logic,
             page: None,
+            variant: None,
         });
         let outcome = run_once(&shared, &package, &token, &mut stopping).await;
         shared.revoke_token(&token);

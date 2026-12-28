@@ -1,6 +1,7 @@
 //! The part of the host that the app drives.
 
 use std::{
+    collections::{BTreeMap, HashMap},
     fs, io,
     path::{Path, PathBuf},
     sync::Arc,
@@ -10,7 +11,7 @@ use bakingcore::Core;
 use bakingcore_api::{
     manifest::{Manifest, PageKind},
     names::Name,
-    rpc::Role,
+    rpc::{Role, Variant},
 };
 use serde_json::Value;
 use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
@@ -20,7 +21,7 @@ use crate::{
     process::Supervisor,
     resolve::resolve,
     server,
-    shared::{Identity, Plugin, Shared, Status, new_token},
+    shared::{Plugin, Shared, Status},
     store::{Registry, StoreError},
 };
 
@@ -69,6 +70,12 @@ pub enum HostError {
         page: String,
         kind: PageKind,
     },
+    #[error("the scene `{page}` of {plugin} has no variant `{variant}`")]
+    UnknownVariant {
+        plugin: Name,
+        page: String,
+        variant: String,
+    },
 }
 
 /// A plugin, as shown to the user.
@@ -80,6 +87,9 @@ pub struct PluginInfo {
     pub status: Status,
     /// What does not work, without preventing the rest.
     pub problems: Vec<String>,
+    /// What the user made of each scene, such as those of an overlay editor.
+    /// When a scene is here, its variants are what to offer for OBS.
+    pub variants: BTreeMap<String, Vec<Variant>>,
 }
 
 /// Runs plugins until it is stopped or dropped.
@@ -131,6 +141,10 @@ impl Host {
     }
 
     pub fn plugins(&self) -> Vec<PluginInfo> {
+        let mut variants = self.shared.registry.variants().unwrap_or_else(|error| {
+            tracing::error!(%error, "the variants of scenes cannot be read");
+            HashMap::new()
+        });
         let resolution = self.shared.resolution.borrow().clone();
         let state = self.shared.lock();
         state
@@ -143,6 +157,7 @@ impl Host {
                 enabled: plugin.enabled,
                 status: plugin.status.clone(),
                 problems: resolution.problems.get(id).cloned().unwrap_or_default(),
+                variants: variants.remove(id.as_str()).unwrap_or_default(),
             })
             .collect()
     }
@@ -263,44 +278,28 @@ impl Host {
 
     /// The address of a panel, valid until the app closes.
     pub fn panel_url(&self, plugin: &Name, page: &str) -> Result<String, HostError> {
-        let file = self.page_file(plugin, page, PageKind::Panel)?;
-        let known = self.shared.lock().panel_token(plugin, page);
-        let token = known.unwrap_or_else(|| {
-            self.shared.issue_token(Identity {
-                plugin: plugin.clone(),
-                role: Role::Panel,
-                page: Some(page.into()),
-            })
-        });
-        Ok(self.page_url(plugin, &file, &token))
+        self.shared.panel_url(plugin, page)
     }
 
-    /// The address of a scene for OBS, which stays the same.
-    pub fn scene_url(&self, plugin: &Name, page: &str) -> Result<String, HostError> {
-        let file = self.page_file(plugin, page, PageKind::Scene)?;
-        let token = match self.shared.registry.scene_token(plugin, page)? {
-            Some(token) => token,
-            None => {
-                let token = new_token();
-                self.shared.registry.set_scene_token(plugin, page, &token)?;
-                token
-            }
-        };
-        Ok(self.page_url(plugin, &file, &token))
+    /// The address of a scene for OBS, which stays the same. A `variant` is one
+    /// of [`PluginInfo::variants`].
+    pub fn scene_url(
+        &self,
+        plugin: &Name,
+        page: &str,
+        variant: Option<&str>,
+    ) -> Result<String, HostError> {
+        self.shared.scene_url(plugin, page, variant)
     }
 
     /// Gives a scene a new address, for when the old one was seen on stream.
-    pub fn renew_scene_url(&self, plugin: &Name, page: &str) -> Result<String, HostError> {
-        self.page_file(plugin, page, PageKind::Scene)?;
-        self.shared
-            .registry
-            .set_scene_token(plugin, page, &new_token())?;
-        self.shared.close_sessions(|identity| {
-            identity.role == Role::Scene
-                && identity.plugin == *plugin
-                && identity.page.as_deref() == Some(page)
-        });
-        self.scene_url(plugin, page)
+    pub fn renew_scene_url(
+        &self,
+        plugin: &Name,
+        page: &str,
+        variant: Option<&str>,
+    ) -> Result<String, HostError> {
+        self.shared.renew_scene_url(plugin, page, variant)
     }
 
     /// Stops every plugin, giving them time to save their work.
@@ -447,28 +446,6 @@ impl Host {
     fn is_enabled(&self, plugin: &Name) -> bool {
         let state = self.shared.lock();
         state.plugins.get(plugin).is_some_and(|p| p.enabled)
-    }
-
-    fn page_file(&self, plugin: &Name, page: &str, kind: PageKind) -> Result<String, HostError> {
-        self.require(plugin)?;
-        let state = self.shared.lock();
-        state
-            .plugins
-            .get(plugin)
-            .and_then(|plugin| plugin.package.manifest.pages.get(page))
-            .filter(|page| page.kind == kind)
-            .map(|page| page.file.to_string())
-            .ok_or_else(|| HostError::UnknownPage {
-                plugin: plugin.clone(),
-                page: page.into(),
-                kind,
-            })
-    }
-
-    /// The token comes after `#`, so the browser never sends it to a server.
-    fn page_url(&self, plugin: &Name, file: &str, token: &str) -> String {
-        let port = self.shared.port;
-        format!("http://127.0.0.1:{port}/plugins/{plugin}/{file}#token={token}")
     }
 }
 

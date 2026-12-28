@@ -123,6 +123,26 @@ rights:
 | Send commands to the game | yes | yes | no |
 | Use the storage | yes | yes | no |
 | Publish values and answer calls | yes | no | no |
+| Get and renew the addresses of its scenes | yes | yes | no |
+| Set the variants of its scenes | yes | no | no |
+
+### Several scenes from one page
+
+An editor lets the user make scenes that `baking.json` cannot know. The process
+gives the list, and each scene gets its own address:
+
+```js
+await baking.pages.setVariants("main", [
+  { id: "match", title: "During the match" },
+  { id: "break", title: "Between matches" },
+]);
+```
+
+The page reads `baking.variant` to know which one it shows. The app keeps the
+list between launches and offers these scenes instead of the page alone. Scenes
+that stay in the list keep their address, and those that leave it are closed.
+`baking.pages.address("main", "match")` gives the address, and `renewAddress`
+replaces it when it was seen on stream. Panels can call these two as well.
 
 ## Offer something to other plugins
 
