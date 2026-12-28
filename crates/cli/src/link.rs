@@ -4,6 +4,7 @@ use std::{
     io::{Write, stdin, stdout},
     net::IpAddr,
     path::PathBuf,
+    pin::pin,
     time::Duration,
 };
 
@@ -346,12 +347,14 @@ async fn follow(core: Core, link: Link, game: Address, as_json: bool) -> anyhow:
     let mut changes = link.changes();
     let mut shown = BTreeMap::new();
     let mut output = stdout();
+    // Created once, so that a signal that comes during other work is not lost.
+    let mut stop = pin!(tokio::signal::ctrl_c());
     loop {
         show_changes(&link, &mut shown);
         let update = tokio::select! {
             update = updates.next() => update,
             _ = changes.changed() => continue,
-            stopped = tokio::signal::ctrl_c() => {
+            stopped = &mut stop => {
                 link.stop().await;
                 return Ok(stopped?);
             }

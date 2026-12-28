@@ -60,6 +60,8 @@ pub(crate) struct State {
     /// Priority in case of conflict.
     pub(crate) order: Vec<Name>,
     pub(crate) sessions: Vec<Arc<Session>>,
+    /// How many times a plugin was loaded, all plugins together.
+    pub(crate) loads: u64,
     /// Those of processes and panels, which last until the app closes.
     tokens: HashMap<String, Identity>,
     /// Other PCs that plugins found, until their process ends.
@@ -82,6 +84,8 @@ pub(crate) struct Identity {
     pub(crate) role: Role,
     /// For a panel or a scene.
     pub(crate) page: Option<String>,
+    /// For a scene that has several.
+    pub(crate) variant: Option<String>,
 }
 
 impl Shared {
@@ -135,11 +139,12 @@ impl Shared {
     pub(crate) fn identify(&self, token: &str) -> Option<Identity> {
         let known = self.lock().tokens.get(token).cloned();
         let identity = known.or_else(|| {
-            let (plugin, page) = self.registry.scene(token).ok()??;
+            let (plugin, page, variant) = self.registry.scene(token).ok()??;
             Some(Identity {
                 plugin: plugin.parse().ok()?,
                 role: Role::Scene,
                 page: Some(page),
+                variant,
             })
         })?;
 
@@ -160,12 +165,23 @@ impl Shared {
         Some(identity)
     }
 
-    /// Finds who provides an item, for a plugin that declared the contract.
+    /// Finds who provides a contract, for a plugin whose manifest mentions it.
+    /// With `on_behalf_of`, that other plugin must mention it instead.
     pub(crate) fn provider(
         &self,
-        plugin: &Name,
+        caller: &Name,
+        on_behalf_of: Option<&Name>,
         contract: &ContractId,
     ) -> Result<Option<(Name, Arc<LoadedContract>)>, RpcError> {
+        if let Some(other) = on_behalf_of
+            && !self.hosts_elements_of(caller, other)
+        {
+            return Err(RpcError::new(
+                code::FORBIDDEN,
+                format!("{other} extends nothing that {caller} provides"),
+            ));
+        }
+        let plugin = on_behalf_of.unwrap_or(caller);
         let declared = self.lock().plugins.get(plugin).is_some_and(|plugin| {
             let package = &plugin.package;
             let uses = package.manifest.uses.get(&contract.name);
@@ -182,6 +198,16 @@ impl Shared {
             ));
         }
         Ok(self.resolution.borrow().providers.get(contract).cloned())
+    }
+
+    /// Whether a plugin added something to a place that `host` opened.
+    fn hosts_elements_of(&self, host: &Name, plugin: &Name) -> bool {
+        let resolution = self.resolution.borrow();
+        resolution.extensions.iter().any(|(point, entries)| {
+            let provider = resolution.providers.get(&point.contract);
+            provider.is_some_and(|(provider, _)| provider == host)
+                && entries.iter().any(|entry| entry.plugin == *plugin)
+        })
     }
 
     /// The last value of an item, and those to come.

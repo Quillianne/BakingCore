@@ -52,6 +52,8 @@ export class Baking {
     role;
     /** Version of BakingCore. */
     version;
+    /** For a scene, which one of its variants this is, if it has any. */
+    variant;
     #socket;
     #waiting;
     #subscriptions = new Map();
@@ -63,6 +65,7 @@ export class Baking {
         this.plugin = welcome.plugin;
         this.role = welcome.role;
         this.version = welcome.version;
+        this.variant = welcome.variant;
     }
     /** Prefer {@link connect}, which finds the address and the token. */
     static async open(url, token) {
@@ -164,8 +167,8 @@ export class Baking {
         await this.request("data.publish", { item, value });
     }
     /** Receives a published value, starting with the last one if there is one. */
-    watch(item, listener) {
-        return this.#subscribe("data.subscribe", { item }, (_, params) => listener(params.value));
+    watch(item, listener, options = {}) {
+        return this.#subscribe("data.subscribe", { item, for: options.for }, (_, params) => listener(params.value));
     }
     /**
      * Suggests other PCs to pair with, for instance those of a VPN, in place of
@@ -176,8 +179,9 @@ export class Baking {
         await this.request("pcs.suggest", { pcs });
     }
     /** Calls a function of another plugin. */
-    async call(item, input, timeoutMs) {
-        return (await this.request("functions.call", { item, input, timeoutMs }));
+    async call(item, input, options = {}) {
+        const { timeoutMs, for: plugin } = options;
+        return (await this.request("functions.call", { item, input, timeoutMs, for: plugin }));
     }
     /** Answers calls to a function of a contract that this plugin provides. */
     handle(item, handler) {
@@ -187,6 +191,21 @@ export class Baking {
     extensions(point, listener) {
         return this.#subscribe("extensions.subscribe", { point }, (_, params) => listener(params.entries));
     }
+    /** The addresses of this plugin's scenes. */
+    pages = {
+        /**
+         * Replaces the list of scenes that the user made from a page. The app keeps
+         * it and offers each one for OBS. Those that stay in the list keep their
+         * address, and those that leave it are closed.
+         */
+        setVariants: async (page, variants) => {
+            await this.request("pages.setVariants", { page, variants });
+        },
+        /** The full address, to open in OBS or in an `iframe`. It stays the same. */
+        address: async (page, variant) => (await this.request("pages.address", { page, variant })),
+        /** Gives a new address and closes the old one, in case it was seen on stream. */
+        renewAddress: async (page, variant) => (await this.request("pages.renewAddress", { page, variant })),
+    };
     /** Values kept for this plugin between two launches. */
     storage = {
         /** Gives `null` when there is nothing. */

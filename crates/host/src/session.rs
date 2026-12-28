@@ -14,8 +14,9 @@ use bakingcore::{CommandError, Sources, SubscribeOptions, Update, model::SourceI
 use bakingcore_api::rpc::{
     Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
     FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
-    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PcsSuggest, Role, RpcError,
-    SourcesChanged, StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code, params,
+    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PageAddress, PageVariants, PcsSuggest,
+    Role, RpcError, SourcesChanged, StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code,
+    params,
 };
 use futures_util::{
     SinkExt, StreamExt,
@@ -148,7 +149,12 @@ pub(crate) async fn serve(mut socket: WebSocket, shared: Arc<Shared>) {
             current
         });
     }
+    // A new process of the plugin may already be there, with its own list.
+    let replaced = state.sessions.iter().any(|other| {
+        other.identity.role == Role::Logic && other.identity.plugin == session.identity.plugin
+    });
     let suggested = session.identity.role == Role::Logic
+        && !replaced
         && state
             .suggested_pcs
             .remove(&session.identity.plugin)
@@ -202,6 +208,7 @@ async fn greet(socket: &mut WebSocket, shared: &Shared) -> Option<(Identity, Str
                 plugin: identity.plugin.clone(),
                 role: identity.role,
                 version: env!("CARGO_PKG_VERSION").into(),
+                variant: identity.variant.clone(),
             })
         });
     let text = Packet::answer(id, answer).encode();
@@ -397,6 +404,37 @@ impl Client {
                 }
                 self.storage(method, input).await
             }
+            "pages.setVariants" => {
+                if role != Role::Logic {
+                    return refuse();
+                }
+                let PageVariants { page, variants } = params(input)?;
+                let shared = Arc::clone(&self.shared);
+                on_disk(move || {
+                    shared
+                        .set_variants(&plugin, &page, &variants)
+                        .map(|()| Value::Null)
+                })
+                .await
+            }
+            "pages.address" | "pages.renewAddress" => {
+                if role == Role::Scene {
+                    return refuse();
+                }
+                let PageAddress { page, variant } = params(input)?;
+                let shared = Arc::clone(&self.shared);
+                let renew = method == "pages.renewAddress";
+                on_disk(move || {
+                    let variant = variant.as_deref();
+                    let url = if renew {
+                        shared.renew_scene_url(&plugin, &page, variant)
+                    } else {
+                        shared.scene_url(&plugin, &page, variant)
+                    };
+                    Ok(Value::String(url?))
+                })
+                .await
+            }
             "log" => {
                 let Log { level, message } = params(input)?;
                 let role = role_name(role);
@@ -519,7 +557,7 @@ impl Client {
 
     fn publish(&self, DataPublish { item, value }: DataPublish) -> Result<Value, RpcError> {
         let plugin = &self.session.identity.plugin;
-        let provider = self.shared.provider(plugin, &item.contract)?;
+        let provider = self.shared.provider(plugin, None, &item.contract)?;
         let Some((_, contract)) = provider.filter(|(provider, _)| provider == plugin) else {
             return Err(RpcError::new(
                 code::FORBIDDEN,
@@ -538,10 +576,15 @@ impl Client {
         Ok(Value::Null)
     }
 
-    fn data_subscribe(&mut self, DataSubscribe { item }: DataSubscribe) -> Result<Value, RpcError> {
-        let provider = self
-            .shared
-            .provider(&self.session.identity.plugin, &item.contract)?;
+    fn data_subscribe(
+        &mut self,
+        DataSubscribe { item, on_behalf_of }: DataSubscribe,
+    ) -> Result<Value, RpcError> {
+        let provider = self.shared.provider(
+            &self.session.identity.plugin,
+            on_behalf_of.as_ref(),
+            &item.contract,
+        )?;
         if provider.is_some_and(|(_, contract)| !contract.data.contains_key(&item.item)) {
             return Err(no_such_item(&item));
         }
@@ -569,9 +612,9 @@ impl Client {
         &mut self,
         ExtensionsSubscribe { point }: ExtensionsSubscribe,
     ) -> Result<Value, RpcError> {
-        let provider = self
-            .shared
-            .provider(&self.session.identity.plugin, &point.contract)?;
+        let provider =
+            self.shared
+                .provider(&self.session.identity.plugin, None, &point.contract)?;
         if provider.is_some_and(|(_, contract)| !contract.points.contains_key(&point.item)) {
             return Err(no_such_item(&point));
         }
@@ -614,7 +657,6 @@ impl Client {
         };
         let shared = Arc::clone(&self.shared);
         let plugin = self.session.identity.plugin.clone();
-        // The disk may be slow, which must not hold up everyone else.
         let work: Box<dyn FnOnce() -> Result<Value, StoreError> + Send> = match method {
             "storage.set" => {
                 let StorageSet { key, value } = params(input)?;
@@ -638,11 +680,17 @@ impl Client {
                 }
             }
         };
-        tokio::task::spawn_blocking(work)
-            .await
-            .map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))?
-            .map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))
+        on_disk(|| work().map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))).await
     }
+}
+
+/// The disk may be slow, which must not hold up everyone else.
+async fn on_disk(
+    work: impl FnOnce() -> Result<Value, RpcError> + Send + 'static,
+) -> Result<Value, RpcError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))?
 }
 
 /// Sends the updates of a subscription.
@@ -667,7 +715,7 @@ impl Shared {
             )
         };
         let (provider, contract) = self
-            .provider(&caller.plugin, &item.contract)?
+            .provider(&caller.plugin, call.on_behalf_of.as_ref(), &item.contract)?
             .ok_or_else(|| unavailable("no active plugin provides it"))?;
         let function = contract
             .contract
@@ -706,6 +754,7 @@ impl Shared {
             caller: Caller {
                 plugin: caller.plugin.clone(),
                 role: caller.role,
+                on_behalf_of: call.on_behalf_of,
             },
         };
         let allowed = call

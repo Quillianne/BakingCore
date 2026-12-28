@@ -156,6 +156,26 @@ rights:
 | Send commands to the game | yes | yes | no |
 | Use the storage | yes | yes | no |
 | Publish values, answer calls and suggest PCs | yes | no | no |
+| Get and renew the addresses of its scenes | yes | yes | no |
+| Set the variants of its scenes | yes | no | no |
+
+### Several scenes from one page
+
+An editor lets the user make scenes that `baking.json` cannot know. The process
+gives the list, and each scene gets its own address:
+
+```js
+await baking.pages.setVariants("main", [
+  { id: "match", title: "During the match" },
+  { id: "break", title: "Between matches" },
+]);
+```
+
+The page reads `baking.variant` to know which one it shows. The app keeps the
+list between launches and offers these scenes instead of the page alone. Scenes
+that stay in the list keep their address, and those that leave it are closed.
+`baking.pages.address("main", "match")` gives the address, and `renewAddress`
+replaces it when it was seen on stream. Panels can call these two as well.
 
 ## Offer something to other plugins
 
@@ -212,7 +232,9 @@ even without a process:
 ```
 
 The plugin that opened the place receives all the entries, and again at each
-change. `baseUrl` is where the files of the other plugin's `web` folder are:
+change. `baseUrl` is where the files of the other plugin's `web` folder are. It
+is different each time that plugin is loaded, so an update of its files counts as
+a change too:
 
 ```js
 baking.extensions("example.goals@1/sounds", (entries) => {
@@ -221,6 +243,18 @@ baking.extensions("example.goals@1/sounds", (entries) => {
   }
 });
 ```
+
+An element that runs inside your page may need contracts that your manifest does
+not mention. Say which plugin it comes from, and the manifest of that plugin is
+checked instead:
+
+```js
+baking.watch("example.goals@1/count", listener, { for: plugin });
+await baking.call("example.goals@1/reset", null, { for: plugin });
+```
+
+This only works for plugins that extend a point you opened. The limits of scenes
+stay the same.
 
 ## Licence
 

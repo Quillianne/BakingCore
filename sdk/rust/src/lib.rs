@@ -34,7 +34,7 @@ use std::{
 pub use bakingcore_api::{
     command,
     rl::{self, GameEvent, GameState, SourceId, SourceInfo},
-    rpc::{Caller, ExtensionEntry, LogLevel, Role, RpcError, SuggestedPc, code},
+    rpc::{Caller, ExtensionEntry, LogLevel, Role, RpcError, SuggestedPc, Variant, code},
 };
 use bakingcore_api::{
     names::{InvalidName, ItemId},
@@ -304,6 +304,7 @@ impl Baking {
             item: item.parse()?,
             input: serde_json::to_value(input)?,
             timeout_ms: None,
+            on_behalf_of: None,
         });
         Ok(serde_json::from_value(
             self.request("functions.call", params).await?,
@@ -350,6 +351,22 @@ impl Baking {
             Ok(Some(changed.entries))
         })
         .await
+    }
+
+    /// Replaces the list of scenes that the user made from a page. The app keeps
+    /// it and offers each one for OBS. Those that stay in the list keep their
+    /// address, and those that leave it are closed.
+    pub async fn set_variants(&self, page: &str, variants: &[Variant]) -> Result<()> {
+        let params = json!({ "page": page, "variants": variants });
+        self.request("pages.setVariants", params).await.map(drop)
+    }
+
+    /// The full address of a scene, or of one of its variants.
+    pub async fn address(&self, page: &str, variant: Option<&str>) -> Result<String> {
+        let params = json!({ "page": page, "variant": variant });
+        Ok(serde_json::from_value(
+            self.request("pages.address", params).await?,
+        )?)
     }
 
     /// Reads a value kept between two launches.

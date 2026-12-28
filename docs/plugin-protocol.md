@@ -25,6 +25,8 @@ message must be `hello`, within five seconds:
 { "jsonrpc": "2.0", "id": 1, "result": { "plugin": "example.echo", "role": "logic", "version": "0.1.0" } }
 ```
 
+The answer to a scene that has variants also holds `variant`.
+
 The process then subscribes to what it needs and calls `ready`, within 20
 seconds of its start.
 
@@ -44,14 +46,17 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 | `game.send` | `command`, `source?` | `null` |
 | `pcs.suggest` | `pcs`: each has `name` and `address` | `null` |
 | `data.publish` | `item`, `value` | `null` |
-| `data.subscribe` | `item` | `{ subscription }` |
-| `functions.call` | `item`, `input?`, `timeoutMs?` | What the function returned |
+| `data.subscribe` | `item`, `for?` | `{ subscription }` |
+| `functions.call` | `item`, `input?`, `timeoutMs?`, `for?` | What the function returned |
 | `extensions.subscribe` | `point` | `{ subscription }` |
 | `unsubscribe` | `subscription` | `null` |
 | `storage.get` | `key` | The value, or `null` |
 | `storage.set` | `key`, `value` | `null` |
 | `storage.delete` | `key` | Whether it existed |
 | `storage.keys` | `prefix?` | List of keys |
+| `pages.setVariants` | `page`, `variants` | `null` |
+| `pages.address` | `page`, `variant?` | Full address of the scene |
+| `pages.renewAddress` | `page`, `variant?` | The new address |
 | `log` | `level`, `message` | `null` |
 
 - `source` is `active` (by default), `all`, or the identifier of a game, found with
@@ -60,6 +65,10 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 - `maxRate` is the most states per second: all of them if absent, none if zero.
 - `command` has the format of the game: `{ "Command": "...", "Data": { ... } }`.
 - `timeoutMs` is 10 seconds by default and 60 at most.
+- `for` is the plugin whose [element](plugins.md#extensions) needs this. It must
+  extend a point of the caller, and its manifest is checked instead.
+- `variants` is a list of `{ id, title }`, see
+  [Several scenes from one page](plugins.md#several-scenes-from-one-page).
 - `level` is `debug`, `info`, `warn` or `error`.
 
 [Pages have fewer rights](plugins.md#pages) than the process.
@@ -100,6 +109,7 @@ There is one, sent to the process that provides a function:
 }
 ```
 
+`caller` also holds `for` when the call was made for the element of a plugin.
 Answer with a `result` or an `error`. The app has already checked `input`
 against the contract.
 

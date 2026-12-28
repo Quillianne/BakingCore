@@ -48,15 +48,41 @@ export type Role = "logic" | "panel" | "scene";
 export interface Caller {
   plugin: string;
   role: Role;
+  /** The plugin whose element made the call, if any. */
+  for?: string;
+}
+
+/**
+ * For a page that shows elements of other plugins: `for` is the plugin whose
+ * element needs this. Its manifest is checked instead of the page's own.
+ */
+export interface ElementOptions {
+  for?: string;
+}
+
+export interface CallOptions extends ElementOptions {
+  /** Ten seconds by default, one minute at most. */
+  timeoutMs?: number;
 }
 
 /** An entry that a plugin added to an extension point. */
 export interface ExtensionEntry<T> {
   plugin: string;
   pluginVersion: string;
-  /** Where the files of its `web` folder are, ending with `/`. */
+  /**
+   * Where the files of its `web` folder are, ending with `/`. Changes each time
+   * the plugin is loaded, so that modules imported from it are never outdated.
+   */
   baseUrl: string;
   entry: T;
+}
+
+/** A scene that the user made from one of the plugin's pages. */
+export interface Variant {
+  /** Up to 64 letters, digits, `-` or `_`. */
+  id: string;
+  /** Shown to users. */
+  title: string;
 }
 
 export interface GameOptions {
@@ -131,6 +157,8 @@ export class Baking {
   readonly role: Role;
   /** Version of BakingCore. */
   readonly version: string;
+  /** For a scene, which one of its variants this is, if it has any. */
+  readonly variant: string | undefined;
 
   readonly #socket: WebSocket;
   readonly #waiting: Map<number, Waiting>;
@@ -144,6 +172,7 @@ export class Baking {
     this.plugin = welcome.plugin as string;
     this.role = welcome.role as Role;
     this.version = welcome.version as string;
+    this.variant = welcome.variant as string | undefined;
   }
 
   /** Prefer {@link connect}, which finds the address and the token. */
@@ -274,8 +303,14 @@ export class Baking {
   }
 
   /** Receives a published value, starting with the last one if there is one. */
-  watch<T = unknown>(item: string, listener: (value: T) => void): Stop {
-    return this.#subscribe("data.subscribe", { item }, (_, params) => listener(params.value as T));
+  watch<T = unknown>(
+    item: string,
+    listener: (value: T) => void,
+    options: ElementOptions = {},
+  ): Stop {
+    return this.#subscribe("data.subscribe", { item, for: options.for }, (_, params) =>
+      listener(params.value as T),
+    );
   }
 
   /**
@@ -288,8 +323,9 @@ export class Baking {
   }
 
   /** Calls a function of another plugin. */
-  async call<T = unknown>(item: string, input?: unknown, timeoutMs?: number): Promise<T> {
-    return (await this.request("functions.call", { item, input, timeoutMs })) as T;
+  async call<T = unknown>(item: string, input?: unknown, options: CallOptions = {}): Promise<T> {
+    const { timeoutMs, for: plugin } = options;
+    return (await this.request("functions.call", { item, input, timeoutMs, for: plugin })) as T;
   }
 
   /** Answers calls to a function of a contract that this plugin provides. */
@@ -306,6 +342,24 @@ export class Baking {
       listener(params.entries as ExtensionEntry<T>[]),
     );
   }
+
+  /** The addresses of this plugin's scenes. */
+  readonly pages = {
+    /**
+     * Replaces the list of scenes that the user made from a page. The app keeps
+     * it and offers each one for OBS. Those that stay in the list keep their
+     * address, and those that leave it are closed.
+     */
+    setVariants: async (page: string, variants: Variant[]): Promise<void> => {
+      await this.request("pages.setVariants", { page, variants });
+    },
+    /** The full address, to open in OBS or in an `iframe`. It stays the same. */
+    address: async (page: string, variant?: string): Promise<string> =>
+      (await this.request("pages.address", { page, variant })) as string,
+    /** Gives a new address and closes the old one, in case it was seen on stream. */
+    renewAddress: async (page: string, variant?: string): Promise<string> =>
+      (await this.request("pages.renewAddress", { page, variant })) as string,
+  };
 
   /** Values kept for this plugin between two launches. */
   readonly storage = {

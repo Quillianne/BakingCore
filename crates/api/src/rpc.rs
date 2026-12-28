@@ -167,6 +167,9 @@ shapes! {
         role: Role,
         /// Version of BakingCore.
         version: String,
+        /// Which variant of a scene this is, see [`PageVariants`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        variant: Option<String>,
     }
 
     /// `game.subscribe`
@@ -251,6 +254,9 @@ shapes! {
     /// `data.subscribe`
     DataSubscribe {
         item: ItemId,
+        /// See [`FunctionCall::on_behalf_of`].
+        #[serde(default, rename = "for", skip_serializing_if = "Option::is_none")]
+        on_behalf_of: Option<Name>,
     }
 
     /// `data.changed`, a notification. Begins with the last known value.
@@ -268,6 +274,11 @@ shapes! {
         /// Ten seconds if absent, one minute at most.
         #[serde(default)]
         timeout_ms: Option<u64>,
+        /// The plugin whose element needs this, when it runs in the page of
+        /// another one. That plugin must extend a place opened by the caller,
+        /// and its own manifest must mention the contract.
+        #[serde(default, rename = "for", skip_serializing_if = "Option::is_none")]
+        on_behalf_of: Option<Name>,
     }
 
     /// `functions.invoke`, a request from BakingCore to the provider.
@@ -281,6 +292,9 @@ shapes! {
     Caller {
         plugin: Name,
         role: Role,
+        /// The plugin whose element made the call, if any.
+        #[serde(default, rename = "for", skip_serializing_if = "Option::is_none")]
+        on_behalf_of: Option<Name>,
     }
 
     /// `extensions.subscribe`
@@ -298,7 +312,8 @@ shapes! {
     ExtensionEntry {
         plugin: Name,
         plugin_version: String,
-        /// Where the plugin's `web` folder is served, ending with `/`.
+        /// Where the plugin's `web` folder is served, ending with `/`. Changes
+        /// each time the plugin is loaded.
         base_url: String,
         entry: Value,
     }
@@ -318,6 +333,27 @@ shapes! {
     StorageKeys {
         #[serde(default)]
         prefix: String,
+    }
+
+    /// `pages.setVariants`: the scenes that the user made from a single page.
+    /// Each has its own address, and those that stay in the list keep theirs.
+    PageVariants {
+        page: String,
+        variants: Vec<Variant>,
+    }
+
+    Variant {
+        id: String,
+        /// Shown to users.
+        title: String,
+    }
+
+    /// `pages.address` and `pages.renewAddress`
+    PageAddress {
+        /// A scene of the plugin.
+        page: String,
+        #[serde(default)]
+        variant: Option<String>,
     }
 
     /// `log`
