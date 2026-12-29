@@ -7,7 +7,7 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
-    time::timeout,
+    time::{sleep, timeout},
 };
 use tokio_tungstenite::{
     WebSocketStream, client_async,
@@ -16,6 +16,8 @@ use tokio_tungstenite::{
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const SEND_TIMEOUT: Duration = Duration::from_secs(3);
+/// Left to the WebSocket when only TCP answers.
+const SECOND_CHANCE: Duration = Duration::from_secs(1);
 
 /// Where a game listens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +87,15 @@ impl Link {
         if let Some(port) = address.tcp_port {
             match open_tcp(&address.host, port).await {
                 Ok(stream) => {
+                    // The game may be opening its sockets one after the other. TCP
+                    // would then be kept until it closes, and nothing says whether
+                    // it reads commands there.
+                    if let Some(port) = address.websocket_port {
+                        sleep(SECOND_CHANCE).await;
+                        if let Ok(socket) = open_websocket(&address.host, port).await {
+                            return Ok(Self::new(socket));
+                        }
+                    }
                     return Ok(Self::new(Socket::Tcp {
                         stream,
                         buffer: Vec::with_capacity(64 * 1024),
@@ -172,4 +183,37 @@ async fn open_websocket(host: &str, port: u16) -> Result<Socket, LinkError> {
         .await
         .map_err(|_| LinkError::Timeout)??;
     Ok(Socket::WebSocket(Box::new(socket)))
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::net::TcpListener;
+    use tokio_tungstenite::accept_async;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn prefers_a_websocket_that_opens_after_tcp() {
+        let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        // Finds a free port, then leaves it closed.
+        let late = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = late.local_addr().unwrap().port();
+        drop(late);
+        let address = GameAddress {
+            tcp_port: Some(tcp.local_addr().unwrap().port()),
+            websocket_port: Some(port),
+            ..GameAddress::default()
+        };
+        let link = Link::open(&address).await.unwrap();
+        assert_eq!(link.transport(), Transport::Tcp);
+
+        let opens = async {
+            sleep(SECOND_CHANCE / 2).await;
+            let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+            let (stream, _) = listener.accept().await.unwrap();
+            accept_async(stream).await.unwrap()
+        };
+        let (link, _server) = tokio::join!(Link::open(&address), opens);
+        assert_eq!(link.unwrap().transport(), Transport::WebSocket);
+    }
 }
