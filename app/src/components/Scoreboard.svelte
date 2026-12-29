@@ -11,6 +11,7 @@
     return match.clock.overtime ? `+${time}` : time;
   });
   const status = $derived.by(() => {
+    if (match.savedReplay) return match.paused ? t.replayPaused : t.savedReplay;
     if (match.paused) return t.paused;
     if (match.phase === "playing" && match.clock.overtime) return t.overtime;
     return t.phases[match.phase];

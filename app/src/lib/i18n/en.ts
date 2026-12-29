@@ -49,6 +49,8 @@ export const en = {
       podium: "Podium",
     },
     paused: "Paused",
+    savedReplay: "Saved replay",
+    replayPaused: "Replay paused",
     overtime: "Overtime",
     player: "Player",
     points: "Points",
