@@ -1,14 +1,23 @@
 {
   "name": "@bakingcore/sdk",
   "version": "0.1.0",
-  "description": "Write plugins for BakingCore",
+  "description": "Write plugins for BakingCore, which follows the matches of Rocket League",
   "license": "MIT",
   "author": "Quillianne",
+  "homepage": "https://github.com/Quillianne/BakingCore/blob/main/docs/plugins.md",
+  "bugs": "https://github.com/Quillianne/BakingCore/issues",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Quillianne/BakingCore.git",
     "directory": "sdk/typescript"
   },
+  "keywords": [
+    "bakingcore",
+    "rocket-league",
+    "plugin",
+    "overlay",
+    "obs"
+  ],
   "type": "module",
   "exports": {
     ".": {
@@ -29,5 +38,8 @@
   },
   "devDependencies": {
     "typescript": "^7.1.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
