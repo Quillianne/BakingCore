@@ -1,0 +1,98 @@
+name: Tool
+
+# Builds the `baking` tool once, for the catalogue and for those who write
+# plugins. Run by hand on `main`, it publishes the files under the commit they
+# come from. A pull request only builds them.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/tool.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tool-${{ github.ref }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          # The oldest one, since the tool does not run on systems that are older.
+          - os: ubuntu-22.04
+            built: baking
+            file: baking-linux-x86_64
+          - os: windows-latest
+            built: baking.exe
+            file: baking-windows-x86_64.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      # Without a cache: this tool runs next to the key of the catalogue, so it
+      # must only contain what was just built.
+      - run: cargo build --release --locked --package baking
+      - run: |
+          mv "target/release/${{ matrix.built }}" "${{ matrix.file }}"
+          "./${{ matrix.file }}" --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.file }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+          retention-days: 7
+
+  digests:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Write the digests
+        working-directory: files
+        run: |
+          test "$(ls | wc -l)" = 2
+          sha256sum baking-* | tee ../SHA256SUMS
+          { echo '```'; cat ../SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          mv ../SHA256SUMS .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tool
+          path: files
+          retention-days: 7
+
+  publish:
+    needs: digests
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: tool
+          path: files
+      # A preview is never the latest release, which is where the app looks for
+      # its updates. This fails if the commit already has its tool.
+      - run: |
+          gh release create "tool-$GITHUB_SHA" files/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "baking tool ${GITHUB_SHA::7}" \
+            --notes "The \`baking\` tool, built from $GITHUB_SHA. The app is not here."
+        env:
+          GH_TOKEN: ${{ github.token }}
