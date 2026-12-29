@@ -36,6 +36,8 @@ pub struct Backend {
     pub pc_changes: watch::Sender<u64>,
     /// What is known of the next version of the app.
     pub update: watch::Sender<UpdateView>,
+    /// The installations of the game, as last read by [`Self::check_game`].
+    pub installations: watch::Sender<Vec<Installation>>,
     /// How the in-game window is doing. Written by [`crate::in_game::run`].
     pub in_game: watch::Sender<InGame>,
     /// Counts what the user chose that may change this window.
@@ -56,6 +58,8 @@ pub struct Backend {
     host: RwLock<Result<Host, Problem>>,
     link: RwLock<Result<Link, Problem>>,
     settings: Mutex<Settings>,
+    /// Where the game of this PC is looked for.
+    address: Mutex<Option<GameAddress>>,
     /// Held while the followed game changes, so that two changes never mix.
     simulator: tokio::sync::Mutex<Option<(Simulator, Simulation)>>,
 }
@@ -82,6 +86,7 @@ impl Backend {
             plugin_changes: watch::Sender::default(),
             pc_changes: watch::Sender::default(),
             update: watch::Sender::default(),
+            installations: watch::Sender::default(),
             in_game: watch::Sender::new(Place::Off.into()),
             in_game_choices: watch::Sender::default(),
             in_game_shortcut: watch::Sender::new(settings.in_game.shortcut.clone()),
@@ -93,6 +98,7 @@ impl Backend {
             host: RwLock::new(Err(starting())),
             link: RwLock::new(Err(starting())),
             settings: Mutex::new(settings),
+            address: Mutex::default(),
             simulator: tokio::sync::Mutex::default(),
         }
     }
@@ -554,8 +560,41 @@ impl Backend {
         Ok(result)
     }
 
+    /// Reads the files of the game again. Its updates can put them back as they
+    /// were, and the app may stay open for days.
+    pub async fn check_game(&self) {
+        // Nothing else changes the file or the address in the meantime.
+        let simulator = self.simulator.lock().await;
+        let found = self.installations();
+        let changed = self.installations.send_if_modified(|known| {
+            let changed = *known != found;
+            known.clone_from(&found);
+            changed
+        });
+        if changed {
+            for game in found.iter().filter(|game| game.was_reset()) {
+                tracing::warn!(folder = %game.folder.display(), "the game no longer shares its matches: its settings file was put back");
+            }
+        }
+        // A game that is connected still uses what it read when it started.
+        if simulator.is_some() || self.is_game_here() {
+            return;
+        }
+        let address = game::address(self.settings().game_folder.as_deref());
+        let followed = self.lock_address().clone();
+        if followed.is_some_and(|followed| followed != address) {
+            tracing::info!("the ports of the game have changed");
+            self.follow(address);
+        }
+    }
+
+    fn lock_address(&self) -> MutexGuard<'_, Option<GameAddress>> {
+        self.address.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Changes where the game of this PC is, whether or not it is the active one.
     fn follow(&self, address: GameAddress) {
+        *self.lock_address() = Some(address.clone());
         self.core.unfollow(&SourceId::local());
         if let Err(error) = self.core.follow(SourceId::local(), address) {
             tracing::error!(%error, "the game cannot be followed");
@@ -960,5 +999,53 @@ mod tests {
         let shown = shown.iter().find(|i| i.folder == game.path()).unwrap();
         assert!(shown.enabled && shown.has_backup);
         assert_eq!(game::address(Some(game.path())).websocket_port, Some(5002));
+    }
+
+    #[tokio::test]
+    async fn notices_what_an_update_of_the_game_changes() {
+        let data = tempfile::tempdir().unwrap();
+        let game = tempfile::tempdir().unwrap();
+        let backend = backend(data.path());
+        let config = game.path().join("TAGame").join("Config");
+        std::fs::create_dir_all(&config).unwrap();
+        let file = config.join("TAStatsAPI.ini");
+        let write = |port: u16, rate: u32| {
+            let text = format!(
+                "[TAGame.MatchStatsExporter_TA]\nPort=0\nWebPort={port}\nPacketSendRate={rate}\n"
+            );
+            std::fs::write(&file, text).unwrap();
+        };
+        let shown = || {
+            let shown = backend.installations.borrow().clone();
+            shown.into_iter().find(|i| i.folder == game.path()).unwrap()
+        };
+        write(5002, 0);
+        backend.set_game_folder(game.path().into()).unwrap();
+        backend.check_game().await;
+        assert!(!shown().enabled && !shown().was_reset());
+        backend
+            .change_game(game.path(), game::enable)
+            .await
+            .unwrap();
+        backend.check_game().await;
+        assert!(shown().enabled);
+
+        write(5002, 0);
+        backend.check_game().await;
+        assert!(shown().was_reset());
+
+        // The game now listens elsewhere, and is found without opening the app again.
+        let options = Options {
+            tcp_port: 0,
+            websocket_port: 0,
+            ..Options::default()
+        };
+        let scenario = Scenario::built_in("player").unwrap();
+        let simulator = Simulator::start(Program::Scenario(scenario), options)
+            .await
+            .unwrap();
+        write(simulator.websocket_port(), 60);
+        backend.check_game().await;
+        wait_for(&backend, Connection::Connected).await;
     }
 }

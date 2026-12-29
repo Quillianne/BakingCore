@@ -81,6 +81,9 @@ export const fr: Texts = {
     offTitle: "Une option du jeu est désactivée",
     offText:
       "Rocket League peut partager le match avec d’autres programmes, mais c’est désactivé au départ. BakingCore l’active dans un fichier de réglages du jeu et garde une copie de l’original. Rien n’est ajouté au jeu lui-même.",
+    resetTitle: "Le jeu ne partage plus ses matchs",
+    resetText:
+      "Une mise à jour de Rocket League a peut-être remis son fichier de réglages comme avant. Réactive l’option, puis redémarre le jeu s’il est ouvert.",
     enable: "Activer",
     enabled: "C’est fait. Redémarre Rocket League s’il est ouvert.",
     missingTitle: "Rocket League est introuvable",

@@ -30,7 +30,7 @@ scenarios: Array<string>, plugins: Array<PluginView>, catalog: CatalogView, jour
 /**
  * What changes afterwards.
  */
-export type News = { "type": "game", "data": GameView } | { "type": "event", "data": EventView } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "inGameSettings", "data": InGameSettings } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "downloaded", "data": boolean };
+export type News = { "type": "game", "data": GameView } | { "type": "event", "data": EventView } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "inGameSettings", "data": InGameSettings } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "installations", "data": Array<Installation> } | { "type": "downloaded", "data": boolean };
 
 /**
  * The state of one of the games.

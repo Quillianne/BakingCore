@@ -10,6 +10,7 @@ use bakingcore_host::{Block, Host, Offer, Plan, PluginInfo, SceneLink, Status, i
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    game::Installation,
     in_game::{InGame, InGameSettings, SceneId},
     journal::Entry,
     pcs::{NearbyPc, Pcs},
@@ -80,6 +81,7 @@ pub enum News {
     InGameSettings(InGameSettings),
     Journal(Vec<Entry>),
     Update(UpdateView),
+    Installations(Vec<Installation>),
     /// A page saved a file in the downloads folder, or failed to.
     Downloaded(bool),
 }

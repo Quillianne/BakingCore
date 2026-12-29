@@ -117,9 +117,11 @@ impl GameConfig {
             return Ok(false);
         }
 
-        // An existing backup holds the true original, so it is never replaced.
+        // While the API is on, an existing backup holds the true original. If it
+        // is off again, an update of the game has brought its own file back, which
+        // may have more in it than the one saved before.
         let backup = self.backup_path();
-        if !backup.exists() {
+        if !backup.exists() || !current.is_enabled() {
             fs::copy(&self.path, &backup).map_err(at(&backup))?;
         }
         self.store(&file.encoding.encode(&text))?;
@@ -458,6 +460,19 @@ mod tests {
         game.restore().unwrap();
         assert_eq!(fs::read_to_string(game.path()).unwrap(), ORIGINAL);
         assert!(matches!(game.restore(), Err(GameConfigError::NoBackup)));
+    }
+
+    #[test]
+    fn saves_the_file_brought_by_an_update_of_the_game() {
+        let (_folder, game) = install("TAStatsAPI.ini", ORIGINAL.as_bytes());
+        assert!(game.enable(60).unwrap());
+
+        let updated = format!("{ORIGINAL}New=1\r\n");
+        fs::write(game.path(), &updated).unwrap();
+        assert!(game.enable(60).unwrap());
+        assert!(game.enable(120).unwrap());
+        game.restore().unwrap();
+        assert_eq!(fs::read_to_string(game.path()).unwrap(), updated);
     }
 
     #[test]

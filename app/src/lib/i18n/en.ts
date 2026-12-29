@@ -81,6 +81,9 @@ export const en = {
     offTitle: "One option of the game is off",
     offText:
       "Rocket League can share the match with other programs, but this is off at first. BakingCore turns it on in a settings file of the game and keeps a copy of the original. Nothing is added to the game itself.",
+    resetTitle: "The game no longer shares its matches",
+    resetText:
+      "An update of Rocket League may have put its settings file back as it was. Turn the option on again, then restart the game if it is open.",
     enable: "Turn it on",
     enabled: "Done. Restart Rocket League if it is open.",
     missingTitle: "Rocket League was not found",

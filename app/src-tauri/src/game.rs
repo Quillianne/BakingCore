@@ -1,6 +1,10 @@
 //! The installations of the game, and whether they let us follow matches.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use bakingcore::{
     GameAddress,
@@ -8,10 +12,12 @@ use bakingcore::{
 };
 use serde::Serialize;
 
-use crate::problem::Problem;
+use crate::{backend::Backend, problem::Problem};
 
 /// States per second asked to the game. Smooth, and half of what it can do.
 const PACKET_RATE: u32 = 60;
+/// Time between two looks at the files of the game.
+const PERIOD: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -25,6 +31,13 @@ pub struct Installation {
     /// The original file was saved and can be put back.
     pub has_backup: bool,
     pub problem: Option<Problem>,
+}
+
+impl Installation {
+    /// The app had turned the API on, and something else turned it off.
+    pub fn was_reset(&self) -> bool {
+        self.has_backup && !self.enabled
+    }
 }
 
 /// The installations found, then the folder chosen by the user.
@@ -61,6 +74,14 @@ pub fn address(chosen: Option<&Path>) -> GameAddress {
         .find(StatsApiSettings::is_enabled)
         .map(|settings| settings.address())
         .unwrap_or_default()
+}
+
+/// Notices what the game, or its updates, change in its files.
+pub async fn watch(backend: Arc<Backend>) {
+    loop {
+        backend.check_game().await;
+        tokio::time::sleep(PERIOD).await;
+    }
 }
 
 /// Returns whether the file had to change.
