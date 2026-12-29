@@ -1,6 +1,6 @@
 name: Release
 
-# A tag such as v1.2.0 builds the installers, tries them, signs them for the
+# A tag such as v1.2.0, or v1.2.0-beta.1, builds the installers, tries them, signs them for the
 # updates of the app, and prepares a draft. Someone then reads the draft and
 # publishes it: until then, nobody sees it and no app updates itself.
 on:
@@ -47,6 +47,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # The tags, to know which version comes before.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -66,6 +68,20 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Prepare the draft
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "BakingCore ${GITHUB_REF_NAME#v}" --generate-notes files/*
+        run: |
+          options=(--draft --verify-tag --title "BakingCore ${GITHUB_REF_NAME#v}")
+          # The notes of a stable version start from the previous stable one.
+          ignored=()
+          case "$GITHUB_REF_NAME" in
+            *-*) options+=(--prerelease) ;;
+            *) ignored=(--exclude 'v*-*') ;;
+          esac
+          # GitHub alone would start from any tag, such as those of the tool.
+          if previous=$(git describe --tags --abbrev=0 --match 'v*' "${ignored[@]}" HEAD^); then
+            options+=(--generate-notes --notes-start-tag "$previous")
+          else
+            options+=(--notes "The first version.")
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${options[@]}" files/*
         env:
           GH_TOKEN: ${{ github.token }}

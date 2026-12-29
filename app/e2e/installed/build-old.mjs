@@ -24,7 +24,7 @@ const config = {
   plugins: {
     updater: {
       pubkey: readFileSync(`${key}.pub`, "utf8"),
-      endpoints: [`${SERVER}/latest.json`],
+      endpoints: [`${SERVER}/latest.json`, `${SERVER}/beta/latest.json`],
       dangerousInsecureTransportProtocol: true,
     },
   },

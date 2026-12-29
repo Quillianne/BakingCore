@@ -1,0 +1,49 @@
+name: Beta list
+
+# Betas of the app read the list of versions in the release `beta`, since GitHub
+# never presents a preview as the latest release. Publishing any version puts it
+# there, so that betas also move to the stable version that follows them.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency: beta-list
+
+jobs:
+  update:
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Replace the list
+        run: |
+          gh release download "$TAG" --pattern latest.json --dir new
+          if gh release view beta > /dev/null 2>&1; then
+            gh release download beta --pattern latest.json --dir old || echo "There is no list yet"
+          else
+            gh release create beta --target "$BRANCH" --prerelease --latest=false \
+              --title "List of betas" \
+              --notes "Where betas of the app look for their updates. There is nothing to install here."
+          fi
+          version=$(jq -r .version new/latest.json)
+          if [ -f old/latest.json ]; then
+            # A correction of a stable version does not hide a more recent beta.
+            # With ~, sort puts 1.2.0-beta.1 before 1.2.0.
+            highest=$(jq -r .version old/latest.json new/latest.json | sed 's/-/~/' | sort -V | tail -1 | sed 's/~/-/')
+            if [ "$version" != "$highest" ]; then
+              echo "::notice::Betas already have $highest, which is more recent than $version"
+              exit 0
+            fi
+          fi
+          gh release upload beta new/latest.json --clobber
+          echo "::notice::Betas now find $version"
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          BRANCH: ${{ github.event.repository.default_branch }}
