@@ -127,7 +127,12 @@ team: number | null, };
 
 export type PlayerRef = { shortcut: number, name: string, team: number | null, };
 
-export type SavedReplay = { fileName: string, date: string, };
+export type SavedReplay = { 
+/**
+ * Empty if the replay was already open when the connection was made: the game
+ * only says it once.
+ */
+fileName: string, date: string, };
 
 export type ReplayPosition = { frame: number | null, seconds: number | null, };
 
