@@ -14,5 +14,9 @@ export default defineConfig({
   build: {
     // The oldest web views the app can meet: WebKitGTK and macOS 13.
     target: ["safari16", "chrome111"],
+    rolldownOptions: {
+      // The menu above the game is a page of its own, without access to the app.
+      input: ["index.html", "menu.html"],
+    },
   },
 });

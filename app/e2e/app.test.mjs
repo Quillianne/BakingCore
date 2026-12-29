@@ -69,20 +69,28 @@ test("shows a scene above the screen during a simulated match", async () => {
   await app.click("main button", "Rendre la main au jeu");
   await until(isAt("shown", false));
 
+  await app.click("main button", "Ouvrir le menu");
+  await until(async () => (await inGame()).menu);
+  await app.click("main button", "Rendre la main au jeu");
+  await until(async () => !(await inGame()).menu);
+
   // On an AZERTY keyboard, the letter A is where a QWERTY one has Q.
   await app.click("main button", "Ctrl + Maj + O");
   await app.run(`
-    document.querySelector('[aria-label="Raccourci pour le modifier"]').dispatchEvent(
+    document.querySelector('[aria-label="Raccourci du menu"]').dispatchEvent(
       new KeyboardEvent("keydown", { key: "a", code: "KeyQ", ctrlKey: true, altKey: true, bubbles: true }),
     );`);
   await app.click("main button", "Ctrl + Alt + A");
   await app.run(`document.activeElement.blur()`);
   await until(isAt("shown", false), 30);
 
+  // The menu stays without a scene, as long as there is a match.
   await app.click("main button", "Masquer");
-  await until(isAt("off", false));
+  await until(() => app.run(`return !document.querySelector("main strong + p[role=status]")`));
+  await until(isAt("shown", false));
   await app.click("nav button", "Match");
   await app.click("main button", "Arrêter la simulation");
+  await until(isAt("off", false));
 });
 
 test("offers to make a scene rather than an empty one", async () => {
