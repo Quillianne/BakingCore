@@ -24,7 +24,7 @@ use crate::{
     problem::{Code, Problem},
     settings::Settings,
     update::{self, UpdateView},
-    view::{ChosenView, Overview, PlanView, PluginDetails, Simulation},
+    view::{ChosenView, LinkView, Overview, PlanView, PluginDetails, Simulation},
     window,
 };
 
@@ -95,11 +95,17 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         panel_url,
         scene_url,
         renew_scene_url,
+        add_link,
+        change_link,
+        remove_link,
+        link_url,
+        renew_link_url,
         game_installations,
         choose_game_folder,
         enable_game_api,
         restore_game_file,
         show_in_game,
+        follow_in_game,
         set_in_game_shortcut,
         set_plugin_shortcut,
         edit_in_game,
@@ -107,8 +113,9 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         stop_simulation,
         set_active_game,
         name_this_pc,
-        open_to_pcs,
-        show_code,
+        accept_pc,
+        reach_from,
+        pause_pcs,
         hide_code,
         link_pc,
         allow_pc,
@@ -144,11 +151,13 @@ async fn save_settings(
     let Settings {
         game_folder,
         in_game,
+        main_game,
         ..
     } = backend.settings();
     backend.save_settings(Settings {
         game_folder,
         in_game,
+        main_game,
         ..settings
     })
 }
@@ -359,6 +368,41 @@ async fn renew_scene_url(
         .await
 }
 
+/// Gives a scene one more link, which can follow another game.
+#[tauri::command]
+async fn add_link(backend: Shared<'_>, scene: SceneId, link: LinkView) -> Result<(), Problem> {
+    backend
+        .host(async |host| host.add_link(&scene.plugin.clone(), link.of(scene)))
+        .await
+}
+
+/// Without an `id`, this is the main link of the scene.
+#[tauri::command]
+async fn change_link(backend: Shared<'_>, scene: SceneId, link: LinkView) -> Result<(), Problem> {
+    backend
+        .host(async |host| host.change_link(&scene.plugin.clone(), link.of(scene)))
+        .await
+}
+
+#[tauri::command]
+async fn remove_link(backend: Shared<'_>, plugin: Name, id: i64) -> Result<(), Problem> {
+    backend
+        .host(async |host| host.remove_link(&plugin, id))
+        .await
+}
+
+#[tauri::command]
+async fn link_url(backend: Shared<'_>, plugin: Name, id: i64) -> Result<String, Problem> {
+    backend.host(async |host| host.link_url(&plugin, id)).await
+}
+
+#[tauri::command]
+async fn renew_link_url(backend: Shared<'_>, plugin: Name, id: i64) -> Result<String, Problem> {
+    backend
+        .host(async |host| host.renew_link_url(&plugin, id))
+        .await
+}
+
 #[tauri::command]
 async fn game_installations(backend: Shared<'_>) -> Result<Vec<Installation>, Problem> {
     Ok(backend.installations())
@@ -399,6 +443,12 @@ async fn show_in_game(backend: Shared<'_>, scene: Option<SceneId>) -> Result<(),
     backend.show_in_game(scene)
 }
 
+/// Chooses the game that the scene above the game shows. The main one if absent.
+#[tauri::command]
+async fn follow_in_game(backend: Shared<'_>, source: Option<String>) -> Result<(), Problem> {
+    backend.follow_in_game(source)
+}
+
 #[tauri::command]
 async fn set_in_game_shortcut(backend: Shared<'_>, shortcut: String) -> Result<(), Problem> {
     backend.set_in_game_shortcut(shortcut)
@@ -433,11 +483,10 @@ async fn stop_simulation(backend: Shared<'_>) -> Result<(), Problem> {
     Ok(())
 }
 
-/// Chooses the game that the app shows and that plugins receive.
+/// Chooses the main game: the one that plugins and links follow by default.
 #[tauri::command]
 async fn set_active_game(backend: Shared<'_>, source: SourceId) -> Result<(), Problem> {
-    backend.core.set_active(source);
-    Ok(())
+    backend.choose_game(source)
 }
 
 #[tauri::command]
@@ -445,19 +494,28 @@ async fn name_this_pc(backend: Shared<'_>, name: String) -> Result<(), Problem> 
     backend.link(async |link| link.set_name(&name)).await
 }
 
-/// Lets other PCs reach this one, or closes the door.
+/// Shows a code for a new PC, which can come from there. Those already linked
+/// notice nothing.
 #[tauri::command]
-async fn open_to_pcs(backend: Shared<'_>, reach: Option<Reach>) -> Result<(), Problem> {
-    let listening = reach.map(Into::into);
-    backend.link(async |link| link.listen(listening)).await
-}
-
-#[tauri::command]
-async fn show_code(backend: Shared<'_>, allowed: Allowed) -> Result<(), Problem> {
+async fn accept_pc(backend: Shared<'_>, reach: Reach, allowed: Allowed) -> Result<(), Problem> {
     backend
-        .link(async |link| link.open_pairing(allowed.into()))
+        .link(async |link| link.accept_new(reach.into(), allowed.into()))
         .await?;
     Ok(())
+}
+
+/// Changes from where the linked PCs can come.
+#[tauri::command]
+async fn reach_from(backend: Shared<'_>, reach: Reach) -> Result<(), Problem> {
+    backend
+        .link(async |link| link.move_listening(reach.into()))
+        .await
+}
+
+/// Stops every connection with other PCs, which stay linked, or starts again.
+#[tauri::command]
+async fn pause_pcs(backend: Shared<'_>, paused: bool) -> Result<(), Problem> {
+    backend.link(async |link| link.set_paused(paused)).await
 }
 
 #[tauri::command]

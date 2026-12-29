@@ -46,6 +46,9 @@ const STATE_INTERVAL: Duration = Duration::from_secs(1);
 pub struct InGameSettings {
     /// Nothing is shown without a scene.
     pub scene: Option<SceneId>,
+    /// The game that the scene shows. At first the one under the window, and the
+    /// main one if absent.
+    pub source: Option<String>,
     /// Makes the window clickable, and back. Written as in web pages.
     pub shortcut: String,
 }
@@ -54,6 +57,7 @@ impl Default for InGameSettings {
     fn default() -> Self {
         Self {
             scene: None,
+            source: Some(SourceId::local().0),
             shortcut: "Control+Shift+KeyO".into(),
         }
     }
@@ -199,9 +203,13 @@ pub async fn run(backend: Arc<Backend>, program: PathBuf, data_folder: PathBuf) 
 
 /// Gives the reason to show nothing, if there is one.
 async fn plan(backend: &Backend) -> Result<Plan, Place> {
-    let scene = backend.settings().in_game.scene;
+    let InGameSettings { scene, source, .. } = backend.settings().in_game;
     let id = scene.ok_or(Place::Off)?;
-    let addresses = backend.scene_addresses(&id).await.ok_or(Place::NoScene)?;
+    let source = source.map(SourceId);
+    let addresses = backend
+        .scene_addresses(&id, source.as_ref())
+        .await
+        .ok_or(Place::NoScene)?;
     Ok(Plan {
         order: Order::Show {
             scene: addresses.scene,

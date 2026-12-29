@@ -3,7 +3,7 @@
 use std::{sync::Arc, time::Duration};
 
 use bakingcore::{
-    SubscribeOptions, Update,
+    Sources, SubscribeOptions, Update,
     model::{EventKind, GameEvent},
 };
 use tauri::{
@@ -13,7 +13,13 @@ use tauri::{
     webview::{DownloadEvent, NewWindowResponse},
 };
 
-use crate::{backend::Backend, open, pcs::NearbyPc, settings::Theme, view::News};
+use crate::{
+    backend::Backend,
+    open,
+    pcs::NearbyPc,
+    settings::Theme,
+    view::{EventView, GameView, News},
+};
 
 const MAIN: &str = "main";
 const TRAY: &str = "main";
@@ -57,7 +63,9 @@ pub fn show(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
         // States are not sent while the window is hidden.
-        let _ = app.emit_to(MAIN, NEWS, News::Game(app.state::<Arc<Backend>>().game()));
+        for game in app.state::<Arc<Backend>>().games() {
+            let _ = app.emit_to(MAIN, NEWS, News::Game(game));
+        }
     }
 }
 
@@ -130,6 +138,7 @@ fn tray_menu(app: &AppHandle, show: &str, quit: &str) -> tauri::Result<Menu<taur
 /// Tells the interface what changes, until the app closes.
 pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
     let mut updates = backend.follow_updates(SubscribeOptions {
+        sources: Sources::All,
         state_interval: STATE_INTERVAL,
         ..SubscribeOptions::default()
     });
@@ -149,9 +158,15 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
         let news = tokio::select! {
             update = updates.next() => match update {
                 Some(Update::State { .. }) if hidden() => continue,
-                Some(Update::State { state, .. }) => News::Game((*state).clone()),
-                Some(Update::Event { event, .. }) if is_shown(&event) => {
-                    News::Event((*event).clone())
+                Some(Update::State { source, state }) => News::Game(GameView {
+                    source: source.0,
+                    state: (*state).clone(),
+                }),
+                Some(Update::Event { source, event }) if is_shown(&event) => {
+                    News::Event(EventView {
+                        source: source.0,
+                        event: (*event).clone(),
+                    })
                 }
                 Some(_) => continue,
                 None => return,

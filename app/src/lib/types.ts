@@ -9,7 +9,7 @@ export type Overview = { version: string, system: string,
 /**
  * Why there are no plugins, if the app could not start.
  */
-problem: Problem | null, settings: Settings, game: GameState, 
+problem: Problem | null, settings: Settings, games: Array<GameView>, 
 /**
  * The games that can be followed, here and on other PCs.
  */
@@ -30,7 +30,17 @@ scenarios: Array<string>, plugins: Array<PluginView>, catalog: CatalogView, jour
 /**
  * What changes afterwards.
  */
-export type News = { "type": "game", "data": GameState } | { "type": "event", "data": GameEvent } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "downloaded", "data": boolean };
+export type News = { "type": "game", "data": GameView } | { "type": "event", "data": EventView } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "downloaded", "data": boolean };
+
+/**
+ * The state of one of the games.
+ */
+export type GameView = { source: string, state: GameState, };
+
+/**
+ * What happened in one of the games.
+ */
+export type EventView = { source: string, event: GameEvent, };
 
 export type Simulation = { scenario: string, speed: number, };
 
@@ -62,6 +72,11 @@ export type PageView = { name: string, title: string | Record<string, string>, k
  */
 variants: Array<VariantView>, 
 /**
+ * The links that the user added to a scene, and the main ones that follow a
+ * game of their own.
+ */
+links: Array<LinkView>, 
+/**
  * Without variants, there is nothing to offer.
  */
 onlyVariants: boolean, 
@@ -73,6 +88,23 @@ editor: string | null, };
 export type PageKindView = "panel" | "scene";
 
 export type VariantView = { id: string, title: string, };
+
+/**
+ * An address that shows a scene.
+ */
+export type LinkView = { 
+/**
+ * The main link of a scene has none.
+ */
+id: number | null, variant: string | null, 
+/**
+ * Empty for the main link.
+ */
+name: string, 
+/**
+ * The game that it follows, or else the main one.
+ */
+source: string | null, };
 
 export type PluginView = { details: PluginDetails, enabled: boolean, 
 /**
@@ -181,6 +213,10 @@ export type Pcs = {
  */
 name: string, 
 /**
+ * The user stopped every connection. The PCs stay linked.
+ */
+paused: boolean, 
+/**
  * From where other PCs can reach this one. Nothing is open without it.
  */
 reach: Reach | null, 
@@ -217,7 +253,11 @@ export type PairingCode = { code: string,
  */
 expiresAt: number, };
 
-export type Pc = { id: string, name: string, 
+export type Pc = { id: string, 
+/**
+ * How its game is called among the others.
+ */
+source: string, name: string, 
 /**
  * Without one, the other PC is the one that connects.
  */
@@ -244,7 +284,11 @@ export type PcStatus = { "type": "connected",
 /**
  * The other PC lets this one follow its match.
  */
-sharesGame: boolean, } | { "type": "waiting" } | { "type": "unreachable" } | { "type": "wrongPc" } | { "type": "forgotten" } | { "type": "wrongVersion" };
+sharesGame: boolean, 
+/**
+ * It also lets this one control its game.
+ */
+acceptsCommands: boolean, } | { "type": "waiting" } | { "type": "unreachable" } | { "type": "wrongPc" } | { "type": "forgotten" } | { "type": "wrongVersion" };
 
 /**
  * A PC seen on the same network, not linked yet.
@@ -285,6 +329,11 @@ export type InGameSettings = {
  */
 scene: SceneId | null, 
 /**
+ * The game that the scene shows. At first the one under the window, and the
+ * main one if absent.
+ */
+source: string | null, 
+/**
  * Makes the window clickable, and back. Written as in web pages.
  */
 shortcut: string, };
@@ -300,7 +349,12 @@ keepRunning: boolean,
 /**
  * Where the game is, when the app does not find it by itself.
  */
-gameFolder: string | null, inGame: InGameSettings, };
+gameFolder: string | null, 
+/**
+ * The game that plugins and links follow by default. That of this PC if
+ * absent.
+ */
+mainGame: string | null, inGame: InGameSettings, };
 
 export type Language = "system" | "english" | "french";
 

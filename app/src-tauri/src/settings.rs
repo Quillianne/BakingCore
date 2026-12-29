@@ -23,6 +23,9 @@ pub struct Settings {
     pub keep_running: bool,
     /// Where the game is, when the app does not find it by itself.
     pub game_folder: Option<PathBuf>,
+    /// The game that plugins and links follow by default. That of this PC if
+    /// absent.
+    pub main_game: Option<String>,
     pub in_game: InGameSettings,
 }
 
@@ -53,6 +56,7 @@ impl Default for Settings {
             theme: Theme::default(),
             keep_running: true,
             game_folder: None,
+            main_game: None,
             in_game: InGameSettings::default(),
         }
     }

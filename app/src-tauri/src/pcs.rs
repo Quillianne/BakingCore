@@ -16,6 +16,8 @@ use crate::problem::{Code, Problem};
 pub struct Pcs {
     /// Name of this PC, as the others see it.
     pub name: String,
+    /// The user stopped every connection. The PCs stay linked.
+    pub paused: bool,
     /// From where other PCs can reach this one. Nothing is open without it.
     pub reach: Option<Reach>,
     /// To type on the other PC.
@@ -74,6 +76,8 @@ pub struct PairingCode {
 #[serde(rename_all = "camelCase")]
 pub struct Pc {
     pub id: String,
+    /// How its game is called among the others.
+    pub source: String,
     pub name: String,
     /// Without one, the other PC is the one that connects.
     pub address: Option<String>,
@@ -105,6 +109,8 @@ pub enum PcStatus {
     Connected {
         /// The other PC lets this one follow its match.
         shares_game: bool,
+        /// It also lets this one control its game.
+        accepts_commands: bool,
     },
     Waiting,
     Unreachable,
@@ -129,6 +135,7 @@ pub fn describe(link: &Link, suggested: Vec<(Name, SuggestedPc)>) -> Pcs {
     let status = link.listening();
     Pcs {
         name: link.name(),
+        paused: link.paused(),
         reach: status.listening.map(|listening| listening.network.into()),
         addresses: status.addresses.iter().map(ToString::to_string).collect(),
         reach_problem: status.problem,
@@ -204,11 +211,19 @@ impl From<Peer> for Pc {
         use bakingcore_link::Problem as Reason;
         Self {
             id: peer.id.as_str().into(),
+            source: peer.source.0,
             name: peer.name,
             address: peer.address,
             allowed: peer.permissions.into(),
             status: match peer.status {
-                PeerStatus::Connected { shares_game, .. } => PcStatus::Connected { shares_game },
+                PeerStatus::Connected {
+                    shares_game,
+                    accepts_commands,
+                    ..
+                } => PcStatus::Connected {
+                    shares_game,
+                    accepts_commands,
+                },
                 PeerStatus::Offline { problem: None } => PcStatus::Waiting,
                 PeerStatus::Offline {
                     problem: Some(reason),
