@@ -85,8 +85,16 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding-left: 14px;
-    border-left: 4px solid var(--pc);
+  }
+
+  /* The same dot as in the badge of the PC. */
+  .link::before {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--pc);
+    content: "";
   }
 
   .name {
