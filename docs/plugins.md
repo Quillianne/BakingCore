@@ -48,8 +48,9 @@ pages reload.
 - `--scenario overtime` and `--speed 10` choose the match, as with `simulate`.
 - `--game` follows the real game.
 
-The SDK is not published on npm yet, which is why the example refers to its
-folder.
+This example uses the SDK of this repository. A plugin of yours takes
+[the one on npm](https://www.npmjs.com/package/@bakingcore/sdk):
+`npm install @bakingcore/sdk`.
 
 ## `baking.json`
 
