@@ -35,8 +35,8 @@ use crate::{
 pub struct Permissions {
     /// The other PC receives the state and the events of the game running here.
     pub share_game: bool,
-    /// The other PC can also send commands to that game. Has no effect without
-    /// `share_game`.
+    /// The other PC can also send commands to that game, and see the list of its
+    /// saved replays to open one. Has no effect without `share_game`.
     pub accept_commands: bool,
     /// The game of the other PC becomes a source here.
     pub follow_game: bool,
@@ -202,6 +202,8 @@ pub(crate) struct Session {
     pub(crate) ready: bool,
     pub(crate) shares_game: bool,
     pub(crate) accepts_commands: bool,
+    /// `None` when its version is too old to know.
+    pub(crate) shows_replays: Option<bool>,
 }
 
 /// A code shown at the moment.
@@ -656,6 +658,7 @@ impl Shared {
             ready: false,
             shares_game: false,
             accepts_commands: false,
+            shows_replays: None,
         });
         let new_name = (!known.renamed && !name.is_empty() && known.name != name).then_some(name);
         drop(state);

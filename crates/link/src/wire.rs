@@ -1,15 +1,16 @@
 //! What two PCs say to each other, inside the encrypted connection.
 //!
 //! Each packet is JSON, after its length on four bytes. A plugin has no way to
-//! send one: there is no packet for functions, files or storage.
+//! send one: there is no packet for functions or storage. The only files are the
+//! replays of the game, of which a packet holds the list or the header of one.
 
 use std::{io, time::Duration};
 
 use bakingcore::{
-    CommandError,
+    CommandError, ReplayError,
     model::{GameEvent, GameState},
 };
-use bakingcore_api::command::Command;
+use bakingcore_api::{command::Command, rpc::SavedReplay};
 use serde::{Deserialize, Serialize};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
@@ -77,6 +78,35 @@ impl From<CommandProblem> for CommandError {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ReplayProblem {
+    Refused,
+    NotFound,
+    #[serde(other)]
+    Unreadable,
+}
+
+impl From<ReplayError> for ReplayProblem {
+    fn from(error: ReplayError) -> Self {
+        match error {
+            ReplayError::Refused => Self::Refused,
+            ReplayError::NotFound => Self::NotFound,
+            _ => Self::Unreadable,
+        }
+    }
+}
+
+impl From<ReplayProblem> for ReplayError {
+    fn from(problem: ReplayProblem) -> Self {
+        match problem {
+            ReplayProblem::Refused => Self::Refused,
+            ReplayProblem::NotFound => Self::NotFound,
+            ReplayProblem::Unreadable => Self::Unreadable,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -107,6 +137,10 @@ pub(crate) enum Packet {
     Offer {
         shares_game: bool,
         accepts_commands: bool,
+        /// It can list its replays and open them. Absent from versions that
+        /// know nothing of this.
+        #[serde(default)]
+        shows_replays: Option<bool>,
     },
     /// Asks for the game, beginning with its state. Nothing if absent. The
     /// number comes back with each packet, to tell apart those of an earlier
@@ -139,6 +173,30 @@ pub(crate) enum Packet {
     CommandAnswer {
         id: u64,
         problem: Option<CommandProblem>,
+    },
+
+    /// Asks for the replays that the game saved.
+    ListReplays {
+        id: u64,
+    },
+    Replays {
+        id: u64,
+        replays: Vec<SavedReplay>,
+    },
+    /// Asks for the header of one of them.
+    ReadReplay {
+        id: u64,
+        name: String,
+    },
+    ReplayHeader {
+        id: u64,
+        /// In base64.
+        header: String,
+    },
+    /// The answer when there is none to either question.
+    NoReplay {
+        id: u64,
+        problem: ReplayProblem,
     },
 
     /// Shows that the sender is still there.
@@ -233,6 +291,17 @@ mod tests {
                 command: Command::SetGameSpeed { speed: 0.5 },
             },
             Packet::Follow { stream: None },
+            Packet::Replays {
+                id: 2,
+                replays: vec![SavedReplay {
+                    name: "a".into(),
+                    saved_at: 1_800_000_000_000,
+                }],
+            },
+            Packet::NoReplay {
+                id: 3,
+                problem: ReplayProblem::NotFound,
+            },
             Packet::Ping,
         ];
         let mut bytes = Vec::new();
@@ -261,6 +330,13 @@ mod tests {
         );
         let state = decode(br#"{"type":"state","stream":1,"state":{"connection":"new"}}"#);
         assert!(matches!(state, Packet::State { stream: 0, .. }));
+        let old = decode(br#"{"type":"offer","sharesGame":true,"acceptsCommands":true}"#);
+        let offer = Packet::Offer {
+            shares_game: true,
+            accepts_commands: true,
+            shows_replays: None,
+        };
+        assert_eq!(old, offer);
         let refused = decode(br#"{"type":"refused","reason":"new"}"#);
         let reason = Refusal::Other;
         assert_eq!(refused, Packet::Refused { reason });

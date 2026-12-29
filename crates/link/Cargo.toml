@@ -15,6 +15,7 @@ workspace = true
 [dependencies]
 bakingcore.workspace = true
 bakingcore-api.workspace = true
+base64 = "0.23.1"
 gethostname = "1.1.0"
 getrandom = "0.4.4"
 hmac = "0.13.0"
