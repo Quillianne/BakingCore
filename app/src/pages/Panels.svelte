@@ -1,11 +1,11 @@
 <script lang="ts">
   import Empty from "../components/Empty.svelte";
   import { api } from "../lib/api";
-  import { app, type SceneToEdit, type View } from "../lib/app.svelte";
+  import { app, type SceneToEdit, type Text, type View } from "../lib/app.svelte";
 
   interface Opened {
     key: string;
-    title: string;
+    title: Text;
     url: Promise<string>;
   }
 
@@ -59,7 +59,7 @@
       -->
       <iframe
         {src}
-        {title}
+        title={app.inLanguage(title)}
         hidden={key !== current}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
         allow="clipboard-write; fullscreen"

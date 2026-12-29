@@ -55,7 +55,7 @@ export type Access = { what: string, why: string, };
 
 export type UseView = { contract: string, version: string, optional: boolean, };
 
-export type PageView = { name: string, title: string, kind: PageKindView, 
+export type PageView = { name: string, title: string | Record<string, string>, kind: PageKindView, 
 /**
  * What the user made of a scene, in an editor for example. These are what
  * to offer for OBS, rather than the scene itself.
@@ -91,7 +91,7 @@ problems: Array<string>, shortcuts: Array<ShortcutView>, };
 /**
  * A shortcut that works whichever window is in front.
  */
-export type ShortcutView = { name: string, title: string, 
+export type ShortcutView = { name: string, title: string | Record<string, string>, 
 /**
  * Absent if the user wants none.
  */

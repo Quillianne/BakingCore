@@ -35,7 +35,7 @@ impl Shared {
             };
             ShortcutInfo {
                 name: name.clone(),
-                title: shortcut.title.clone(),
+                title: shortcut.title.in_english().into(),
                 keys: chosen
                     .remove(name)
                     .unwrap_or_else(|| shortcut.default.clone()),

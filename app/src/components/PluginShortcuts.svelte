@@ -17,7 +17,8 @@
     <h2>{t.title}</h2>
     <p class="soft">{t.text}</p>
   </div>
-  {#each plugin.shortcuts as { name, title, keys, works } (name)}
+  {#each plugin.shortcuts as { name, title: titles, keys, works } (name)}
+    {const title = $derived(app.inLanguage(titles))}
     <div class="shortcut">
       <div class="name">
         <strong>{title}</strong>

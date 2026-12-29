@@ -6,7 +6,7 @@
   "author": "Quillianne",
   "license": "MIT",
   "pages": {
-    "panel": { "kind": "panel", "title": "Probe panel", "file": "panel.html" },
+    "panel": { "kind": "panel", "title": { "en": "Probe panel", "fr": "Panneau de test" }, "file": "panel.html" },
     "scene": { "kind": "scene", "title": "Probe scene", "file": "scene.html", "editor": "panel" },
     "made": {
       "kind": "scene",
@@ -17,6 +17,6 @@
     }
   },
   "shortcuts": {
-    "ping": { "title": "Ping", "default": "Control+Alt+KeyP" }
+    "ping": { "title": { "en": "Ping", "fr": "Tester" }, "default": "Control+Alt+KeyP" }
   }
 }

@@ -47,7 +47,7 @@
         {@render link(
           { name: "panel", plugin: plugin.details.id, page: page.name },
           "panel",
-          page.title,
+          app.inLanguage(page.title),
         )}
       {/each}
     {/if}

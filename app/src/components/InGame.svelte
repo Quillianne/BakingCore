@@ -21,7 +21,7 @@
   <div class="line">
     <div>
       <h2>{t.title}</h2>
-      {#if app.sceneInGame}<strong>{app.sceneInGame.title}</strong>{/if}
+      {#if app.sceneInGame}<strong>{app.inLanguage(app.sceneInGame.title)}</strong>{/if}
       <p class="soft" role="status">{text}</p>
       {#if place === "failed" && app.inGame.reason}
         <p class="soft selectable">{app.inGame.reason}</p>

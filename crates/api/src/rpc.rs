@@ -330,6 +330,8 @@ shapes! {
     ShortcutInfo {
         /// The one of the manifest.
         name: String,
+        /// In English when the manifest has several languages. The plugin knows
+        /// its other texts by the name of the shortcut.
         title: String,
         /// The user may have chosen others, or none.
         keys: Option<Keys>,

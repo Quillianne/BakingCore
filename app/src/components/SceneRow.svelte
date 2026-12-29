@@ -36,7 +36,7 @@
 
 <div class="scene">
   <div class="name">
-    <strong>{scene.title}</strong>
+    <strong>{app.inLanguage(scene.title)}</strong>
     {#if source}<span class="soft">{t.from(scene.plugin.details.name)}</span>{/if}
   </div>
   {#if editor !== null}

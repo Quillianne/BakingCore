@@ -16,7 +16,7 @@
 
 <div class="scene">
   <div>
-    <strong>{page.title}</strong>
+    <strong>{app.inLanguage(page.title)}</strong>
     <p class="soft">{t.nothingMade(plugin.details.name)}</p>
   </div>
   {#if editor !== null}

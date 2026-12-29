@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::keys::Keys;
 use crate::names::{ContractId, ContractVersion, InnerPath, ItemId, Name, is_item};
+use crate::text::Text;
 
 /// File at the root of every plugin.
 pub const MANIFEST_FILE: &str = "baking.json";
@@ -103,7 +104,7 @@ impl Executables {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Page {
     pub kind: PageKind,
-    pub title: String,
+    pub title: Text,
     /// Relative to the `web` folder.
     pub file: InnerPath,
     /// For a scene: the panel that edits it, in the app and above the game. The
@@ -130,7 +131,7 @@ pub enum PageKind {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Shortcut {
     /// Shown to users.
-    pub title: String,
+    pub title: Text,
     /// Keys to begin with. The user has to choose some if there are none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<Keys>,

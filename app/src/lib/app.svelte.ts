@@ -31,6 +31,9 @@ export interface SceneToEdit {
   variant: string | null;
 }
 
+/** What a plugin wrote: one text, or one per language. */
+export type Text = PageView["title"];
+
 export interface PageOfPlugin {
   plugin: PluginView;
   page: PageView;
@@ -42,7 +45,7 @@ export interface Scene {
   plugin: PluginView;
   page: string;
   variant: string | null;
-  title: string;
+  title: Text;
   /** The panel of the same plugin that edits it, if there is one. */
   editor: string | null;
 }
@@ -103,6 +106,10 @@ class App {
     return navigator.language.toLowerCase().startsWith("fr") ? "fr" : "en";
   });
   readonly t: Texts = $derived(this.locale === "fr" ? fr : en);
+
+  /** A text of a plugin in the user's language, or else in English. */
+  readonly inLanguage = (text: Text): string =>
+    typeof text === "string" ? text : (text[this.locale] ?? text.en ?? "");
 
   /** The game shown, unless it is the one of this PC. */
   readonly otherPc = $derived(

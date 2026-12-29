@@ -194,7 +194,7 @@ fn show_pages(host: &Host, shown: &mut BTreeSet<String>) {
     for plugin in host.plugins() {
         let id = &plugin.manifest.id;
         for (name, page) in &plugin.manifest.pages {
-            let title = &page.title;
+            let title = page.title.in_english();
             let variants = plugin.variants.get(name).map_or(&[][..], Vec::as_slice);
             let mut addresses = Vec::new();
             match page.kind {

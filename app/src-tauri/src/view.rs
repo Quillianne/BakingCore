@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use bakingcore::model::{GameEvent, GameState, SourceInfo};
 use bakingcore_api::manifest::{Manifest, PageKind, Use};
 use bakingcore_api::names::Name;
+use bakingcore_api::text::Text;
 use bakingcore_host::{Block, Host, Offer, Plan, PluginInfo, Status, index::Release};
 use serde::{Deserialize, Serialize};
 
@@ -162,7 +163,8 @@ pub struct UseView {
 #[serde(rename_all = "camelCase")]
 pub struct PageView {
     pub name: String,
-    pub title: String,
+    #[cfg_attr(test, ts(type = "string | Record<string, string>"))]
+    pub title: Text,
     pub kind: PageKindView,
     /// What the user made of a scene, in an editor for example. These are what
     /// to offer for OBS, rather than the scene itself.
@@ -211,7 +213,8 @@ pub struct PluginView {
 #[serde(rename_all = "camelCase")]
 pub struct ShortcutView {
     pub name: String,
-    pub title: String,
+    #[cfg_attr(test, ts(type = "string | Record<string, string>"))]
+    pub title: Text,
     /// Absent if the user wants none.
     pub keys: Option<String>,
     /// The app listens to these keys. It cannot if something else uses them.
@@ -379,8 +382,12 @@ impl From<PluginInfo> for PluginView {
                 .shortcuts
                 .into_iter()
                 .map(|shortcut| ShortcutView {
+                    // The manifest has it in every language.
+                    title: match plugin.manifest.shortcuts.get(&shortcut.name) {
+                        Some(written) => written.title.clone(),
+                        None => shortcut.title.as_str().into(),
+                    },
                     name: shortcut.name,
-                    title: shortcut.title,
                     keys: shortcut.keys.map(String::from),
                     works: shortcut.works,
                 })

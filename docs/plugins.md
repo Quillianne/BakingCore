@@ -88,6 +88,10 @@ folder.
 | `files` | Other files and folders that the plugin needs to run |
 | `compiled` | Compiled files kept with the source code, and why |
 
+The `title` of a page or of a shortcut is a text, or one per language with at least
+English: `{ "en": "Overlay editor", "fr": "Éditeur d’overlays" }`. The app shows the
+one in the user's language, or else the English one.
+
 A plugin has the same rights on the computer as any program the user starts.
 There is no sandbox.
 
@@ -248,7 +252,7 @@ A shortcut works whichever window is in front, so also during a match:
 
 ```json
 "shortcuts": {
-  "pause": { "title": "Pause the match", "default": "Control+Alt+KeyP" },
+  "pause": { "title": { "en": "Pause the match", "fr": "Mettre en pause" }, "default": "Control+Alt+KeyP" },
   "nextPlayer": { "title": "Follow the next player" }
 }
 ```
@@ -271,6 +275,7 @@ baking.shortcuts.watch((shortcuts) => {
   [codes](https://developer.mozilla.org/docs/Web/API/UI_Events/Keyboard_event_code_values).
   There must be `Control`, `Alt` or `Meta`, or a key from `F1` to `F24`, since a
   shortcut takes its keys from every other program while the plugin is on.
+- `title` is the one of `baking.json`, in English if it has several languages.
 - `works` is `false` when something else has the keys: another program, the in-game
   window, or a plugin that was added before.
 - On Linux with Wayland, shortcuts only arrive while the game, or another window that

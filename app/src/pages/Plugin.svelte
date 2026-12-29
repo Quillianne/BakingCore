@@ -66,7 +66,7 @@
     <h2>{t.panels}</h2>
     {#each panels as page (page.name)}
       <div class="panel">
-        <strong>{page.title}</strong>
+        <strong>{app.inLanguage(page.title)}</strong>
         <button
           class="button"
           onclick={() => app.open({ name: "panel", plugin: id, page: page.name })}

@@ -9,3 +9,4 @@ pub mod manifest;
 pub mod names;
 pub mod rl;
 pub mod rpc;
+pub mod text;
