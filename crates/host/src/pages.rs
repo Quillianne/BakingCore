@@ -8,7 +8,7 @@ use bakingcore_api::{
 
 use crate::{
     host::HostError,
-    shared::{Identity, Shared, new_token},
+    shared::{Identity, Opened, Shared, new_token},
 };
 
 const LONGEST_ID: usize = 64;
@@ -16,15 +16,16 @@ const LONGEST_ID: usize = 64;
 impl Shared {
     pub(crate) fn panel_url(&self, plugin: &Name, page: &str) -> Result<String, HostError> {
         let file = self.page_file(plugin, page, PageKind::Panel)?;
-        let known = self.lock().panel_token(plugin, page);
-        let token = known.unwrap_or_else(|| {
-            self.issue_token(Identity {
-                plugin: plugin.clone(),
-                role: Role::Panel,
-                page: Some(page.into()),
-                variant: None,
-            })
-        });
+        let identity = Identity {
+            plugin: plugin.clone(),
+            role: Role::Panel,
+            page: Some(page.into()),
+            variant: None,
+            link: Opened::Link(None),
+            source: None,
+        };
+        let known = self.lock().token_of(&identity);
+        let token = known.unwrap_or_else(|| self.issue_token(identity));
         Ok(self.page_url(plugin, &file, &token))
     }
 
@@ -67,7 +68,9 @@ impl Shared {
                 }
             }
         }
-        self.close_scenes(plugin, page, |open| open == variant);
+        self.close_scenes(plugin, page, |open| {
+            open.link == Opened::Link(None) && open.variant.as_deref() == variant
+        });
         self.changed();
         self.scene_url(plugin, page, variant)
     }
@@ -104,22 +107,28 @@ impl Shared {
             .set_variants(plugin, page, variants)
             .map_err(HostError::from)?;
         self.close_scenes(plugin, page, |open| {
-            open.is_some_and(|open| variants.iter().all(|variant| variant.id != open))
+            let open = open.variant.as_ref();
+            open.is_some_and(|open| variants.iter().all(|variant| variant.id != *open))
         });
         self.changed();
         Ok(())
     }
 
-    fn close_scenes(&self, plugin: &Name, page: &str, which: impl Fn(Option<&str>) -> bool) {
+    fn close_scenes(&self, plugin: &Name, page: &str, which: impl Fn(&Identity) -> bool) {
         self.close_sessions(|identity| {
             identity.role == Role::Scene
                 && identity.plugin == *plugin
                 && identity.page.as_deref() == Some(page)
-                && which(identity.variant.as_deref())
+                && which(identity)
         });
     }
 
-    fn page_file(&self, plugin: &Name, page: &str, kind: PageKind) -> Result<String, HostError> {
+    pub(crate) fn page_file(
+        &self,
+        plugin: &Name,
+        page: &str,
+        kind: PageKind,
+    ) -> Result<String, HostError> {
         let state = self.lock();
         state
             .plugins
@@ -139,7 +148,7 @@ impl Shared {
     }
 
     /// The token comes after `#`, so the browser never sends it to a server.
-    fn page_url(&self, plugin: &Name, file: &str, token: &str) -> String {
+    pub(crate) fn page_url(&self, plugin: &Name, file: &str, token: &str) -> String {
         let port = self.port;
         format!("http://127.0.0.1:{port}/plugins/{plugin}/{file}#token={token}")
     }

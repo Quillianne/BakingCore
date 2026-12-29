@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use bakingcore::Core;
+use bakingcore::{Core, model::SourceId};
 use bakingcore_api::{
     keys::Keys,
     manifest::{Manifest, PageKind},
@@ -25,6 +25,7 @@ use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 
 use crate::{
     catalog::{Catalog, CatalogError, CatalogSource},
+    links::SceneLink,
     package::{Package, PackageError, PackageFile},
     plan::{Installed, Links, Plan, PlanError, best, plan, update},
     process::Supervisor,
@@ -98,6 +99,8 @@ pub enum HostError {
         page: String,
         variant: String,
     },
+    #[error("there is no such link")]
+    UnknownLink,
     #[error("{plugin} has no shortcut named `{shortcut}`")]
     UnknownShortcut { plugin: Name, shortcut: String },
 }
@@ -118,6 +121,9 @@ pub struct PluginInfo {
     /// What the user made of each scene, such as those of an overlay editor.
     /// When a scene is here, its variants are what to offer for OBS.
     pub variants: BTreeMap<String, Vec<Variant>>,
+    /// The links that the user added to scenes, and the main ones that follow a
+    /// game of their own.
+    pub links: Vec<SceneLink>,
     pub shortcuts: Vec<ShortcutInfo>,
 }
 
@@ -194,6 +200,10 @@ impl Host {
             tracing::error!(%error, "the variants of scenes cannot be read");
             HashMap::new()
         });
+        let mut links = self.shared.registry.links().unwrap_or_else(|error| {
+            tracing::error!(%error, "the links of scenes cannot be read");
+            HashMap::new()
+        });
         let resolution = self.shared.resolution.borrow().clone();
         let index = self.shared.catalog.index();
         let mut plugins: Vec<_> = {
@@ -216,6 +226,7 @@ impl Host {
                     status: plugin.status.clone(),
                     problems: resolution.problems.get(id).cloned().unwrap_or_default(),
                     variants: variants.remove(id.as_str()).unwrap_or_default(),
+                    links: links.remove(id.as_str()).unwrap_or_default(),
                     shortcuts: Vec::new(),
                 })
                 .collect()
@@ -496,6 +507,46 @@ impl Host {
         variant: Option<&str>,
     ) -> Result<String, HostError> {
         self.shared.renew_scene_url(plugin, page, variant)
+    }
+
+    /// Adds a link to a scene, which can follow another game than the main one.
+    /// Its `id` is not used.
+    pub fn add_link(&self, plugin: &Name, link: SceneLink) -> Result<(), HostError> {
+        self.shared.save_link(plugin, link, true)
+    }
+
+    /// Changes the name or the game of a link, whose address stays the same.
+    pub fn change_link(&self, plugin: &Name, link: SceneLink) -> Result<(), HostError> {
+        self.shared.save_link(plugin, link, false)
+    }
+
+    /// Removes a link that the user added.
+    pub fn remove_link(&self, plugin: &Name, id: i64) -> Result<(), HostError> {
+        self.shared.remove_link(plugin, id)
+    }
+
+    /// The address of a link that the user added, which stays the same. The one
+    /// of the main link is [`scene_url`](Self::scene_url).
+    pub fn link_url(&self, plugin: &Name, id: i64) -> Result<String, HostError> {
+        self.shared.link_url(plugin, id)
+    }
+
+    /// Gives such a link a new address.
+    pub fn renew_link_url(&self, plugin: &Name, id: i64) -> Result<String, HostError> {
+        self.shared.renew_link_url(plugin, id)
+    }
+
+    /// The address of a scene or of a panel for the window above the game, valid
+    /// until the app closes. It shows this game, or else the active one.
+    pub fn in_game_url(
+        &self,
+        plugin: &Name,
+        page: &str,
+        variant: Option<&str>,
+        kind: PageKind,
+        source: Option<&SourceId>,
+    ) -> Result<String, HostError> {
+        self.shared.in_game_url(plugin, page, variant, kind, source)
     }
 
     /// The keys to listen to, whichever window is in front. This changes with

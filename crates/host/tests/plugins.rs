@@ -14,11 +14,14 @@ use bakingcore::{
 };
 use bakingcore_api::{
     keys::Keys,
+    manifest::PageKind,
     names::Name,
     rpc::{Packet, RpcError, SuggestedPc, code},
 };
 use bakingcore_catalog::archive::Archive;
-use bakingcore_host::{Block, Host, HostError, HostOptions, PackageFile, ShortcutId, Status};
+use bakingcore_host::{
+    Block, Host, HostError, HostOptions, PackageFile, SceneLink, ShortcutId, Status,
+};
 use bakingcore_simulator::{Options, Program, Scenario, Simulator};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -337,6 +340,97 @@ async fn a_page_can_follow_the_games_of_several_pcs() {
     let connected =
         |params: &Value| params["source"] == "pc-1" && params["state"]["connection"] == "connected";
     scene.until("game.state", connected).await;
+}
+
+/// The state that a page receives first when it asks for the active game.
+async fn game_of(page: &mut Page) -> Value {
+    page.request("game.subscribe", json!({})).await.unwrap();
+    let state = page.until("game.state", |_| true).await;
+    state["source"].clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_link_of_a_scene_follows_its_own_game() {
+    let bench = Bench::new().await;
+    let [one, two] = ["pc-1", "pc-2"].map(|id| SourceId(id.into()));
+    let _feeds = [&one, &two].map(|id| bench.core.feed(id.clone(), "PC").unwrap());
+    bench.core.set_active(one.clone());
+    bench
+        .host
+        .install(&bench.example("goal-counter"))
+        .await
+        .unwrap();
+    let overlay = bench.example("goal-overlay");
+    let id = bench.host.install(&overlay).await.unwrap();
+    let links = |host: &Host| {
+        let plugins = host.plugins().into_iter();
+        let mut plugins = plugins.filter(|plugin| plugin.manifest.id == id);
+        plugins.next().unwrap().links
+    };
+
+    let main = bench.host.scene_url(&id, "score", None).unwrap();
+    let mut page = Page::open(&main).await;
+    assert_eq!(game_of(&mut page).await, "pc-1");
+
+    let pinned = SceneLink {
+        name: " Right ".into(),
+        source: Some(two.clone()),
+        ..SceneLink::main("score", None)
+    };
+    bench.host.add_link(&id, pinned).unwrap();
+    let mut added = links(&bench.host).remove(0);
+    assert_eq!(added.name, "Right");
+    let link = added.id.unwrap();
+    let url = bench.host.link_url(&id, link).unwrap();
+    let mut second = Page::open(&url).await;
+    assert_eq!(game_of(&mut second).await, "pc-2");
+    second
+        .request("sources.subscribe", json!({}))
+        .await
+        .unwrap();
+    let listed = second.until("sources.changed", |_| true).await;
+    let active: Vec<_> = listed["sources"].as_array().unwrap().iter().collect();
+    assert_eq!(active[0]["active"], false);
+    assert_eq!(active[1]["active"], true);
+
+    // The page loads again with its new game, at the same address, and the main
+    // link notices nothing.
+    added.source = Some(SourceId("gone".into()));
+    bench.host.change_link(&id, added.clone()).unwrap();
+    while second.receive().await.is_some() {}
+    let mut second = Page::open(&url).await;
+    assert_eq!(game_of(&mut second).await, "gone");
+    page.request("log", json!({ "level": "info", "message": "" }))
+        .await
+        .unwrap();
+
+    // The main link can have its own game too.
+    let mut own = SceneLink::main("score", None);
+    own.source = Some(two.clone());
+    bench.host.change_link(&id, own.clone()).unwrap();
+    while page.receive().await.is_some() {}
+    let mut page = Page::open(&main).await;
+    assert_eq!(game_of(&mut page).await, "pc-2");
+    assert_eq!(links(&bench.host), [own, added]);
+
+    // Above the game, whatever the links say.
+    let above = |source| {
+        let kind = PageKind::Scene;
+        bench.host.in_game_url(&id, "score", None, kind, source)
+    };
+    let url_above = above(Some(&one)).unwrap();
+    assert_eq!(above(Some(&one)).unwrap(), url_above);
+    assert_eq!(game_of(&mut Page::open(&url_above).await).await, "pc-1");
+
+    bench.host.remove_link(&id, link).unwrap();
+    while second.receive().await.is_some() {}
+    assert!(bench.host.link_url(&id, link).is_err());
+    assert_eq!(links(&bench.host).len(), 1);
+    bench
+        .host
+        .change_link(&id, SceneLink::main("score", None))
+        .unwrap();
+    assert!(links(&bench.host).is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

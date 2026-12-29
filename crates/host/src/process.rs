@@ -20,7 +20,7 @@ use tokio::{
 
 use crate::{
     package::Package,
-    shared::{Identity, Shared, Status},
+    shared::{Identity, Opened, Shared, Status},
 };
 
 /// Time given to a plugin to say that it is ready.
@@ -76,6 +76,8 @@ async fn supervise(
             role: Role::Logic,
             page: None,
             variant: None,
+            link: Opened::Link(None),
+            source: None,
         });
         let outcome = run_once(&shared, &package, &token, &mut stopping).await;
         shared.revoke_token(&token);

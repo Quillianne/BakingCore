@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use bakingcore::Core;
+use bakingcore::{Core, model::SourceId};
 use bakingcore_api::{
     manifest::PageKind,
     names::{ContractId, ItemId, Name},
@@ -96,6 +96,19 @@ pub(crate) struct Identity {
     pub(crate) page: Option<String>,
     /// For a scene that has several.
     pub(crate) variant: Option<String>,
+    pub(crate) link: Opened,
+    /// The game that it takes for the active one, if not the real one.
+    pub(crate) source: Option<SourceId>,
+}
+
+/// What a page was opened from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Opened {
+    /// The `id` of a link of a scene, or the main one. Also for everything that
+    /// is not a scene.
+    Link(Option<i64>),
+    /// The window above the game.
+    InGame,
 }
 
 impl Shared {
@@ -153,12 +166,14 @@ impl Shared {
     pub(crate) fn identify(&self, token: &str) -> Option<Identity> {
         let known = self.lock().tokens.get(token).cloned();
         let identity = known.or_else(|| {
-            let (plugin, page, variant) = self.registry.scene(token).ok()??;
+            let (plugin, link) = self.registry.scene(token).ok()??;
             Some(Identity {
                 plugin: plugin.parse().ok()?,
                 role: Role::Scene,
-                page: Some(page),
-                variant,
+                page: Some(link.page),
+                variant: link.variant,
+                link: Opened::Link(link.id),
+                source: link.source,
             })
         })?;
 
@@ -257,15 +272,11 @@ impl State {
         self.tokens.retain(|_, identity| identity.plugin != *plugin);
     }
 
-    /// The token already given to a panel, so that its address stays the same.
-    pub(crate) fn panel_token(&self, plugin: &Name, page: &str) -> Option<String> {
+    /// The token already given to a page, so that its address stays the same.
+    pub(crate) fn token_of(&self, identity: &Identity) -> Option<String> {
         self.tokens
             .iter()
-            .find(|(_, identity)| {
-                identity.role == Role::Panel
-                    && identity.plugin == *plugin
-                    && identity.page.as_deref() == Some(page)
-            })
+            .find(|(_, known)| *known == identity)
             .map(|(token, _)| token.clone())
     }
 }

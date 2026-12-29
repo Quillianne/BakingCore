@@ -7,11 +7,12 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
+use bakingcore::model::SourceId;
 use bakingcore_api::{keys::Keys, names::Name, rpc::Variant};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 
-use crate::shared::new_token;
+use crate::{links::SceneLink, shared::new_token};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -79,6 +80,22 @@ impl Registry {
                  position INTEGER NOT NULL,
                  token TEXT NOT NULL UNIQUE,
                  PRIMARY KEY (plugin, page, id)
+             ) STRICT;
+             CREATE TABLE IF NOT EXISTS links (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 plugin TEXT NOT NULL,
+                 page TEXT NOT NULL,
+                 variant TEXT,
+                 name TEXT NOT NULL,
+                 source TEXT,
+                 token TEXT NOT NULL UNIQUE
+             ) STRICT;
+             CREATE TABLE IF NOT EXISTS followed (
+                 plugin TEXT NOT NULL,
+                 page TEXT NOT NULL,
+                 variant TEXT NOT NULL,
+                 source TEXT NOT NULL,
+                 PRIMARY KEY (plugin, page, variant)
              ) STRICT;",
         )?;
         Ok(Self {
@@ -127,6 +144,8 @@ impl Registry {
         transaction.execute("DELETE FROM reviewed WHERE plugin = ?1", [plugin.as_str()])?;
         transaction.execute("DELETE FROM scenes WHERE plugin = ?1", [plugin.as_str()])?;
         transaction.execute("DELETE FROM variants WHERE plugin = ?1", [plugin.as_str()])?;
+        transaction.execute("DELETE FROM links WHERE plugin = ?1", [plugin.as_str()])?;
+        transaction.execute("DELETE FROM followed WHERE plugin = ?1", [plugin.as_str()])?;
         transaction.execute("DELETE FROM shortcuts WHERE plugin = ?1", [plugin.as_str()])?;
         Ok(transaction.commit()?)
     }
@@ -236,6 +255,14 @@ impl Registry {
             "DELETE FROM variants WHERE plugin = ?1 AND page = ?2 AND position = -1",
             [plugin.as_str(), page],
         )?;
+        for query in [
+            "DELETE FROM links WHERE plugin = ?1 AND page = ?2 AND variant IS NOT NULL
+             AND variant NOT IN (SELECT id FROM variants WHERE plugin = ?1 AND page = ?2)",
+            "DELETE FROM followed WHERE plugin = ?1 AND page = ?2 AND variant <> ''
+             AND variant NOT IN (SELECT id FROM variants WHERE plugin = ?1 AND page = ?2)",
+        ] {
+            transaction.execute(query, [plugin.as_str(), page])?;
+        }
         Ok(transaction.commit()?)
     }
 
@@ -256,18 +283,125 @@ impl Registry {
         Ok(all)
     }
 
-    /// The plugin, the page and the variant that a scene's token opens.
-    pub(crate) fn scene(&self, token: &str) -> Result<Option<(String, String, Option<String>)>> {
+    /// The plugin and the link that a scene's token opens.
+    pub(crate) fn scene(&self, token: &str) -> Result<Option<(String, SceneLink)>> {
         Ok(lock(&self.connection)
             .query_row(
-                "SELECT plugin, page, NULL FROM scenes WHERE token = ?1
+                "SELECT s.plugin, s.page, NULL, NULL, '', f.source FROM scenes s
+                 LEFT JOIN followed f ON f.plugin = s.plugin AND f.page = s.page AND f.variant = ''
+                 WHERE token = ?1
                  UNION ALL
-                 SELECT plugin, page, id FROM variants WHERE token = ?1",
+                 SELECT v.plugin, v.page, v.id, NULL, '', f.source FROM variants v
+                 LEFT JOIN followed f ON f.plugin = v.plugin AND f.page = v.page AND f.variant = v.id
+                 WHERE token = ?1
+                 UNION ALL
+                 SELECT plugin, page, variant, id, name, source FROM links WHERE token = ?1",
                 [token],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                read_link,
             )
             .optional()?)
     }
+
+    /// Every link that the user added to the scenes of each plugin, and the main
+    /// ones that follow a game of their own.
+    pub(crate) fn links(&self) -> Result<HashMap<String, Vec<SceneLink>>> {
+        let connection = lock(&self.connection);
+        let mut query = connection.prepare(
+            "SELECT plugin, page, NULLIF(variant, ''), NULL AS id, '', source FROM followed
+             UNION ALL
+             SELECT plugin, page, variant, id, name, source FROM links
+             ORDER BY id",
+        )?;
+        let mut all = HashMap::<String, Vec<SceneLink>>::new();
+        for row in query.query_map([], read_link)? {
+            let (plugin, link) = row?;
+            all.entry(plugin).or_default().push(link);
+        }
+        Ok(all)
+    }
+
+    /// Adds a link, or changes the one that has this `id`. The main link of a
+    /// scene has none, nor any name. Returns `false` if there is no such link.
+    pub(crate) fn save_link(&self, plugin: &Name, link: &SceneLink, add: bool) -> Result<bool> {
+        let connection = lock(&self.connection);
+        let source = link.source.as_ref().map(|source| source.0.as_str());
+        let variant = link.variant.as_deref();
+        let changed = match (link.id, source) {
+            _ if add => connection.execute(
+                "INSERT INTO links (plugin, page, variant, name, source, token)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    plugin.as_str(),
+                    link.page,
+                    variant,
+                    link.name,
+                    source,
+                    new_token()
+                ],
+            )?,
+            (Some(id), source) => connection.execute(
+                "UPDATE links SET name = ?3, source = ?4 WHERE plugin = ?1 AND id = ?2",
+                params![plugin.as_str(), id, link.name, source],
+            )?,
+            (None, Some(source)) => connection.execute(
+                "INSERT INTO followed (plugin, page, variant, source) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (plugin, page, variant) DO UPDATE SET source = ?4",
+                params![
+                    plugin.as_str(),
+                    link.page,
+                    variant.unwrap_or_default(),
+                    source
+                ],
+            )?,
+            (None, None) => {
+                connection.execute(
+                    "DELETE FROM followed WHERE plugin = ?1 AND page = ?2 AND variant = ?3",
+                    params![plugin.as_str(), link.page, variant.unwrap_or_default()],
+                )?;
+                1
+            }
+        };
+        Ok(changed > 0)
+    }
+
+    pub(crate) fn remove_link(&self, plugin: &Name, id: i64) -> Result<bool> {
+        let removed = lock(&self.connection).execute(
+            "DELETE FROM links WHERE plugin = ?1 AND id = ?2",
+            params![plugin.as_str(), id],
+        )?;
+        Ok(removed > 0)
+    }
+
+    /// The page of a link that the user added, and its token.
+    pub(crate) fn link_token(&self, plugin: &Name, id: i64) -> Result<Option<(String, String)>> {
+        Ok(lock(&self.connection)
+            .query_row(
+                "SELECT page, token FROM links WHERE plugin = ?1 AND id = ?2",
+                params![plugin.as_str(), id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?)
+    }
+
+    pub(crate) fn set_link_token(&self, plugin: &Name, id: i64, token: &str) -> Result<()> {
+        lock(&self.connection).execute(
+            "UPDATE links SET token = ?3 WHERE plugin = ?1 AND id = ?2",
+            params![plugin.as_str(), id, token],
+        )?;
+        Ok(())
+    }
+}
+
+/// The plugin, then the page, the variant, the `id`, the name and the game.
+fn read_link(row: &rusqlite::Row<'_>) -> rusqlite::Result<(String, SceneLink)> {
+    let link = SceneLink {
+        page: row.get(1)?,
+        variant: row.get(2)?,
+        id: row.get(3)?,
+        name: row.get(4)?,
+        source: row.get::<_, Option<String>>(5)?.map(SourceId),
+    };
+    Ok((row.get(0)?, link))
 }
 
 /// Values saved by plugins, one file for each plugin.
@@ -412,7 +546,7 @@ mod tests {
         );
         assert_eq!(
             registry.scene("secret").unwrap(),
-            Some(("t.a".to_owned(), "main".to_owned(), None))
+            Some(("t.a".to_owned(), SceneLink::main("main", None)))
         );
         registry.remove(&name("t.a")).unwrap();
         assert_eq!(registry.scene("secret").unwrap(), None);
