@@ -59,7 +59,7 @@ impl HostOptions {
             data_folder: data_folder.into(),
             port: DEFAULT_PORT,
             node: "node".into(),
-            catalog: CatalogSource::official(),
+            catalog: Some(CatalogSource::official()),
         }
     }
 }

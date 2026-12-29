@@ -108,6 +108,7 @@ impl Bench {
 async fn start(core: &Core, folder: &Path) -> Host {
     let options = HostOptions {
         port: 0,
+        catalog: None,
         ..HostOptions::new(folder.join("data"))
     };
     Host::start(core.clone(), options).await.unwrap()

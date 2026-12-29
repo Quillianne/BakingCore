@@ -538,6 +538,7 @@ mod tests {
     fn backend(folder: &Path) -> Backend {
         let options = HostOptions {
             port: 0,
+            catalog: None,
             ..HostOptions::new(folder)
         };
         Backend::with(options, Journal::default())
@@ -666,6 +667,7 @@ mod tests {
         let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let options = HostOptions {
             port: taken.local_addr().unwrap().port(),
+            catalog: None,
             ..HostOptions::new(folder.path())
         };
         let backend = Backend::with(options, Journal::default());

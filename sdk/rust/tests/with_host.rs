@@ -40,6 +40,7 @@ async fn an_executable_plugin_runs_and_stops() {
 
     let options = HostOptions {
         port: 0,
+        catalog: None,
         ..HostOptions::new(folder.path().join("data"))
     };
     let host = Host::start(Core::new(), options).await.unwrap();
