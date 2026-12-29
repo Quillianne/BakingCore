@@ -241,7 +241,7 @@ export const fr: Texts = {
       shareGame: "Lui montrer le match joué ici",
       acceptCommands: "Le laisser contrôler le jeu d’ici",
       acceptCommandsText:
-        "Caméra, pause et replays. À autoriser seulement pour un PC de confiance.",
+        "Caméra, pause et replays. Il voit la liste de ceux enregistrés ici. À autoriser seulement pour un PC de confiance.",
     },
     name: "Nom",
     address: "Adresse",
