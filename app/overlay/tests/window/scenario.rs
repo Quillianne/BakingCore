@@ -23,6 +23,9 @@ const TITLE: &str = "Rocket League (64-bit, DX11, Cooked)";
 /// The program is looked for by name on Windows.
 const PROGRAM: &str = "RocketLeague.exe";
 const PATIENCE: Duration = Duration::from_secs(20);
+/// The first web view of a new computer takes about ten seconds to start on
+/// Windows, and sometimes far more.
+const FIRST_START: Duration = Duration::from_secs(90);
 
 const BLUE: [u8; 3] = [0, 0, 255];
 const RED: [u8; 3] = [255, 0, 0];
@@ -65,7 +68,7 @@ fn test() {
     };
     step("waits for the game");
     overlay.order(&show(false));
-    overlay.wait(Where::Waiting, false);
+    overlay.wait_for(Where::Waiting, false, FIRST_START);
 
     step("covers the game, and only it");
     let mut game = Game::start(&folder);
@@ -176,6 +179,10 @@ impl Overlay {
     }
 
     fn wait(&self, place: Where, editing: bool) {
+        self.wait_for(place, editing, PATIENCE);
+    }
+
+    fn wait_for(&self, place: Where, editing: bool, patience: Duration) {
         let wanted = State {
             place,
             editing,
@@ -184,7 +191,7 @@ impl Overlay {
         loop {
             let line = self
                 .news
-                .recv_timeout(PATIENCE)
+                .recv_timeout(patience)
                 .unwrap_or_else(|_| panic!("the window never said {wanted:?}"));
             println!("  {line}");
             if serde_json::from_str::<News>(&line).unwrap() == News::State(wanted) {
