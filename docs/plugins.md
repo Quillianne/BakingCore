@@ -184,6 +184,7 @@ rights:
 | Send commands to the game | yes | yes | no |
 | Use the storage | yes | yes | no |
 | Publish values, answer calls and suggest PCs | yes | no | no |
+| List the replays saved on the PC of the game | yes | no | no |
 | Hear its shortcuts | yes | yes | yes |
 | Get and renew the addresses of its scenes | yes | yes | no |
 | Set the variants of its scenes | yes | no | no |

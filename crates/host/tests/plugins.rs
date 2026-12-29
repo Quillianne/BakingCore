@@ -486,6 +486,47 @@ await baking.ready();
     timeout(PATIENCE, gone).await.unwrap();
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_lists_the_replays_of_the_game() {
+    let bench = Bench::new().await;
+    let demos = bench.folder.path().join("demos");
+    fs::create_dir_all(&demos).unwrap();
+    let file = b"\x17\0\0\0\0\0\0\0TAGame.Replay_Soccar_TArest";
+    fs::write(demos.join("Final.replay"), file).unwrap();
+    bench.core.set_replay_folders(vec![demos]);
+    let script = r#"
+import { connect } from "@bakingcore/sdk";
+const baking = await connect();
+baking.handle("test.replays@1/look", async () => {
+  const [{ name, savedAt }] = await baking.replays.list("local");
+  const header = Buffer.from(await baking.replays.header(name, "local"), "base64");
+  const missing = await baking.replays.header("nothing", "local").catch(({ code }) => code);
+  return [name, savedAt > 0, header.toString("latin1", 8), missing];
+});
+await baking.ready();
+"#;
+    let manifest = json!({
+        "provides": ["replays.json"],
+        "pages": { "test": { "kind": "panel", "title": "Test", "file": "index.html" } }
+    });
+    let folder = bench.plugin("test.replays", manifest, script);
+    let contract = json!({
+        "name": "test.replays", "version": "1.0",
+        "functions": { "look": { "output": { "type": "array" } } }
+    });
+    fs::write(folder.join("replays.json"), contract.to_string()).unwrap();
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/index.html"), "").unwrap();
+    let id = bench.host.install(&folder).await.unwrap();
+    let mut page = Page::open(&bench.host.panel_url(&id, "test").unwrap()).await;
+    let expected = json!(["Final", true, "TAGame.Replay_Soccar_TA", code::UNAVAILABLE]);
+    let seen = page.call("test.replays@1/look", Value::Null).await;
+    assert_eq!(seen, Ok(expected));
+    // A page does not see the files of the user.
+    let refused = page.request("replays.list", json!({})).await;
+    assert_eq!(refused.unwrap_err().code, code::FORBIDDEN);
+}
+
 const CALLS: &str = r#"
 import { connect } from "@bakingcore/sdk";
 const baking = await connect();
