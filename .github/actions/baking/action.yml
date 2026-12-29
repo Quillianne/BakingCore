@@ -1,0 +1,27 @@
+name: Install the baking tool
+description: For the workflows of plugins. Puts `baking` in the PATH, from the last commit of BakingCore, and its path in `BAKING`
+
+runs:
+  using: composite
+  steps:
+    - id: last
+      shell: bash
+      run: |
+        commit=$(git ls-remote https://github.com/Quillianne/BakingCore refs/heads/main | cut -f1)
+        test -n "$commit"
+        echo "commit=$commit" >> "$GITHUB_OUTPUT"
+        echo "root=$RUNNER_TEMP/baking" >> "$GITHUB_OUTPUT"
+    - id: kept
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.last.outputs.root }}/bin
+        key: baking-${{ runner.os }}-${{ steps.last.outputs.commit }}
+    - if: steps.kept.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cargo install baking --locked --rev "${{ steps.last.outputs.commit }}" \
+          --git https://github.com/Quillianne/BakingCore --root "${{ steps.last.outputs.root }}"
+    - shell: bash
+      run: |
+        echo "${{ steps.last.outputs.root }}/bin" >> "$GITHUB_PATH"
+        echo "BAKING=${{ steps.last.outputs.root }}/bin/baking" >> "$GITHUB_ENV"
