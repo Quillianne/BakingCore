@@ -86,6 +86,15 @@ These steps are for the owner of the project.
 
 If a version is bad, publish a higher one. An app never goes back.
 
+## Publish the baking tool
+
+The catalogue does not compile `baking`: it downloads the one published here. In
+*Actions*, *Tool*, *Run workflow* on `main` builds it for Linux and Windows, and
+publishes it as a preview named `tool-<commit>`, with its `SHA256SUMS`. The app never
+sees it. The catalogue then asks for this commit and these digests, as
+[its guide](https://github.com/Quillianne/baking-catalog/blob/main/docs/setup.md#update-the-tool)
+explains.
+
 ## Packages on npm
 
 | Package | For | Folder |
