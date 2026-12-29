@@ -1,6 +1,7 @@
 //! What the app and the window say to each other.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// From the app to the window. The end of the stream closes the window.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -12,18 +13,28 @@ use serde::{Deserialize, Serialize};
 pub enum Order {
     /// What to show and where. Sent again whenever a part of it changes.
     Show {
-        /// Address of the scene.
-        scene: String,
-        /// Address of the panel that edits it, if it has one.
-        editor: Option<String>,
+        /// Nothing is above the game without one, until the menu opens.
+        scene: Option<Scene>,
         /// Cover the screen instead of the game, to try without the game.
         on_screen: bool,
         /// The game answers the app. Wayland may hide its window from us, so this
         /// is then the only sign that it runs.
         connected: bool,
     },
-    /// Make the window clickable, or give the hand back to the game.
+    /// What the menu offers, for its page.
+    Offer { content: Value },
+    /// Make the scene clickable, or give the hand back to the game.
     Edit { on: bool },
+    /// Open the menu, or give the hand back to the game.
+    Menu { on: bool },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    pub address: String,
+    /// Address of the panel that edits it, if it has one.
+    pub editor: Option<String>,
 }
 
 /// From the window to the app.
@@ -32,6 +43,9 @@ pub enum Order {
 pub enum News {
     /// Sent at the start, then at each change.
     State(State),
+    /// The user chose another scene in the menu, or none. It is written as in the
+    /// content of the menu.
+    Chosen(Option<Value>),
     /// The window cannot exist and ends.
     Failed(String),
 }
@@ -40,8 +54,10 @@ pub enum News {
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub place: Where,
-    /// The window receives the mouse, and the game does not.
+    /// The scene receives the mouse, and the game does not.
     pub editing: bool,
+    /// The menu is open, and receives the mouse and the keyboard.
+    pub menu: bool,
     /// The shortcut works. Another program may already use it.
     pub shortcut: bool,
 }

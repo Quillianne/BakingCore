@@ -109,6 +109,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         set_in_game_shortcut,
         set_plugin_shortcut,
         edit_in_game,
+        open_in_game_menu,
         start_simulation,
         stop_simulation,
         set_active_game,
@@ -469,6 +470,12 @@ async fn set_plugin_shortcut(
 #[tauri::command]
 async fn edit_in_game(backend: Shared<'_>, on: bool) -> Result<(), Problem> {
     backend.edit_in_game(on);
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_in_game_menu(backend: Shared<'_>, on: bool) -> Result<(), Problem> {
+    backend.open_in_game_menu(on);
     Ok(())
 }
 

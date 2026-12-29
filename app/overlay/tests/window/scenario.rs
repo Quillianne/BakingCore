@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use bakingcore_overlay::{News, Options, Order, State, Where, run};
+use bakingcore_overlay::{File, Menu, News, Options, Order, Scene, State, Where, run};
 use tao::{
     dpi::{PhysicalPosition, PhysicalSize},
     event::{ElementState, Event, WindowEvent},
@@ -30,6 +30,16 @@ const FIRST_START: Duration = Duration::from_secs(90);
 const BLUE: [u8; 3] = [0, 0, 255];
 const RED: [u8; 3] = [255, 0, 0];
 const GREEN: [u8; 3] = [0, 255, 0];
+const YELLOW: [u8; 3] = [255, 255, 0];
+
+/// Who has the mouse and the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Hand {
+    Game,
+    Editor,
+    Menu,
+}
+use Hand::{Editor, Game as Player, Menu as InMenu};
 
 /// A square 100 pixels from the corner. The rest is transparent.
 fn page(color: &str, script: &str) -> String {
@@ -40,6 +50,36 @@ fn page(color: &str, script: &str) -> String {
     )
 }
 
+/// The menu has the same square, whose colour comes from the app, and a panel on
+/// its right. It is opaque around them, unlike the scene.
+const MENU: &str = "<!doctype html><body style='margin:0;overflow:hidden;background:#000'>\
+    <div style='position:fixed;left:100px;top:100px;width:200px;height:200px'></div>\
+    <iframe style='position:fixed;left:350px;top:100px;width:200px;height:200px;border:0'></iframe>\
+    <p style='position:fixed;left:100px;top:350px;width:200px;height:50px;margin:0;background:red'></p>\
+    <script src='menu.js'></script>";
+/// Scripts written in the page are refused.
+const MENU_SCRIPT: &str = "const [square, choice] = document.querySelectorAll('div, p');\
+    const ask = (value) => window.ipc.postMessage(JSON.stringify(value));\
+    window.offer = ({ color, panel }) => {\
+      square.style.background = color;\
+      document.querySelector('iframe').src = panel;\
+    };\
+    square.onclick = () => ask({ type: 'edit' });\
+    choice.onclick = () => ask({ type: 'choose', scene: 'other' });\
+    ask({ type: 'ready' });";
+
+fn menu_file(path: &str) -> Option<File> {
+    let (kind, text) = match path {
+        "menu.html" => ("text/html", MENU),
+        "menu.js" => ("text/javascript", MENU_SCRIPT),
+        _ => return None,
+    };
+    Some(File {
+        kind,
+        bytes: text.as_bytes().into(),
+    })
+}
+
 pub fn main() {
     let mut arguments = env::args().skip(1);
     match arguments.next().as_deref() {
@@ -47,6 +87,10 @@ pub fn main() {
         Some("overlay") => run(Options {
             data_folder: arguments.next().unwrap().into(),
             shortcut: "Control+Shift+KeyO".into(),
+            menu: Menu {
+                address: "baking://localhost/menu.html".into(),
+                file: Box::new(menu_file),
+            },
         }),
         // `cargo test` gives arguments of its own.
         _ => test(),
@@ -60,21 +104,30 @@ fn test() {
     let desktop = Desktop::new();
     let mut overlay = Overlay::start(&folder);
 
-    let show = |on_screen| Order::Show {
-        scene: format!("{address}/scene#token=secret"),
+    let scene = Scene {
+        address: format!("{address}/scene#token=secret"),
         editor: Some(format!("{address}/editor?language=fr#token=secret")),
+    };
+    let show = |scene: Option<&Scene>, on_screen| Order::Show {
+        scene: scene.cloned(),
         on_screen,
         connected: true,
     };
+    overlay.order(&Order::Offer {
+        content: serde_json::json!({
+            "color": "rgb(255,255,0)",
+            "panel": format!("{address}/panel"),
+        }),
+    });
     step("waits for the game");
-    overlay.order(&show(false));
-    overlay.wait_for(Where::Waiting, false, FIRST_START);
+    overlay.order(&show(Some(&scene), false));
+    overlay.wait_for(Where::Waiting, Player, FIRST_START);
 
     step("covers the game, and only it");
     let mut game = Game::start(&folder);
     // It begins in the corner, before the desktop places it.
     let (x, y) = game.wait_for_corner(|corner| corner != (0, 0));
-    overlay.wait(Where::Shown, false);
+    overlay.wait(Where::Shown, Player);
     desktop.wait_for_color(x + 200, y + 200, RED);
     desktop.wait_for_color(x + 400, y + 200, BLUE);
 
@@ -82,9 +135,46 @@ fn test() {
     desktop.click(x + 200, y + 200);
     game.wait_for_click();
 
-    step("becomes clickable with the shortcut, and shows the editor");
+    step("opens the menu with the shortcut, and shows a panel");
     desktop.press_shortcut();
-    overlay.wait(Where::Shown, true);
+    overlay.wait(Where::Shown, InMenu);
+    desktop.wait_for_color(x + 200, y + 200, YELLOW);
+    desktop.wait_for_color(x + 450, y + 200, GREEN);
+    game.expect_no_click();
+
+    step("says which scene was chosen in the menu");
+    desktop.click(x + 200, y + 375);
+    overlay.wait_for_choice("other");
+
+    step("closes the menu with the shortcut, then with Escape");
+    desktop.press_shortcut();
+    overlay.wait(Where::Shown, Player);
+    desktop.wait_for_color(x + 200, y + 200, RED);
+    desktop.press_shortcut();
+    overlay.wait(Where::Shown, InMenu);
+    desktop.wait_for_color(x + 200, y + 200, YELLOW);
+    desktop.press_escape();
+    overlay.wait(Where::Shown, Player);
+
+    step("closes the menu with Escape from a panel");
+    desktop.press_shortcut();
+    overlay.wait(Where::Shown, InMenu);
+    desktop.wait_for_color(x + 450, y + 200, GREEN);
+    desktop.click(x + 450, y + 200);
+    wait_for_request(&requests, "/panel-clicked");
+    desktop.press_escape();
+    overlay.wait(Where::Shown, Player);
+    desktop.wait_for_color(x + 200, y + 200, RED);
+    game.expect_no_click();
+    desktop.click(x + 200, y + 200);
+    game.wait_for_click();
+
+    step("becomes clickable from the menu, and shows the editor");
+    desktop.press_shortcut();
+    overlay.wait(Where::Shown, InMenu);
+    desktop.wait_for_color(x + 200, y + 200, YELLOW);
+    desktop.click(x + 200, y + 200);
+    overlay.wait(Where::Shown, Editor);
     desktop.wait_for_color(x + 200, y + 200, GREEN);
     desktop.click(x + 200, y + 200);
     wait_for_request(&requests, "/clicked");
@@ -92,21 +182,21 @@ fn test() {
 
     step("gives the hand back when the page asks");
     desktop.click(x + 400, y + 200);
-    overlay.wait(Where::Shown, false);
+    overlay.wait(Where::Shown, Player);
     desktop.wait_for_color(x + 200, y + 200, RED);
     desktop.click(x + 200, y + 200);
     game.wait_for_click();
 
-    step("gives the hand back with Escape, then with the shortcut");
-    desktop.press_shortcut();
-    overlay.wait(Where::Shown, true);
+    step("edits when the app asks, until Escape or the shortcut");
+    overlay.order(&Order::Edit { on: true });
+    overlay.wait(Where::Shown, Editor);
     desktop.wait_for_color(x + 200, y + 200, GREEN);
     desktop.press_escape();
-    overlay.wait(Where::Shown, false);
+    overlay.wait(Where::Shown, Player);
+    overlay.order(&Order::Edit { on: true });
+    overlay.wait(Where::Shown, Editor);
     desktop.press_shortcut();
-    overlay.wait(Where::Shown, true);
-    desktop.press_shortcut();
-    overlay.wait(Where::Shown, false);
+    overlay.wait(Where::Shown, Player);
     desktop.wait_for_color(x + 200, y + 200, RED);
 
     step("follows the game");
@@ -117,11 +207,11 @@ fn test() {
 
     step("hides while the game is minimized, and leaves the mouse");
     desktop.press_shortcut();
-    overlay.wait(Where::Shown, true);
+    overlay.wait(Where::Shown, InMenu);
     game.tell("hide");
-    overlay.wait(Where::Behind, false);
+    overlay.wait(Where::Behind, Player);
     game.tell("show");
-    overlay.wait(Where::Shown, false);
+    overlay.wait(Where::Shown, Player);
     desktop.wait_for_color(x + 200, y + 200, RED);
 
     step("stays above the game when it fills the screen");
@@ -134,11 +224,25 @@ fn test() {
 
     step("leaves with the game");
     drop(game);
-    overlay.wait(Where::Waiting, false);
+    overlay.wait(Where::Waiting, Player);
 
     step("covers the screen without the game");
-    overlay.order(&show(true));
-    overlay.wait(Where::Shown, false);
+    overlay.order(&show(Some(&scene), true));
+    overlay.wait(Where::Shown, Player);
+    desktop.wait_for_color(200, 200, RED);
+
+    step("still opens the menu without a scene");
+    overlay.order(&show(None, true));
+    overlay.order(&Order::Menu { on: true });
+    overlay.wait(Where::Shown, InMenu);
+    desktop.wait_for_color(200, 200, YELLOW);
+
+    step("keeps the menu above a scene that appears");
+    overlay.order(&show(Some(&scene), true));
+    thread::sleep(Duration::from_secs(1));
+    desktop.wait_for_color(200, 200, YELLOW);
+    overlay.order(&Order::Menu { on: false });
+    overlay.wait(Where::Shown, Player);
     desktop.wait_for_color(200, 200, RED);
 
     step("ends with the app");
@@ -178,23 +282,32 @@ impl Overlay {
         writeln!(self.orders.as_mut().unwrap(), "{text}").unwrap();
     }
 
-    fn wait(&self, place: Where, editing: bool) {
-        self.wait_for(place, editing, PATIENCE);
+    fn wait(&self, place: Where, hand: Hand) {
+        self.wait_for(place, hand, PATIENCE);
     }
 
-    fn wait_for(&self, place: Where, editing: bool, patience: Duration) {
+    fn wait_for(&self, place: Where, hand: Hand, patience: Duration) {
         let wanted = State {
             place,
-            editing,
+            editing: hand == Editor,
+            menu: hand == InMenu,
             shortcut: true,
         };
+        self.wait_for_news(&News::State(wanted), patience);
+    }
+
+    fn wait_for_choice(&self, scene: &str) {
+        self.wait_for_news(&News::Chosen(Some(scene.into())), PATIENCE);
+    }
+
+    fn wait_for_news(&self, wanted: &News, patience: Duration) {
         loop {
             let line = self
                 .news
                 .recv_timeout(patience)
                 .unwrap_or_else(|_| panic!("the window never said {wanted:?}"));
             println!("  {line}");
-            if serde_json::from_str::<News>(&line).unwrap() == News::State(wanted) {
+            if serde_json::from_str::<News>(&line).unwrap() == *wanted {
                 return;
             }
         }
@@ -381,6 +494,9 @@ fn answer(mut stream: TcpStream) -> Option<String> {
             "rgb(0,255,0)",
             "onclick = (event) => event.target.tagName === 'DIV' ? fetch('/clicked') : window.close()",
         ),
+        "/panel" => "<!doctype html><body style='background:rgb(0,255,0)'>\
+             <script>onclick = () => fetch('/panel-clicked')</script>"
+            .into(),
         _ => String::new(),
     };
     let length = body.len();

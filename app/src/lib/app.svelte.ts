@@ -91,7 +91,13 @@ class App {
     mainGame: null,
     inGame: { scene: null, source: LOCAL, shortcut: "" },
   });
-  inGame = $state.raw<InGame>({ place: "off", editing: false, shortcut: true, reason: null });
+  inGame = $state.raw<InGame>({
+    place: "off",
+    editing: false,
+    menu: false,
+    shortcut: true,
+    reason: null,
+  });
   /** Each is replaced as a whole ten times per second. */
   games = $state.raw<Record<string, GameState>>({});
   feeds = $state.raw<Record<string, FeedItem[]>>({});
@@ -337,6 +343,9 @@ class App {
         break;
       case "inGame":
         this.inGame = news.data;
+        break;
+      case "inGameSettings":
+        this.settings.inGame = news.data;
         break;
       case "plugins":
         this.plugins = news.data;

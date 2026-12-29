@@ -12,12 +12,13 @@ use bakingcore::{
 use bakingcore_api::{keys::Keys, manifest::PageKind, names::Name};
 use bakingcore_host::{CatalogSource, Host, HostError, HostOptions, Plan, ShortcutId, Status};
 use bakingcore_link::Link;
+use bakingcore_overlay::{Order, Scene};
 use bakingcore_simulator::{BUILT_IN, Options, Program, Scenario, Simulator};
 use tokio::sync::{RwLock, broadcast, watch};
 
 use crate::{
     game::{self, Installation},
-    in_game::{InGame, Place, SceneId},
+    in_game::{InGame, MenuPanel, MenuScene, MenuView, Place, SceneId},
     journal::Journal,
     pcs::{self, Pcs},
     problem::{Code, Problem},
@@ -46,8 +47,8 @@ pub struct Backend {
     /// The same, once no plugin holds it any more. The window asks for its keys
     /// only once, when it starts, so it waits for this.
     pub free_shortcut: watch::Sender<String>,
-    /// Asks this window to become clickable, or not any more.
-    pub in_game_edits: broadcast::Sender<bool>,
+    /// What the user asks this window from elsewhere.
+    pub in_game_orders: broadcast::Sender<Order>,
     /// Turns true when the app closes, so that nobody waits for a download.
     closing: watch::Sender<bool>,
     options: HostOptions,
@@ -90,7 +91,7 @@ impl Backend {
             in_game_choices: watch::Sender::default(),
             in_game_shortcut: watch::Sender::new(settings.in_game.shortcut.clone()),
             free_shortcut: watch::Sender::new(settings.in_game.shortcut.clone()),
-            in_game_edits: broadcast::Sender::new(8),
+            in_game_orders: broadcast::Sender::new(8),
             closing: watch::Sender::default(),
             options,
             language: Mutex::new("en".into()),
@@ -401,7 +402,12 @@ impl Backend {
     /// Makes the in-game window clickable, or gives the hand back to the game.
     /// Without a window, nothing happens.
     pub fn edit_in_game(&self, on: bool) {
-        let _ = self.in_game_edits.send(on);
+        let _ = self.in_game_orders.send(Order::Edit { on });
+    }
+
+    /// Opens the menu above the game, or gives the hand back to the game.
+    pub fn open_in_game_menu(&self, on: bool) {
+        let _ = self.in_game_orders.send(Order::Menu { on });
     }
 
     fn in_game_choice(&self) {
@@ -423,7 +429,7 @@ impl Backend {
         &self,
         scene: &SceneId,
         source: Option<&SourceId>,
-    ) -> Option<SceneAddresses> {
+    ) -> Option<Scene> {
         let SceneId {
             plugin,
             page,
@@ -438,11 +444,7 @@ impl Backend {
         if matches!(info.status, Status::Disabled | Status::Blocked(_)) {
             return None;
         }
-        let language = self
-            .language
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let language = self.language();
         let kind = PageKind::Scene;
         let address = host
             .in_game_url(plugin, page, variant.as_deref(), kind, source)
@@ -460,10 +462,66 @@ impl Backend {
                 }
                 with_query(&address, &query)
             });
-        Some(SceneAddresses {
-            scene: with_query(&address, &format!("language={language}")),
+        Some(Scene {
+            address: with_query(&address, &format!("language={language}")),
             editor,
         })
+    }
+
+    fn language(&self) -> String {
+        self.language
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// What the menu above the game offers: the panels and the scenes of active
+    /// plugins, as in the app.
+    pub async fn menu(&self) -> MenuView {
+        let language = self.language();
+        let mut panels = Vec::new();
+        let mut scenes = Vec::new();
+        if let Ok(host) = &*self.host.read().await {
+            for info in host.plugins() {
+                if matches!(info.status, Status::Disabled | Status::Blocked(_)) {
+                    continue;
+                }
+                let plugin = &info.manifest.id;
+                for (name, page) in &info.manifest.pages {
+                    if page.kind == PageKind::Panel {
+                        if let Ok(address) = host.panel_url(plugin, name) {
+                            panels.push(MenuPanel {
+                                title: page.title.clone(),
+                                address: with_query(&address, &format!("language={language}")),
+                            });
+                        }
+                        continue;
+                    }
+                    let scene = |variant| SceneId {
+                        plugin: plugin.clone(),
+                        page: name.clone(),
+                        variant,
+                    };
+                    let variants = info.variants.get(name).map_or(&[][..], Vec::as_slice);
+                    if variants.is_empty() && !page.only_variants {
+                        scenes.push(MenuScene {
+                            id: scene(None),
+                            title: page.title.clone(),
+                        });
+                    }
+                    scenes.extend(variants.iter().map(|variant| MenuScene {
+                        id: scene(Some(variant.id.clone())),
+                        title: variant.title.as_str().into(),
+                    }));
+                }
+            }
+        }
+        MenuView {
+            language,
+            panels,
+            scenes,
+            scene: self.settings().in_game.scene,
+        }
     }
 
     pub fn installations(&self) -> Vec<Installation> {
@@ -561,13 +619,6 @@ fn forward(mut changes: watch::Receiver<u64>, to: &watch::Sender<u64>) {
             to.send_modify(|count| *count += 1);
         }
     });
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct SceneAddresses {
-    pub scene: String,
-    /// The panel that edits it above the game, if it has one.
-    pub editor: Option<String>,
 }
 
 /// Adds to an address, before its token. The names of pages and variants hold no
@@ -806,15 +857,26 @@ mod tests {
             .unwrap();
         backend.set_language("fr".into());
         let addresses = backend.scene_addresses(&scene, None).await.unwrap();
-        assert!(addresses.scene.contains("/scene.html?language=fr#token="));
+        assert!(addresses.address.contains("/scene.html?language=fr#token="));
         let editor = addresses.editor.unwrap();
         assert!(editor.contains("/panel.html?language=fr&inGame=scene#token="));
+
+        let menu = backend.menu().await;
+        assert_eq!(menu.language, "fr");
+        assert_eq!(menu.panels.len(), 1);
+        let panel = &menu.panels[0].address;
+        assert!(panel.contains("/panel.html?language=fr#token="));
+        // The other scene has nothing to show yet.
+        assert_eq!(menu.scenes.len(), 1);
+        assert_eq!(menu.scenes[0].id, scene);
+        assert_eq!(menu.scene, None);
 
         backend
             .host(async |host| host.set_enabled(&scene.plugin, false).await)
             .await
             .unwrap();
         assert_eq!(backend.scene_addresses(&scene, None).await, None);
+        assert!(backend.menu().await.panels.is_empty());
 
         backend.show_in_game(Some(scene.clone())).unwrap();
         let refused = backend.set_in_game_shortcut("KeyA".into()).unwrap_err();

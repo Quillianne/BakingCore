@@ -52,7 +52,7 @@
   .update {
     gap: 12px;
     padding: 14px 16px;
-    border: 1px solid var(--accent);
+    border: 1px solid var(--line);
     border-radius: 8px;
   }
 

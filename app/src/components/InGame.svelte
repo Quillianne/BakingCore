@@ -9,10 +9,14 @@
   const place = $derived(app.inGame.place);
   const mac = $derived(app.system === "macos");
   const isShown = $derived(place === "shown" || place === "fullScreen");
+  const hasScene = $derived(app.settings.inGame.scene !== null);
 
   const text = $derived.by(() => {
-    if (place === "off") return mac ? t.chooseMac : t.choose;
+    if (app.inGame.menu) return t.menuOpen;
     if (app.inGame.editing) return t.editing;
+    if (place === "failed" || place === "fullScreen") return t.places[place];
+    if (!hasScene || place === "off") return mac ? t.chooseMac : t.choose;
+    if (!app.sceneInGame) return t.places.noScene;
     if (place === "waiting" && mac) return t.waitingMac;
     if (place === "shown" && app.simulation) return t.onScreen;
     return t.places[place];
@@ -29,12 +33,12 @@
         <p class="soft selectable">{app.inGame.reason}</p>
       {/if}
     </div>
-    {#if place !== "off"}
+    {#if hasScene}
       <div class="row">
         <button class="button quiet" onclick={() => app.showInGame(null)}>{t.hide}</button>
         <button
           class="button main"
-          disabled={!isShown}
+          disabled={!isShown || !app.sceneInGame}
           onclick={() => app.attempt(() => api.editInGame(!app.inGame.editing))}
         >
           {app.inGame.editing ? t.done : t.edit}
@@ -42,25 +46,32 @@
       </div>
     {/if}
   </div>
-  {#if place !== "off" && (app.hasOtherPcs || source !== LOCAL)}
+  {#if hasScene && (app.hasOtherPcs || source !== LOCAL)}
     <div class="line">
       <div>{app.t.overlays.follows}</div>
       <FollowSelect {source} onchange={(source) => app.followInGame(source)} />
     </div>
   {/if}
-  {#if place !== "off"}
-    <div class="line">
-      <div>
-        {t.shortcut}
-        <p class="soft">{app.inGame.shortcut ? t.shortcutText : t.shortcutTaken}</p>
-      </div>
+  <div class="line">
+    <div>
+      {t.menu}
+      <p class="soft">{app.inGame.shortcut ? t.menuText : t.shortcutTaken}</p>
+    </div>
+    <div class="row">
+      <button
+        class="button"
+        disabled={place !== "shown"}
+        onclick={() => app.attempt(() => api.openInGameMenu(!app.inGame.menu))}
+      >
+        {app.inGame.menu ? t.done : t.openMenu}
+      </button>
       <ShortcutField
         value={app.settings.inGame.shortcut}
         label={t.shortcut}
         onchange={(shortcut) => app.setInGameShortcut(shortcut)}
       />
     </div>
-  {/if}
+  </div>
 </section>
 
 <style>

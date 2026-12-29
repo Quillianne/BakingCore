@@ -30,7 +30,7 @@ scenarios: Array<string>, plugins: Array<PluginView>, catalog: CatalogView, jour
 /**
  * What changes afterwards.
  */
-export type News = { "type": "game", "data": GameView } | { "type": "event", "data": EventView } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "installations", "data": Array<Installation> } | { "type": "downloaded", "data": boolean };
+export type News = { "type": "game", "data": GameView } | { "type": "event", "data": EventView } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "inGameSettings", "data": InGameSettings } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "installations", "data": Array<Installation> } | { "type": "downloaded", "data": boolean };
 
 /**
  * The state of one of the games.
@@ -306,9 +306,13 @@ percent: number | null, } | { "type": "installing", version: string, };
  */
 export type InGame = { place: Place, 
 /**
- * The mouse goes to the window rather than to the game.
+ * The mouse goes to the scene rather than to the game.
  */
 editing: boolean, 
+/**
+ * The menu is open, and has the mouse and the keyboard.
+ */
+menu: boolean, 
 /**
  * The shortcut can be used. Another program may have taken it.
  */
@@ -325,7 +329,7 @@ export type Place = "off" | "noScene" | "starting" | "waiting" | "behind" | "sho
  */
 export type InGameSettings = { 
 /**
- * Nothing is shown without a scene.
+ * Only the menu is there without a scene.
  */
 scene: SceneId | null, 
 /**
@@ -334,9 +338,26 @@ scene: SceneId | null,
  */
 source: string | null, 
 /**
- * Makes the window clickable, and back. Written as in web pages.
+ * Opens the menu, and gives the hand back. Written as in web pages.
  */
 shortcut: string, };
+
+/**
+ * What the menu shows.
+ */
+export type MenuView = { 
+/**
+ * `en` or `fr`.
+ */
+language: string, panels: Array<MenuPanel>, scenes: Array<MenuScene>, 
+/**
+ * The one above the game.
+ */
+scene: SceneId | null, };
+
+export type MenuPanel = { title: string | Record<string, string>, address: string, };
+
+export type MenuScene = { id: SceneId, title: string | Record<string, string>, };
 
 export type SceneId = { plugin: string, page: string, variant: string | null, };
 

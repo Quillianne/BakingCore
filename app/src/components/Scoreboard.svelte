@@ -28,6 +28,7 @@
 <section class="card board">
   {#each match.teams.slice(0, 2) as team, index (team.number)}
     <div class={["team", { right: index === 1 }]} style:--team={team.primaryColor}>
+      <span class="mark"></span>
       <h2>{app.teamName(team.number)}</h2>
       <output>{team.score}</output>
     </div>
@@ -44,7 +45,7 @@
       <table>
         <thead>
           <tr>
-            <th scope="col">{app.teamName(team.number)}</th>
+            <th scope="col"><span class="mark"></span>{app.teamName(team.number)}</th>
             {#if hasBoost}<th scope="col">{t.boost}</th>{/if}
             <th scope="col">{t.points}</th>
             <th scope="col">{t.goals}</th>
@@ -94,21 +95,36 @@
     gap: 16px;
     min-width: 0;
     padding: 18px 24px;
-    border-left: 8px solid var(--team);
   }
 
   .team.right {
     grid-column: 3;
     flex-direction: row-reverse;
-    border-right: 8px solid var(--team);
-    border-left: 0;
     text-align: right;
   }
 
   .team h2 {
+    flex: 1;
     overflow: hidden;
     font-size: 24px;
     text-overflow: ellipsis;
+  }
+
+  .mark {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 8px;
+    border-radius: 3px;
+    background: var(--team);
+  }
+
+  .team .mark {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border-radius: 4px;
   }
 
   output {
@@ -137,7 +153,6 @@
 
   .tables .card {
     padding: 8px 16px;
-    border-top: 3px solid var(--team);
   }
 
   table {

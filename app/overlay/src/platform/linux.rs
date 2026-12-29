@@ -58,15 +58,22 @@ pub struct Desktop {
 }
 
 impl Desktop {
-    pub fn new(window: &Window) -> Self {
-        let window = window.gtk_window();
-        window.set_decorated(false);
+    pub fn new() -> Self {
         let layer = if is_wayland() {
             LayerShell::new()
         } else {
             None
         };
-        match &layer {
+        Self {
+            layer,
+            x11: X11::connect(),
+        }
+    }
+
+    pub fn adopt(&self, window: &Window) {
+        let window = window.gtk_window();
+        window.set_decorated(false);
+        match &self.layer {
             Some(layer) => layer.cover(window),
             // Window managers put full screen games above windows that ask to stay
             // on top, so ours must not go through them.
@@ -77,10 +84,6 @@ impl Desktop {
                     }
                 });
             }
-        }
-        Self {
-            layer,
-            x11: X11::connect(),
         }
     }
 
@@ -122,6 +125,28 @@ impl Desktop {
         };
         window.move_(area.x(), area.y());
         window.resize(area.width(), area.height());
+    }
+
+    /// At once, unlike what `tao` does: only a window that is there can take the
+    /// keyboard.
+    pub fn set_visible(&self, window: &Window, visible: bool) {
+        let window = window.gtk_window();
+        if visible {
+            window.show_all();
+        } else {
+            window.hide();
+        }
+        window.display().sync();
+    }
+
+    /// Puts one of our windows above the others. Layer-shell has no way to ask, so
+    /// a scene chosen in the menu is then above it until the menu opens again.
+    pub fn raise(&self, window: &Window) {
+        if self.layer.is_none()
+            && let Some(window) = window.gtk_window().window()
+        {
+            window.raise();
+        }
     }
 
     pub fn stay_above(&mut self, window: &Window) {

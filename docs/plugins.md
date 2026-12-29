@@ -243,17 +243,30 @@ The user can show one scene above the game, in a transparent window that lets
 clicks through. It is the same page as in OBS. Keep the background of the page
 transparent, and expect the size of the game, which is not always 16:9.
 
-A shortcut makes the window clickable. If the scene names an
+The user can also make it clickable, from the app or from the menu. If the scene names an
 [`editor`](#edit-a-scene), the window then opens this panel in place of the scene.
 
 The address of the panel then holds `inGame` instead of `edit`:
 `editor.html?language=en&inGame=scene&variant=match`. The panel keeps its usual
 rights. It should have a transparent background, draw the scene at the same place,
-and save as the user goes: the shortcut can close it at any time. `window.close()`
+and save as the user goes: a shortcut can close it at any time. `window.close()`
 gives the hand back to the game. So does Escape, unless the page calls
 `preventDefault()` on it.
 
 Without an `editor`, the scene itself becomes clickable, with the rights of a scene.
+
+### In the menu above the game
+
+A shortcut opens a menu above the game. It shows the panels of every active plugin,
+at the same addresses as in the app, so there is nothing to declare. A panel should
+fit in about 800 by 600 pixels, or less when the game's window is small, and it is
+always dark there: follow `prefers-color-scheme`.
+
+- A panel opens when the user chooses it, then stays open while the menu is closed.
+  It may be open in the app at the same time.
+- Escape closes the menu, unless the page calls `preventDefault()` on it or has a
+  `<dialog>` open.
+- The match goes on while the menu is open. Links with `target="_blank"` do not open.
 
 ## Keyboard shortcuts
 

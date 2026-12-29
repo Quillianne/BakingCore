@@ -32,7 +32,7 @@
   {/each}
 </div>
 {#if app.viewed !== app.main}
-  <section class="card notice" style:--pc={app.pcColor(app.viewed)}>
+  <section class="card notice">
     <p>{t.watching(app.pcInText(app.viewed), app.pcInText(app.main))}</p>
     <button class="button main" onclick={() => app.setMain(app.viewed)}>{t.makeMain}</button>
   </section>
@@ -83,7 +83,6 @@
     align-items: center;
     gap: 12px 20px;
     padding: 14px 20px;
-    border-left: 5px solid var(--pc);
   }
 
   .notice p {
