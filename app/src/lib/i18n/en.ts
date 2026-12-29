@@ -119,7 +119,7 @@ export const en = {
     seeCatalog: "See the catalogue",
     updateTo: (version: string) => `Update to ${version}`,
     review: "Review",
-    reviewed: "Someone other than its author read its code",
+    reviewed: "Accepted in the BakingCore catalogue",
     notReviewed: "Nobody read its code",
     emptyTitle: "No plugin yet",
     emptyText:
@@ -179,7 +179,7 @@ export const en = {
     warning:
       "Nobody has reviewed this plugin. Like any program, it can read your files, use the network and start other programs. Only install it if you trust its author.",
     reviewed:
-      "Someone other than its author read this code before it entered the catalogue. A plugin can still do anything a program can, so only keep those you use.",
+      "This code was read before it entered the catalogue. For the plugins of the BakingCore project itself, only by their author. A plugin can still do anything a program can, so only keep those you use.",
     others: "It also needs these plugins",
     enable: (names: string) => `Will also be turned on: ${names}.`,
     confirm: "Install",
@@ -188,7 +188,7 @@ export const en = {
     done: (name: string) => `${name} is installed`,
   },
   catalog: {
-    intro: "The code of these plugins was read by someone other than their author.",
+    intro: "The code of these plugins was read before they entered the catalogue. Those of the BakingCore project itself were only read by their author.",
     refresh: "Refresh",
     search: "Search for a plugin",
     source: "Source code",

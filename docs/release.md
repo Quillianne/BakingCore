@@ -65,13 +65,14 @@ These steps are for the owner of the project.
    npx tauri signer generate --write-keys ~/bakingcore-update.key
    ```
 
-   Keep the file and its password in a safe place, with a copy. Without them, no
+   Keep the file and its password offline, in two places. Without them, no
    installed app can ever be updated again. Never put them in the repository.
 3. **Write the public key**, the content of `bakingcore-update.key.pub`, in
    `plugins.updater.pubkey` of `app/src-tauri/tauri.conf.json`. Until then, the app
    never looks for updates and `release.yml` refuses to run.
 4. **Give the secret key to GitHub**: in *Settings*, *Environments*, create `release`.
-   Require your approval there, allow only the tags `v*`, and add the secrets
+   Require your approval there, without *Prevent self-review* if you are alone,
+   allow only the tags `v*`, and add the secrets
    `TAURI_SIGNING_PRIVATE_KEY` (the content of the file) and
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 

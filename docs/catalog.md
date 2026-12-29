@@ -1,10 +1,11 @@
 # The catalogue
 
-A plugin can do anything on the computer. The only protection is that someone
-read its code, so the app must be sure to install what was read.
+A plugin can do anything on the computer. The only protection is that its code was
+read, so the app must be sure to install what was read.
 
 1. The author proposes a public repository and an exact commit.
-2. Someone else reads the code, and accepts it.
+2. A reviewer reads the code, and accepts it. There is one for now, so the plugins
+   of the project (`baking.…`) have no second reader.
 3. The catalogue builds the package from that commit. Authors never send one.
 4. It signs an index with the digest of each package. The app has the public key.
 5. The app checks the signature, then the digest, before it opens anything.
