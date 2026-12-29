@@ -3,6 +3,7 @@
   import LinkedPc from "../components/LinkedPc.svelte";
   import LinkPc from "../components/LinkPc.svelte";
   import OpenToPcs from "../components/OpenToPcs.svelte";
+  import Switch from "../components/Switch.svelte";
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
 
@@ -19,7 +20,7 @@
 
 <header class="row">
   <h1>{t.title}</h1>
-  <button class="button main" disabled={!app.pcs} onclick={() => (linking = true)}>
+  <button class="button main" disabled={!app.pcs || app.pcs.paused} onclick={() => (linking = true)}>
     <Icon name="add" size={16} />{t.link}
   </button>
 </header>
@@ -31,7 +32,20 @@
   {:else}
     <section class="card"><p class="soft">{t.none}</p></section>
   {/each}
-  <OpenToPcs pcs={app.pcs} />
+  {#if !app.pcs.paused}<OpenToPcs pcs={app.pcs} />{/if}
+  {#if app.pcs.linked.length > 0 || app.pcs.paused}
+    <section class="card line">
+      <div>
+        <h2>{t.connections}</h2>
+        <p class="soft">{t.connectionsText}</p>
+      </div>
+      <Switch
+        checked={!app.pcs.paused}
+        label={t.connections}
+        onchange={(on) => app.attempt(() => api.pausePcs(!on))}
+      />
+    </section>
+  {/if}
   <section class="card">
     <label class="field">
       {t.thisName}
@@ -49,5 +63,12 @@
 <style>
   h1 {
     flex: 1;
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
   }
 </style>

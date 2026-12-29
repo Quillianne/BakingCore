@@ -39,7 +39,10 @@ pub(crate) async fn run(shared: Arc<Shared>) {
     let mut _announcement = None;
     loop {
         changes.borrow_and_update();
-        let listening = shared.lock().saved.listening.clone();
+        let listening = {
+            let saved = &shared.lock().saved;
+            saved.listening.clone().filter(|_| !saved.paused)
+        };
         let port = listening.as_ref().map_or(0, |listening| listening.port);
         let wanted = listening
             .as_ref()

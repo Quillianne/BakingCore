@@ -15,6 +15,13 @@
   --bad: #ff8f7d;
   --bad-ground: #46211c;
   --warn-ground: #3a2d14;
+  --pc-here: #cfc4b8;
+  --pc-1: #c79bff;
+  --pc-2: #6fd3c8;
+  --pc-3: #ff9fc2;
+  --pc-4: #a5cf6b;
+  --pc-5: #7db8ff;
+  --pc-6: #ff9d66;
 
   --title: "Barlow Condensed", "Arial Narrow", sans-serif;
   --radius: 12px;
@@ -42,6 +49,13 @@
   --bad: #b3321d;
   --bad-ground: #fde6e1;
   --warn-ground: #fdf0d3;
+  --pc-here: #5f544a;
+  --pc-1: #7a3fc4;
+  --pc-2: #0f766b;
+  --pc-3: #b02a66;
+  --pc-4: #4c6b14;
+  --pc-5: #1d5fae;
+  --pc-6: #a8480f;
 }
 
 * {

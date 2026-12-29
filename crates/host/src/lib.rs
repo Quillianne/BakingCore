@@ -2,6 +2,7 @@
 
 mod catalog;
 mod host;
+mod links;
 mod package;
 mod pages;
 mod plan;
@@ -16,6 +17,7 @@ mod store;
 pub use bakingcore_catalog::{archive::ArchiveError, index};
 pub use catalog::{Catalog, CatalogError, CatalogSource};
 pub use host::{DEFAULT_PORT, Host, HostError, HostOptions, Offer, PluginInfo};
+pub use links::SceneLink;
 pub use package::{LoadedContract, Package, PackageError, PackageFile};
 pub use plan::{Plan, PlanError, Step};
 #[cfg(target_os = "linux")]

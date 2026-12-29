@@ -2,15 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use bakingcore::model::{GameEvent, GameState, SourceInfo};
+use bakingcore::model::{GameEvent, GameState, SourceId, SourceInfo};
 use bakingcore_api::manifest::{Manifest, PageKind, Use};
 use bakingcore_api::names::Name;
 use bakingcore_api::text::Text;
-use bakingcore_host::{Block, Host, Offer, Plan, PluginInfo, Status, index::Release};
+use bakingcore_host::{Block, Host, Offer, Plan, PluginInfo, SceneLink, Status, index::Release};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    in_game::InGame,
+    in_game::{InGame, SceneId},
     journal::Entry,
     pcs::{NearbyPc, Pcs},
     problem::Problem,
@@ -28,7 +28,7 @@ pub struct Overview {
     /// Why there are no plugins, if the app could not start.
     pub problem: Option<Problem>,
     pub settings: Settings,
-    pub game: GameState,
+    pub games: Vec<GameView>,
     /// The games that can be followed, here and on other PCs.
     pub sources: Vec<SourceInfo>,
     /// Absent if the app could not start.
@@ -44,13 +44,31 @@ pub struct Overview {
     pub update: UpdateView,
 }
 
+/// The state of one of the games.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GameView {
+    pub source: String,
+    pub state: GameState,
+}
+
+/// What happened in one of the games.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EventView {
+    pub source: String,
+    pub event: GameEvent,
+}
+
 /// What changes afterwards.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum News {
-    Game(GameState),
-    Event(GameEvent),
+    Game(GameView),
+    Event(EventView),
     Plugins(Vec<PluginView>),
     Catalog(CatalogView),
     Sources(Vec<SourceInfo>),
@@ -169,6 +187,9 @@ pub struct PageView {
     /// What the user made of a scene, in an editor for example. These are what
     /// to offer for OBS, rather than the scene itself.
     pub variants: Vec<VariantView>,
+    /// The links that the user added to a scene, and the main ones that follow a
+    /// game of their own.
+    pub links: Vec<LinkView>,
     /// Without variants, there is nothing to offer.
     pub only_variants: bool,
     /// The panel where the user edits this scene.
@@ -181,6 +202,33 @@ pub struct PageView {
 pub struct VariantView {
     pub id: String,
     pub title: String,
+}
+
+/// An address that shows a scene.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LinkView {
+    /// The main link of a scene has none.
+    pub id: Option<i64>,
+    pub variant: Option<String>,
+    /// Empty for the main link.
+    pub name: String,
+    /// The game that it follows, or else the main one.
+    pub source: Option<String>,
+}
+
+impl LinkView {
+    /// The same for the host, whatever scene the link says.
+    pub fn of(self, scene: SceneId) -> SceneLink {
+        SceneLink {
+            page: scene.page,
+            variant: scene.variant,
+            id: self.id,
+            name: self.name,
+            source: self.source.map(SourceId),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -349,6 +397,7 @@ impl From<&Manifest> for PluginDetails {
                         PageKind::Scene => PageKindView::Scene,
                     },
                     variants: Vec::new(),
+                    links: Vec::new(),
                     only_variants: page.only_variants,
                     editor: page.editor.clone(),
                 })
@@ -368,6 +417,15 @@ impl From<PluginInfo> for PluginView {
                 .map(|variant| VariantView {
                     id: variant.id,
                     title: variant.title,
+                })
+                .collect();
+            let links = plugin.links.extract_if(.., |link| link.page == page.name);
+            page.links = links
+                .map(|link| LinkView {
+                    id: link.id,
+                    variant: link.variant,
+                    name: link.name,
+                    source: link.source.map(|source| source.0),
                 })
                 .collect();
         }

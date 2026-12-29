@@ -11,6 +11,7 @@ use std::{
 
 use axum::extract::ws::{Message, WebSocket};
 use bakingcore::{CommandError, ReplayError, Sources, SubscribeOptions, Update, model::SourceId};
+use bakingcore_api::manifest::PageKind;
 use bakingcore_api::rpc::{
     Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
     FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
@@ -33,7 +34,7 @@ use tokio::{
 
 use crate::{
     package::mismatch,
-    shared::{Identity, Shared, Status},
+    shared::{Identity, Opened, Shared, Status},
     store::StoreError,
 };
 
@@ -372,6 +373,7 @@ impl Client {
                 let GameSend { source, command } = params(input)?;
                 let core = &self.shared.core;
                 let source = source
+                    .or_else(|| self.session.identity.source.clone())
                     .or_else(|| core.active())
                     .ok_or_else(|| RpcError::new(code::NO_GAME, "no game is followed"))?;
                 core.send(&source, plugin.as_str(), command).await.map_err(
@@ -433,10 +435,14 @@ impl Client {
                 let PageAddress { page, variant } = params(input)?;
                 let shared = Arc::clone(&self.shared);
                 let renew = method == "pages.renewAddress";
+                let Identity { link, source, .. } = self.session.identity.clone();
                 on_disk(move || {
                     let variant = variant.as_deref();
                     let url = if renew {
                         shared.renew_scene_url(&plugin, &page, variant)
+                    } else if link == Opened::InGame {
+                        let kind = PageKind::Scene;
+                        shared.in_game_url(&plugin, &page, variant, kind, source.as_ref())
                     } else {
                         shared.scene_url(&plugin, &page, variant)
                     };
@@ -481,8 +487,9 @@ impl Client {
     }
 
     fn game_subscribe(&mut self, options: GameSubscribe) -> Result<Value, RpcError> {
+        let own = self.session.identity.source.clone();
         let sources = match options.source.as_str() {
-            "active" => Sources::Active,
+            "active" => own.map_or(Sources::Active, Sources::Only),
             "all" => Sources::All,
             source => Sources::Only(SourceId(source.into())),
         };
@@ -551,11 +558,18 @@ impl Client {
     fn sources_subscribe(&mut self) -> Value {
         let mut lists = self.shared.core.watch_sources();
         lists.mark_changed();
+        let own = self.session.identity.source.clone();
         self.subscribe(|subscription, notifier| async move {
             while lists.changed().await.is_ok() {
+                let mut sources = lists.borrow_and_update().clone();
+                if let Some(own) = &own {
+                    for source in &mut sources {
+                        source.active = source.id == *own;
+                    }
+                }
                 let changed = SourcesChanged {
                     subscription,
-                    sources: lists.borrow_and_update().clone(),
+                    sources,
                 };
                 if !notifier.send("sources.changed", &changed).await {
                     return;
@@ -783,6 +797,7 @@ impl Shared {
         };
         let chosen = |source: Option<SourceId>| {
             source
+                .or_else(|| caller.source.clone())
                 .or_else(|| self.core.active())
                 .ok_or_else(|| RpcError::new(code::NO_GAME, "no game is followed"))
         };

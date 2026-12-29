@@ -10,24 +10,23 @@
   const t = $derived(app.t.pcs);
   const time = $derived(new Intl.DateTimeFormat(app.locale, { timeStyle: "short" }));
 
-  const OFF: Reach | null = null;
   const choices = $derived.by(() => {
     const networks = pcs.networks.filter((network) => !network.tailscale);
-    const list: { reach: Reach | null; text: string }[] = [
-      { reach: OFF, text: t.off },
+    const list: { reach: Reach; text: string }[] = [
       { reach: { type: "all" }, text: t.all },
       { reach: { type: "tailscale" }, text: t.tailscale },
       ...networks.map(({ name }) => ({ reach: { type: "network" as const, name }, text: name })),
     ];
     // The chosen network may be gone at the moment.
-    const { reach } = pcs;
     if (reach?.type === "network" && !networks.some(({ name }) => name === reach.name)) {
       list.push({ reach, text: reach.name });
     }
     return list;
   });
+  let chosen = $state<Reach>({ type: "all" });
+  const reach = $derived(pcs.reach ?? chosen);
   const current = $derived(
-    choices.findIndex(({ reach }) => JSON.stringify(reach) === JSON.stringify(pcs.reach)),
+    choices.findIndex((choice) => JSON.stringify(choice.reach) === JSON.stringify(reach)),
   );
 </script>
 
@@ -35,21 +34,21 @@
   <div class="line">
     <div>
       <h2>{t.open}</h2>
-      {#if !pcs.reach}<p class="soft">{t.openText}</p>{/if}
+      <p class="soft">{t.openText}</p>
     </div>
     <select
       aria-label={t.reach}
       value={current}
       onchange={(event) => {
-        const reach = choices[Number(event.currentTarget.value)]?.reach ?? null;
-        void app.attempt(() => api.openToPcs(reach));
+        chosen = choices[Number(event.currentTarget.value)]?.reach ?? chosen;
+        if (pcs.reach) void app.attempt(() => api.reachFrom(chosen));
       }}
     >
       {#each choices as { text }, index (index)}<option value={index}>{text}</option>{/each}
     </select>
   </div>
 
-  {#if pcs.reach}
+  {#if pcs.code}
     <div>
       <p class="soft">{t.typeThis}</p>
       {#each pcs.addresses as address (address)}
@@ -58,28 +57,26 @@
         <p>{pcs.reachProblem ?? t.noNetwork}</p>
       {/each}
     </div>
-    {#if pcs.code}
-      <div>
-        <output class="selectable">{pcs.code.code}</output>
-        <p class="soft">{t.codeText(time.format(pcs.code.expiresAt))}</p>
-      </div>
-      <div>
-        <button class="button" onclick={() => app.attempt(() => api.hideCode())}>
-          {t.hideCode}
-        </button>
-      </div>
-    {:else}
-      <PcAllowed
-        {allowed}
-        choices={["shareGame", "acceptCommands", "followGame"]}
-        onchange={(next) => (allowed = next)}
-      />
-      <div>
-        <button class="button main" onclick={() => app.attempt(() => api.showCode(allowed))}>
-          {t.showCode}
-        </button>
-      </div>
-    {/if}
+    <div>
+      <output class="selectable">{pcs.code.code}</output>
+      <p class="soft">{t.codeText(time.format(pcs.code.expiresAt))}</p>
+    </div>
+    <div>
+      <button class="button" onclick={() => app.attempt(() => api.hideCode())}>
+        {t.hideCode}
+      </button>
+    </div>
+  {:else}
+    <PcAllowed
+      {allowed}
+      choices={["shareGame", "acceptCommands", "followGame"]}
+      onchange={(next) => (allowed = next)}
+    />
+    <div>
+      <button class="button main" onclick={() => app.attempt(() => api.acceptPc(reach, allowed))}>
+        {t.showCode}
+      </button>
+    </div>
   {/if}
 </section>
 

@@ -20,7 +20,7 @@ use crate::{
     feed::Feed,
     model::{GameState, SourceId, SourceInfo},
     replays::{self, ReplayAnswer, ReplayError, ReplayRequest},
-    subscription::{Mailbox, SubscribeOptions, Subscription, Update},
+    subscription::{Mailbox, Sources, SubscribeOptions, Subscription, Update},
     tracker::Tracker,
 };
 
@@ -46,6 +46,8 @@ pub(crate) struct Inner {
 pub(crate) struct Shared {
     games: BTreeMap<SourceId, Game>,
     active: Option<SourceId>,
+    /// The game that the user chose, which may not be there at the moment.
+    chosen: Option<SourceId>,
     mailboxes: Vec<Weak<Mailbox>>,
     /// What [`Core::sources`] says, for those who wait for a change.
     listed: watch::Sender<Vec<SourceInfo>>,
@@ -113,8 +115,9 @@ impl Core {
         Self::default()
     }
 
-    /// Follows a game from now on, reconnecting for as long as needed. The
-    /// first game followed becomes the active one.
+    /// Follows a game from now on, reconnecting for as long as needed. Until one
+    /// is [chosen](Self::choose), the game of this PC is the active one, or else
+    /// the first followed.
     ///
     /// Must be called from within a Tokio runtime.
     pub fn follow(&self, source: SourceId, address: GameAddress) -> Result<(), FollowError> {
@@ -193,9 +196,18 @@ impl Core {
         let mut shared = self.inner.lock();
         let known = shared.games.contains_key(&source);
         if known {
-            shared.set_active(source);
+            shared.chosen = Some(source);
+            shared.elect();
         }
         known
+    }
+
+    /// Same as [`set_active`](Self::set_active), for a game that may only be
+    /// followed later. It becomes the active one each time it is there.
+    pub fn choose(&self, source: SourceId) {
+        let mut shared = self.inner.lock();
+        shared.chosen = Some(source);
+        shared.elect();
     }
 
     pub fn state(&self, source: &SourceId) -> Option<Arc<GameState>> {
@@ -212,6 +224,12 @@ impl Core {
             if mailbox.follows(source, shared.active.as_ref()) {
                 mailbox.put_state(source, &game.state);
             }
+        }
+        // Nothing would say that this game is not there.
+        if let Sources::Only(source) = &mailbox.options.sources
+            && !shared.games.contains_key(source)
+        {
+            mailbox.put_state(source, &Arc::default());
         }
         shared.mailboxes.push(Arc::downgrade(&mailbox));
         Subscription::new(mailbox)
@@ -344,9 +362,7 @@ impl Shared {
 
     fn add(&mut self, source: SourceId, game: Game) {
         self.games.insert(source.clone(), game);
-        if self.active.is_none() {
-            self.set_active(source);
-        } else {
+        if !self.elect() {
             self.publish_state(&source);
             self.refresh_list();
         }
@@ -362,18 +378,31 @@ impl Shared {
         self.games.remove(source);
         if self.active.as_ref() == Some(source) {
             self.active = None;
-            if let Some(next) = self.games.keys().next().cloned() {
-                self.set_active(next);
-            }
+            self.elect();
         }
         self.refresh_list();
         true
     }
 
-    fn set_active(&mut self, source: SourceId) {
-        self.active = Some(source.clone());
-        self.publish_state(&source);
+    /// Finds which game is the active one. Returns whether it changed.
+    fn elect(&mut self) -> bool {
+        let local = SourceId::local();
+        let known = |source: &&SourceId| self.games.contains_key(*source);
+        let next = [self.chosen.as_ref(), Some(&local), self.active.as_ref()]
+            .into_iter()
+            .flatten()
+            .find(known)
+            .or_else(|| self.games.keys().next())
+            .cloned();
+        if next == self.active {
+            return false;
+        }
+        self.active.clone_from(&next);
+        if let Some(source) = next {
+            self.publish_state(&source);
+        }
         self.refresh_list();
+        true
     }
 
     fn list(&self) -> Vec<SourceInfo> {

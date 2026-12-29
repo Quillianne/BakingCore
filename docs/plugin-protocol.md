@@ -63,7 +63,9 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 | `log` | `level`, `message` | `null` |
 
 - `source` is `active` (by default), `all`, or the identifier of a game, found with
-  `sources.subscribe`. There is one game for each PC.
+  `sources.subscribe`. There is one game for each PC. `active` is the main match,
+  or the game chosen for the link that opened the page. This also applies to
+  `sources.changed`, and to a command without `source`.
 - `raw` only gives the messages of the game of this PC.
 - `maxRate` is the most states per second: all of them if absent, none if zero.
 - `command` has the format of the game: `{ "Command": "...", "Data": { ... } }`.

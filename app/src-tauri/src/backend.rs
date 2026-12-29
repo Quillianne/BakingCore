@@ -7,9 +7,9 @@ use std::{
 
 use bakingcore::{
     Core, GameAddress, SubscribeOptions, Subscription,
-    model::{Connection, GameState, SourceId},
+    model::{Connection, SourceId},
 };
-use bakingcore_api::{keys::Keys, names::Name};
+use bakingcore_api::{keys::Keys, manifest::PageKind, names::Name};
 use bakingcore_host::{CatalogSource, Host, HostError, HostOptions, Plan, ShortcutId, Status};
 use bakingcore_link::Link;
 use bakingcore_simulator::{BUILT_IN, Options, Program, Scenario, Simulator};
@@ -23,7 +23,7 @@ use crate::{
     problem::{Code, Problem},
     settings::Settings,
     update::UpdateView,
-    view::{CatalogView, Overview, PluginView, Simulation},
+    view::{CatalogView, GameView, Overview, PluginView, Simulation},
 };
 
 pub struct Backend {
@@ -100,8 +100,23 @@ impl Backend {
     /// tried again when it failed.
     pub async fn start(&self) {
         self.closing.send_replace(false);
+        if let Some(main) = self.settings().main_game {
+            self.core.choose(SourceId(main));
+        }
         if self.core.state(&SourceId::local()).is_none() {
             self.follow(game::address(self.settings().game_folder.as_deref()));
+        }
+        // First, so that plugins start with the main game, even of another PC.
+        let mut link = self.link.write().await;
+        if link.is_err() {
+            *link =
+                Link::start(self.core.clone(), &self.options.data_folder).map_err(Problem::from);
+            match &*link {
+                Ok(link) => forward(link.changes(), &self.pc_changes),
+                Err(problem) => {
+                    tracing::error!(detail = problem.detail, "other PCs cannot be linked");
+                }
+            }
         }
         let mut host = self.host.write().await;
         if host.is_err() {
@@ -115,17 +130,6 @@ impl Backend {
                     forward(host.changes(), &self.pc_changes);
                 }
                 Err(problem) => tracing::error!(detail = problem.detail, "plugins cannot start"),
-            }
-        }
-        let mut link = self.link.write().await;
-        if link.is_err() {
-            *link =
-                Link::start(self.core.clone(), &self.options.data_folder).map_err(Problem::from);
-            match &*link {
-                Ok(link) => forward(link.changes(), &self.pc_changes),
-                Err(problem) => {
-                    tracing::error!(detail = problem.detail, "other PCs cannot be linked");
-                }
             }
         }
     }
@@ -148,7 +152,7 @@ impl Backend {
             system: std::env::consts::OS.into(),
             problem: self.host.read().await.as_ref().err().cloned(),
             settings: self.settings(),
-            game: self.game(),
+            games: self.games(),
             sources: self.core.sources(),
             pcs: self.pcs().await,
             in_game: self.in_game(),
@@ -251,11 +255,29 @@ impl Backend {
         Some(pcs::describe(link.as_ref().ok()?, suggested))
     }
 
-    /// The game shown to the user and given to plugins.
-    pub fn game(&self) -> GameState {
-        let active = self.core.active();
-        let state = active.and_then(|active| self.core.state(&active));
-        state.map(|state| (*state).clone()).unwrap_or_default()
+    /// The games of this PC and of the others.
+    pub fn games(&self) -> Vec<GameView> {
+        let sources = self.core.sources().into_iter();
+        sources
+            .filter_map(|source| {
+                Some(GameView {
+                    state: (*self.core.state(&source.id)?).clone(),
+                    source: source.id.0,
+                })
+            })
+            .collect()
+    }
+
+    /// Chooses the game that plugins and links follow by default.
+    pub fn choose_game(&self, source: SourceId) -> Result<(), Problem> {
+        if !self.core.set_active(source.clone()) {
+            return Err(Problem::new(Code::Other, "this game is not followed"));
+        }
+        // A simulated match only takes the place of the real choice for a time.
+        self.save_settings(Settings {
+            main_game: Some(source.0),
+            ..self.settings()
+        })
     }
 
     /// Whether the game runs on this PC. A simulated match counts too.
@@ -304,6 +326,9 @@ impl Backend {
     pub async fn stop_simulation(&self) {
         if self.simulator.lock().await.take().is_some() {
             self.follow(game::address(self.settings().game_folder.as_deref()));
+            if let Some(main) = self.settings().main_game {
+                self.core.choose(SourceId(main));
+            }
             self.in_game_choice();
         }
     }
@@ -312,6 +337,15 @@ impl Backend {
     pub fn show_in_game(&self, scene: Option<SceneId>) -> Result<(), Problem> {
         let mut settings = self.settings();
         settings.in_game.scene = scene;
+        self.save_settings(settings)?;
+        self.in_game_choice();
+        Ok(())
+    }
+
+    /// Chooses the game that this scene shows, or else the main one.
+    pub fn follow_in_game(&self, source: Option<String>) -> Result<(), Problem> {
+        let mut settings = self.settings();
+        settings.in_game.source = source;
         self.save_settings(settings)?;
         self.in_game_choice();
         Ok(())
@@ -379,7 +413,11 @@ impl Backend {
     }
 
     /// Where the in-game window finds a scene, provided its plugin is active.
-    pub async fn scene_addresses(&self, scene: &SceneId) -> Option<SceneAddresses> {
+    pub async fn scene_addresses(
+        &self,
+        scene: &SceneId,
+        source: Option<&SourceId>,
+    ) -> Option<SceneAddresses> {
         let SceneId {
             plugin,
             page,
@@ -399,10 +437,16 @@ impl Backend {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let address = host.scene_url(plugin, page, variant.as_deref()).ok()?;
+        let kind = PageKind::Scene;
+        let address = host
+            .in_game_url(plugin, page, variant.as_deref(), kind, source)
+            .ok()?;
         let editor = info.manifest.pages.get(page)?.editor.as_ref();
         let editor = editor
-            .and_then(|editor| host.panel_url(plugin, editor).ok())
+            .and_then(|editor| {
+                let kind = PageKind::Panel;
+                host.in_game_url(plugin, editor, None, kind, source).ok()
+            })
             .map(|address| {
                 let mut query = format!("language={language}&inGame={page}");
                 if let Some(variant) = variant {
@@ -454,13 +498,9 @@ impl Backend {
 
     /// Changes where the game of this PC is, whether or not it is the active one.
     fn follow(&self, address: GameAddress) {
-        let active = self.core.active();
         self.core.unfollow(&SourceId::local());
         if let Err(error) = self.core.follow(SourceId::local(), address) {
             tracing::error!(%error, "the game cannot be followed");
-        }
-        if let Some(active) = active {
-            self.core.set_active(active);
         }
     }
 }
@@ -518,7 +558,7 @@ fn settings_file(options: &HostOptions) -> PathBuf {
 mod tests {
     use std::time::Duration;
 
-    use bakingcore::Update;
+    use bakingcore::{Update, model::GameState};
     use tokio::time::timeout;
 
     use super::*;
@@ -577,7 +617,7 @@ mod tests {
         assert_eq!(backend.simulation().await, Some(simulation));
 
         backend.stop_simulation().await;
-        assert_eq!(backend.game(), GameState::default());
+        assert_eq!(backend.games()[0].state, GameState::default());
         assert_eq!(backend.simulation().await, None);
         backend.stop().await;
     }
@@ -589,7 +629,7 @@ mod tests {
         backend.start().await;
         let other = SourceId("other".into());
         let _feed = backend.core.feed(other.clone(), "Gaming PC").unwrap();
-        backend.core.set_active(other.clone());
+        backend.choose_game(other.clone()).unwrap();
         backend.follow(GameAddress::default());
         assert_eq!(backend.core.active(), Some(other.clone()));
 
@@ -599,7 +639,7 @@ mod tests {
         };
         backend.start_simulation(simulation).await.unwrap();
         assert_eq!(backend.core.active(), Some(SourceId::local()));
-        backend.core.set_active(other.clone());
+        assert_eq!(backend.settings().main_game, Some("other".into()));
         backend.stop_simulation().await;
         assert_eq!(backend.core.active(), Some(other));
         backend.stop().await;
@@ -648,7 +688,12 @@ mod tests {
         let connected = async {
             loop {
                 let pc = away.pcs().await.unwrap().linked.remove(0);
-                if pc.status == (PcStatus::Connected { shares_game: true }) {
+                if pc.status
+                    == (PcStatus::Connected {
+                        shares_game: true,
+                        accepts_commands: false,
+                    })
+                {
                     return pc;
                 }
                 changes.changed().await.unwrap();
@@ -715,13 +760,13 @@ mod tests {
             page: "scene".into(),
             variant: None,
         };
-        assert_eq!(backend.scene_addresses(&scene).await, None);
+        assert_eq!(backend.scene_addresses(&scene, None).await, None);
         backend
             .host(async |host| host.install(&probe).await)
             .await
             .unwrap();
         backend.set_language("fr".into());
-        let addresses = backend.scene_addresses(&scene).await.unwrap();
+        let addresses = backend.scene_addresses(&scene, None).await.unwrap();
         assert!(addresses.scene.contains("/scene.html?language=fr#token="));
         let editor = addresses.editor.unwrap();
         assert!(editor.contains("/panel.html?language=fr&inGame=scene#token="));
@@ -730,7 +775,7 @@ mod tests {
             .host(async |host| host.set_enabled(&scene.plugin, false).await)
             .await
             .unwrap();
-        assert_eq!(backend.scene_addresses(&scene).await, None);
+        assert_eq!(backend.scene_addresses(&scene, None).await, None);
 
         backend.show_in_game(Some(scene.clone())).unwrap();
         let refused = backend.set_in_game_shortcut("KeyA".into()).unwrap_err();

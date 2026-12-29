@@ -1,9 +1,11 @@
 <script lang="ts">
   import { api } from "../lib/api";
-  import { app } from "../lib/app.svelte";
+  import { app, LOCAL } from "../lib/app.svelte";
+  import FollowSelect from "./FollowSelect.svelte";
   import ShortcutField from "./ShortcutField.svelte";
 
   const t = $derived(app.t.inGame);
+  const source = $derived(app.settings.inGame.source);
   const place = $derived(app.inGame.place);
   const mac = $derived(app.system === "macos");
   const isShown = $derived(place === "shown" || place === "fullScreen");
@@ -40,6 +42,12 @@
       </div>
     {/if}
   </div>
+  {#if place !== "off" && (app.hasOtherPcs || source !== LOCAL)}
+    <div class="line">
+      <div>{app.t.overlays.follows}</div>
+      <FollowSelect {source} onchange={(source) => app.followInGame(source)} />
+    </div>
+  {/if}
   {#if place !== "off"}
     <div class="line">
       <div>

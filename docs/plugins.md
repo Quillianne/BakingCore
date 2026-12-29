@@ -125,8 +125,15 @@ another language, see [the protocol](plugin-protocol.md).
 ## Games on other PCs
 
 The app can follow the games of several PCs, for a stream or a tournament. A
-plugin has nothing to do: it receives the game that the user chose. To follow the
-others too:
+plugin has nothing to do: it receives the main match, which the user chooses.
+
+A scene can have several links, and each follows the main match or always the
+same PC. The page has nothing to do either: its `active` game is the one of its
+link. A page that shows the data of a plugin's process has to choose it, since the
+process does not know which link is open: publish one item for each game, and let
+the page read the one of its `active` game.
+
+To follow the other games too:
 
 ```js
 baking.game.onSources((sources) => {
