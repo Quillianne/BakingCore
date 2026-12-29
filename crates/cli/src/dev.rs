@@ -54,6 +54,7 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
             websocket_port: 0,
             speed: arguments.speed,
             repeat: true,
+            wait_for_client: true,
             ..Options::default()
         };
         let program = Program::Scenario(scenario(&arguments.scenario)?);
