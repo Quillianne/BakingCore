@@ -9,7 +9,9 @@ use ts_rs::{Config, TS};
 
 use crate::{
     game::Installation,
-    in_game::{InGame, InGameSettings, MenuPanel, MenuScene, MenuView, Place, SceneId},
+    in_game::{
+        InGame, InGameSettings, MenuPanel, MenuScene, MenuView, Place, SceneId, WantedPanel,
+    },
     journal::{Entry, EntryLevel},
     pcs::*,
     problem::{Code, Problem},
@@ -73,6 +75,8 @@ fn the_interface_has_the_same_types() {
         MenuPanel,
         MenuScene,
         SceneId,
+        WantedPanel,
+        PanelId,
         Settings,
         Language,
         Theme,

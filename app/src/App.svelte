@@ -1,5 +1,6 @@
 <script lang="ts">
   import Notice from "./components/Notice.svelte";
+  import PluginProposal from "./components/PluginProposal.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import { api } from "./lib/api";
   import { app } from "./lib/app.svelte";
@@ -77,6 +78,7 @@
     {/if}
   </main>
 </div>
+{#if app.ready}<PluginProposal />{/if}
 {#if !app.inDialog}<Notice />{/if}
 
 <style>

@@ -78,6 +78,8 @@ export const api = {
   linkPc: (address: string, code: string, allowed: Allowed) =>
     invoke<void>("link_pc", { address, code, allowed }),
   allowPc: (pc: string, allowed: Allowed) => invoke<void>("allow_pc", { pc, allowed }),
+  allowPlugin: (pc: string, plugin: string, allowed: boolean) =>
+    invoke<void>("allow_plugin", { pc, plugin, allowed }),
   renamePc: (pc: string, name: string) => invoke<void>("rename_pc", { pc, name }),
   movePc: (pc: string, address: string | null) => invoke<void>("move_pc", { pc, address }),
   forgetPc: (pc: string) => invoke<void>("forget_pc", { pc }),

@@ -120,6 +120,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         hide_code,
         link_pc,
         allow_pc,
+        allow_plugin,
         rename_pc,
         move_pc,
         forget_pc,
@@ -552,6 +553,19 @@ async fn link_pc(
 async fn allow_pc(backend: Shared<'_>, pc: PeerId, allowed: Allowed) -> Result<(), Problem> {
     backend
         .link(async |link| link.set_permissions(&pc, allowed.into()))
+        .await
+}
+
+/// Lets a PC use a plugin of this one, or no longer. Answers its proposal too.
+#[tauri::command]
+async fn allow_plugin(
+    backend: Shared<'_>,
+    pc: PeerId,
+    plugin: Name,
+    allowed: bool,
+) -> Result<(), Problem> {
+    backend
+        .link(async |link| link.allow_plugin(&pc, &plugin, allowed))
         .await
 }
 

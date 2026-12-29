@@ -83,6 +83,17 @@ pub struct MenuView {
     pub scenes: Vec<MenuScene>,
     /// The one above the game.
     pub scene: Option<SceneId>,
+    /// The last panel that a plugin wanted to show while the menu was open.
+    pub wanted: Option<WantedPanel>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct WantedPanel {
+    pub address: String,
+    /// Tells apart two requests for the same panel.
+    pub number: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

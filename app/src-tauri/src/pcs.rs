@@ -82,6 +82,10 @@ pub struct Pc {
     /// Without one, the other PC is the one that connects.
     pub address: Option<String>,
     pub allowed: Allowed,
+    /// The plugins of this PC that the user let it use, by their identifiers.
+    pub plugins: Vec<String>,
+    /// Those that it asks to install here, until the user chooses.
+    pub proposed: Vec<String>,
     pub status: PcStatus,
 }
 
@@ -215,6 +219,8 @@ impl From<Peer> for Pc {
             name: peer.name,
             address: peer.address,
             allowed: peer.permissions.into(),
+            plugins: peer.plugins.iter().map(ToString::to_string).collect(),
+            proposed: peer.proposed.iter().map(ToString::to_string).collect(),
             status: match peer.status {
                 PeerStatus::Connected {
                     shares_game,

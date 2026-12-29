@@ -63,6 +63,14 @@
   </header>
   {#if managing}
     <PcAllowed allowed={pc.allowed} onchange={allow} />
+    {#each pc.plugins as plugin (plugin)}
+      <div class="plugin">
+        <span>{t.usesPlugin(app.plugin(plugin)?.details.name ?? plugin)}</span>
+        <button class="button" onclick={() => app.attempt(() => api.allowPlugin(pc.id, plugin, false))}>
+          {t.removePlugin}
+        </button>
+      </div>
+    {/each}
     <div class="row">
       <button class="button" onclick={edit}>{t.edit}</button>
       <button class="button danger" onclick={() => (open = "forget")}>{t.forget}</button>
@@ -112,6 +120,13 @@
 
   h2 {
     font: inherit;
+  }
+
+  .plugin {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
   }
 
   .connected {

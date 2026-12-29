@@ -30,7 +30,7 @@ scenarios: Array<string>, plugins: Array<PluginView>, catalog: CatalogView, jour
 /**
  * What changes afterwards.
  */
-export type News = { "type": "game", "data": GameView } | { "type": "event", "data": EventView } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "inGameSettings", "data": InGameSettings } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "installations", "data": Array<Installation> } | { "type": "downloaded", "data": boolean };
+export type News = { "type": "game", "data": GameView } | { "type": "event", "data": EventView } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "inGameSettings", "data": InGameSettings } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "installations", "data": Array<Installation> } | { "type": "downloaded", "data": boolean } | { "type": "openPanel", "data": PanelId };
 
 /**
  * The state of one of the games.
@@ -261,7 +261,15 @@ source: string, name: string,
 /**
  * Without one, the other PC is the one that connects.
  */
-address: string | null, allowed: Allowed, status: PcStatus, };
+address: string | null, allowed: Allowed, 
+/**
+ * The plugins of this PC that the user let it use, by their identifiers.
+ */
+plugins: Array<string>, 
+/**
+ * Those that it asks to install here, until the user chooses.
+ */
+proposed: Array<string>, status: PcStatus, };
 
 /**
  * What this PC and another do for each other. Each decides for itself.
@@ -353,13 +361,25 @@ language: string, panels: Array<MenuPanel>, scenes: Array<MenuScene>,
 /**
  * The one above the game.
  */
-scene: SceneId | null, };
+scene: SceneId | null, 
+/**
+ * The last panel that a plugin wanted to show while the menu was open.
+ */
+wanted: WantedPanel | null, };
 
 export type MenuPanel = { title: string | Record<string, string>, address: string, };
 
 export type MenuScene = { id: SceneId, title: string | Record<string, string>, };
 
 export type SceneId = { plugin: string, page: string, variant: string | null, };
+
+export type WantedPanel = { address: string, 
+/**
+ * Tells apart two requests for the same panel.
+ */
+number: number, };
+
+export type PanelId = { plugin: string, page: string, };
 
 export type Settings = { language: Language, theme: Theme, 
 /**
