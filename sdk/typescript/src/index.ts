@@ -68,6 +68,8 @@ export interface CallOptions extends ElementOptions {
 /** An entry that a plugin added to an extension point. */
 export interface ExtensionEntry<T> {
   plugin: string;
+  /** Shown to users. */
+  pluginName: string;
   pluginVersion: string;
   /**
    * Where the files of its `web` folder are, ending with `/`. Changes each time

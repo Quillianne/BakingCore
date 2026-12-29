@@ -335,9 +335,9 @@ even without a process:
 ```
 
 The plugin that opened the place receives all the entries, and again at each
-change. `baseUrl` is where the files of the other plugin's `web` folder are. It
-is different each time that plugin is loaded, so an update of its files counts as
-a change too:
+change. `pluginName` is the name to show to users. `baseUrl` is where the files of
+the other plugin's `web` folder are. It is different each time that plugin is
+loaded, so an update of its files counts as a change too:
 
 ```js
 baking.extensions("example.goals@1/sounds", (entries) => {

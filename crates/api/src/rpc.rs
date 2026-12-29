@@ -312,6 +312,8 @@ shapes! {
 
     ExtensionEntry {
         plugin: Name,
+        /// Shown to users.
+        plugin_name: String,
         plugin_version: String,
         /// Where the plugin's `web` folder is served, ending with `/`. Changes
         /// each time the plugin is loaded.

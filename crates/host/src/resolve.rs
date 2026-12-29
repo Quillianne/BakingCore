@@ -176,6 +176,7 @@ fn add_extensions(plugin: &Package, resolution: &mut Resolution) {
             .or_default()
             .push(ExtensionEntry {
                 plugin: manifest.id.clone(),
+                plugin_name: manifest.name.clone(),
                 plugin_version: manifest.version.to_string(),
                 // The number makes browsers load the files again after a change.
                 base_url: format!("/plugins/{}/~{}/", manifest.id, plugin.load),
@@ -273,8 +274,7 @@ mod tests {
 
     #[test]
     fn keeps_only_extensions_that_fit() {
-        let extend =
-            |entry: Value| json!({ "extends": [{ "point": "c.over@1/elements", "entry": entry }] });
+        let extend = |entry: Value| json!({ "name": "A name", "extends": [{ "point": "c.over@1/elements", "entry": entry }] });
         let plugins = [
             plugin("t.good", &[], extend(json!({ "id": "score" }))),
             plugin("t.bad", &[], extend(json!({}))),
@@ -283,6 +283,7 @@ mod tests {
         let resolution = resolve_all(&plugins);
         let entries = &resolution.extensions[&"c.over@1/elements".parse().unwrap()];
         assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].plugin_name, "A name");
         assert_eq!(entries[0].base_url, "/plugins/t.good/~0/");
         assert_eq!(resolution.problems.len(), 1);
         assert!(resolve_all(&plugins[..1]).extensions.is_empty());
