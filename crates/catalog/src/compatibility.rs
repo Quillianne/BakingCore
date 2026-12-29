@@ -47,6 +47,9 @@ pub fn breaks(old: &Contract, new: &Contract) -> Vec<String> {
         if old.scene && !new.scene {
             problems.push(format!("{place} can no longer be called by scenes"));
         }
+        if old.remote && !new.remote {
+            problems.push(format!("{place} can no longer be called from other PCs"));
+        }
         let mut compare = |part, old, new, writer| {
             schema(&format!("{place}/{part}"), old, new, writer, &mut problems);
         };

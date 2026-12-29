@@ -303,11 +303,23 @@ impl Baking {
 
     /// Calls a function of another plugin.
     pub async fn call<T: DeserializeOwned>(&self, item: &str, input: &impl Serialize) -> Result<T> {
+        self.call_on(None, item, input).await
+    }
+
+    /// The same, on the PC where this game runs. The function must be marked
+    /// `"remote": true` in its contract, and the user of that PC must allow it.
+    pub async fn call_on<T: DeserializeOwned>(
+        &self,
+        source: Option<&SourceId>,
+        item: &str,
+        input: &impl Serialize,
+    ) -> Result<T> {
         let params = json!(FunctionCall {
             item: item.parse()?,
             input: serde_json::to_value(input)?,
             timeout_ms: None,
             on_behalf_of: None,
+            source: source.cloned(),
         });
         Ok(serde_json::from_value(
             self.request("functions.call", params).await?,

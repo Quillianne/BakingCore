@@ -9,7 +9,7 @@ use std::{
 use bakingcore::{Core, model::SourceId};
 use bakingcore_api::{
     manifest::PageKind,
-    names::{ContractId, ItemId, Name},
+    names::{ContractId, ContractVersion, ItemId, Name},
     rpc::{Role, RpcError, SuggestedPc, code},
 };
 use serde_json::Value;
@@ -55,6 +55,8 @@ pub(crate) struct Shared {
     /// Counts changes to the list of plugins or to their status.
     pub(crate) changes: watch::Sender<u64>,
     pub(crate) presses: broadcast::Sender<ShortcutId>,
+    /// Panels that plugins want to show.
+    pub(crate) openings: broadcast::Sender<(Name, String)>,
     /// Held while plugins change, so that two changes never mix.
     pub(crate) operation: tokio::sync::Mutex<()>,
     state: Mutex<State>,
@@ -131,6 +133,7 @@ impl Shared {
             resolution: watch::Sender::default(),
             changes: watch::Sender::default(),
             presses: broadcast::Sender::new(32),
+            openings: broadcast::Sender::new(8),
             operation: tokio::sync::Mutex::default(),
             state: Mutex::default(),
         }
@@ -227,6 +230,48 @@ impl Shared {
             ));
         }
         Ok(self.resolution.borrow().providers.get(contract).cloned())
+    }
+
+    /// The version of a contract that a plugin was made for.
+    pub(crate) fn version_known_to(
+        &self,
+        plugin: &Name,
+        contract: &ContractId,
+    ) -> Result<ContractVersion, RpcError> {
+        let state = self.lock();
+        let package = state.plugins.get(plugin).map(|plugin| &plugin.package);
+        let version = package.and_then(|package| {
+            let used = package.manifest.uses.get(&contract.name);
+            let used = used.map(|used| used.version);
+            used.filter(|version| version.major == contract.major)
+                .or_else(|| {
+                    let mut own = package.contracts.iter();
+                    let own = own.find(|own| own.contract.id() == *contract)?;
+                    Some(own.contract.version)
+                })
+        });
+        version.ok_or_else(|| {
+            RpcError::new(
+                code::UNKNOWN_ITEM,
+                format!("the manifest of {plugin} does not mention {contract}"),
+            )
+        })
+    }
+
+    /// Has the app show a panel, if the user is looking at it.
+    pub(crate) fn open_page(&self, plugin: &Name, page: &str) -> Result<(), RpcError> {
+        let is_panel = self.lock().plugins.get(plugin).is_some_and(|plugin| {
+            let page = plugin.package.manifest.pages.get(page);
+            page.is_some_and(|page| page.kind == PageKind::Panel)
+        });
+        if !is_panel {
+            return Err(RpcError::new(
+                code::UNKNOWN_ITEM,
+                format!("{plugin} has no panel named `{page}`"),
+            ));
+        }
+        let _ = self.openings.send((plugin.clone(), page.into()));
+        Ok(())
     }
 
     /// Whether a plugin added something to a place that `host` opened.

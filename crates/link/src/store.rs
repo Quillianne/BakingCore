@@ -1,11 +1,13 @@
 //! What is kept between two launches: the identity of this PC and the others.
 
 use std::{
+    collections::BTreeSet,
     fs::{self, File, OpenOptions, TryLockError},
     io::{self, Write},
     path::{Path, PathBuf},
 };
 
+use bakingcore_api::names::Name;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -60,6 +62,9 @@ pub(crate) struct SavedPeer {
     #[serde(default)]
     pub(crate) address: Option<String>,
     pub(crate) permissions: Permissions,
+    /// The plugins of this PC that it can use.
+    #[serde(default)]
+    pub(crate) plugins: BTreeSet<Name>,
 }
 
 impl Saved {

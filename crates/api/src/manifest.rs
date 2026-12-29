@@ -273,6 +273,10 @@ pub struct Function {
     /// only be set on functions that are harmless in the hands of a stranger.
     #[serde(default)]
     pub scene: bool,
+    /// The plugins of linked PCs can call it too, if the user of this one lets
+    /// them.
+    #[serde(default)]
+    pub remote: bool,
 }
 
 fn anything() -> Value {

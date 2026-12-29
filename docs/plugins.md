@@ -159,8 +159,60 @@ the game of this PC:
 
 A plugin that knows other PCs, for instance those of a VPN, can suggest them with
 `baking.suggestPcs([{ name, address }])`. The user still chooses one and types its
-code. Nothing else of a plugin reaches another PC: its functions, its data and its
-storage stay on its own.
+code.
+
+### Use a plugin of another PC
+
+Some things can only be done on the PC of the game, such as reading its files. A
+plugin that is on both PCs can call itself there, or any other plugin of that PC.
+In the contract, mark the functions that other PCs may call:
+
+```json
+"functions": {
+  "list": { "remote": true, "description": "The files of this PC." }
+}
+```
+
+Then give the game whose PC you mean, as with the other functions:
+
+```js
+await baking.call("example.files@1/list", null, { source: "active" });
+```
+
+The call goes to the plugin of this PC when the game runs here, so the same line
+suits both. For another PC:
+
+- Its user decides. They allow a plugin by accepting its proposal, or all of them
+  at once by letting this PC control their game. Mark only what is harmless then:
+  never let the input choose a path, for instance.
+- `caller.pc` is the name of the PC that calls.
+- The question and the answer hold at most 1 MB each. Work on the PC that has the
+  data, and send the result.
+- Only functions can be reached: the data, the storage and the extensions of a
+  plugin stay on their PC.
+
+Two errors ask something of the user. `ErrorCode.MissingThere` means that the
+other PC does not have the plugin, or has a version older than the one you were
+made for. `ErrorCode.RefusedThere` means that its user did not allow it. Offer a
+button that proposes the plugin, then call again from time to time:
+
+```js
+import { ErrorCode } from "@bakingcore/sdk";
+
+const askable = [ErrorCode.MissingThere, ErrorCode.RefusedThere];
+if (askable.includes(error.code)) await baking.propose(source);
+```
+
+The user of the other PC sees one question, which installs or updates the plugin
+from the catalogue and allows it. If they refuse, `propose` fails until their app
+starts again.
+
+### Show a page
+
+`baking.pages.open("main")` shows a panel of your plugin, in the app or in the menu
+above the game, wherever the user is looking. Call it only for what they have just
+asked. Another plugin can take the user to your page through a function of your
+contract that ends with this.
 
 ## Pages
 
@@ -191,7 +243,7 @@ rights:
 | Send commands to the game | yes | yes | no |
 | Use the storage | yes | yes | no |
 | Publish values, answer calls and suggest PCs | yes | no | no |
-| List the replays saved on the PC of the game | yes | no | no |
+| Show a panel, propose the plugin to another PC | yes | yes | no |
 | Hear its shortcuts | yes | yes | yes |
 | Get and renew the addresses of its scenes | yes | yes | no |
 | Set the variants of its scenes | yes | no | no |

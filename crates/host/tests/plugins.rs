@@ -2,14 +2,15 @@
 //! the simulator. Needs Node.js.
 
 use std::{
-    collections::VecDeque,
+    collections::{BTreeSet, VecDeque},
     fs,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
 use bakingcore::{
-    Core, GameAddress,
+    Core, GameAddress, PcRequest, RemoteCaller,
     model::{Connection, GameState, SourceId},
 };
 use bakingcore_api::{
@@ -580,45 +581,93 @@ await baking.ready();
     timeout(PATIENCE, gone).await.unwrap();
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_plugin_lists_the_replays_of_the_game() {
-    let bench = Bench::new().await;
-    let demos = bench.folder.path().join("demos");
-    fs::create_dir_all(&demos).unwrap();
-    let file = b"\x17\0\0\0\0\0\0\0TAGame.Replay_Soccar_TArest";
-    fs::write(demos.join("Final.replay"), file).unwrap();
-    bench.core.set_replay_folders(vec![demos]);
-    let script = r#"
+const SHARED: &str = r#"
 import { connect } from "@bakingcore/sdk";
 const baking = await connect();
-baking.handle("test.replays@1/look", async () => {
-  const [{ name, savedAt }] = await baking.replays.list("local");
-  const header = Buffer.from(await baking.replays.header(name, "local"), "base64");
-  const missing = await baking.replays.header("nothing", "local").catch(({ code }) => code);
-  return [name, savedAt > 0, header.toString("latin1", 8), missing];
-});
+baking.handle("test.shared@1/where", (_, caller) => [caller.plugin, caller.pc ?? null]);
+baking.handle("test.shared@1/private", () => 1);
+baking.handle("test.shared@1/show", () => baking.pages.open("test"));
 await baking.ready();
 "#;
+
+/// A plugin present on two PCs, whose panel uses it.
+async fn install_shared(bench: &Bench, minor: u32) -> Name {
     let manifest = json!({
-        "provides": ["replays.json"],
+        "provides": ["shared.json"],
         "pages": { "test": { "kind": "panel", "title": "Test", "file": "index.html" } }
     });
-    let folder = bench.plugin("test.replays", manifest, script);
+    let folder = bench.plugin("test.shared", manifest, SHARED);
     let contract = json!({
-        "name": "test.replays", "version": "1.0",
-        "functions": { "look": { "output": { "type": "array" } } }
+        "name": "test.shared", "version": format!("1.{minor}"),
+        "functions": { "where": { "remote": true }, "private": {}, "show": {} }
     });
-    fs::write(folder.join("replays.json"), contract.to_string()).unwrap();
+    fs::write(folder.join("shared.json"), contract.to_string()).unwrap();
     fs::create_dir_all(folder.join("web")).unwrap();
     fs::write(folder.join("web/index.html"), "").unwrap();
-    let id = bench.host.install(&folder).await.unwrap();
+    bench.host.install(&folder).await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_calls_itself_on_another_pc() {
+    let [here, there] = [Bench::new().await, Bench::new().await];
+    let source = SourceId("there".into());
+    let mut feed = here.core.feed(source.clone(), "There").unwrap();
+    let _commands = feed.connect();
+    let mut requests = feed.pc_requests();
+    let id = install_shared(&here, 1).await;
+    // Stands for the link between the two PCs.
+    let caller = Arc::new(Mutex::new(RemoteCaller {
+        pc: "Here".into(),
+        trusted: false,
+        plugins: BTreeSet::new(),
+    }));
+    let core = there.core.clone();
+    let allowed = Arc::clone(&caller);
+    tokio::spawn(async move {
+        while let Some(request) = requests.recv().await {
+            let PcRequest::Call(call, answer) = request else {
+                continue;
+            };
+            let caller = allowed.lock().unwrap().clone();
+            answer.give(core.receive_call(call, caller).await);
+        }
+    });
+
+    let mut page = Page::open(&here.host.panel_url(&id, "test").unwrap()).await;
+    let ask = |name: &str| json!({ "item": format!("test.shared@1/{name}"), "source": "there" });
+    let missing = page.request("functions.call", ask("where")).await;
+    assert_eq!(missing.unwrap_err().code, code::MISSING_THERE);
+
+    install_shared(&there, 0).await;
+    let refused = page.request("functions.call", ask("where")).await;
+    assert_eq!(refused.unwrap_err().code, code::REFUSED_THERE);
+    caller.lock().unwrap().plugins.insert(id.clone());
+    let outdated = page.request("functions.call", ask("where")).await;
+    assert_eq!(outdated.unwrap_err().code, code::MISSING_THERE);
+
+    install_shared(&there, 1).await;
+    let answer = page.request("functions.call", ask("where")).await;
+    assert_eq!(answer, Ok(json!(["test.shared", "Here"])));
+    let private = page.request("functions.call", ask("private")).await;
+    assert_eq!(private.unwrap_err().code, code::FORBIDDEN);
+
+    let mut local = ask("where");
+    local["source"] = "local".into();
+    let answer = page.request("functions.call", local).await;
+    assert_eq!(answer, Ok(json!(["test.shared", null])));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_shows_one_of_its_panels() {
+    let bench = Bench::new().await;
+    let id = install_shared(&bench, 0).await;
+    let mut openings = bench.host.openings();
     let mut page = Page::open(&bench.host.panel_url(&id, "test").unwrap()).await;
-    let expected = json!(["Final", true, "TAGame.Replay_Soccar_TA", code::UNAVAILABLE]);
-    let seen = page.call("test.replays@1/look", Value::Null).await;
-    assert_eq!(seen, Ok(expected));
-    // A page does not see the files of the user.
-    let refused = page.request("replays.list", json!({})).await;
-    assert_eq!(refused.unwrap_err().code, code::FORBIDDEN);
+    page.call("test.shared@1/show", Value::Null).await.unwrap();
+    let opened = timeout(PATIENCE, openings.recv()).await.unwrap();
+    assert_eq!(opened, Ok((id, "test".into())));
+    let unknown = page.request("pages.open", json!({ "page": "other" })).await;
+    assert_eq!(unknown.unwrap_err().code, code::UNKNOWN_ITEM);
 }
 
 const CALLS: &str = r#"

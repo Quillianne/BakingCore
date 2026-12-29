@@ -2,16 +2,19 @@
 
 use std::{
     collections::{BTreeMap, HashSet},
-    path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use bakingcore_api::rpc::SavedReplay;
+use bakingcore_api::{
+    names::Name,
+    rpc::{RpcError, code},
+};
 use bakingcore_protocol::{Command, Message, RawMessage, command::InvalidCommand};
+use serde_json::Value;
 use tokio::{
     sync::{mpsc, oneshot, watch},
-    task::{JoinHandle, spawn_blocking},
+    task::JoinHandle,
     time::timeout,
 };
 
@@ -19,7 +22,7 @@ use crate::{
     connection::{GameAddress, Link, LinkError},
     feed::Feed,
     model::{GameState, SourceId, SourceInfo},
-    replays::{self, ReplayAnswer, ReplayError, ReplayRequest},
+    pcs::{IncomingCall, PcAnswer, PcRequest, RemoteCall, RemoteCaller, not_connected},
     subscription::{Mailbox, Sources, SubscribeOptions, Subscription, Update},
     tracker::Tracker,
 };
@@ -28,8 +31,8 @@ use crate::{
 const FIRST_RETRY: Duration = Duration::from_millis(500);
 const LAST_RETRY: Duration = Duration::from_secs(3);
 pub(crate) const COMMAND_QUEUE: usize = 32;
-/// Another PC may have a slow disk, or a slow connection.
-const REPLAY_PATIENCE: Duration = Duration::from_secs(20);
+/// Another PC may have a slow connection.
+const TRAVEL: Duration = Duration::from_secs(5);
 
 /// The running core. Cheap to clone; everything stops with the last clone.
 #[derive(Clone, Default)]
@@ -51,8 +54,8 @@ pub(crate) struct Shared {
     mailboxes: Vec<Weak<Mailbox>>,
     /// What [`Core::sources`] says, for those who wait for a change.
     listed: watch::Sender<Vec<SourceInfo>>,
-    /// Where the game of this PC saves its replays, if not in the usual folders.
-    replay_folders: Option<Vec<PathBuf>>,
+    /// Runs the plugins of this PC, for the calls that come from others.
+    plugins: Option<mpsc::Sender<IncomingCall>>,
 }
 
 struct Game {
@@ -62,7 +65,7 @@ struct Game {
     /// Present while connected.
     commands: Option<mpsc::Sender<CommandRequest>>,
     /// For a game that a [`Feed`] describes, while connected.
-    replays: Option<mpsc::Sender<ReplayRequest>>,
+    requests: Option<mpsc::Sender<PcRequest>>,
     /// Absent for a game that a [`Feed`] describes.
     task: Option<JoinHandle<()>>,
 }
@@ -135,7 +138,7 @@ impl Core {
             name: String::new(),
             state: Arc::default(),
             commands: None,
-            replays: None,
+            requests: None,
             task: Some(tokio::spawn(follower.run(address))),
         };
         shared.add(source, game);
@@ -153,7 +156,7 @@ impl Core {
             name: name.into(),
             state: Arc::default(),
             commands: None,
-            replays: None,
+            requests: None,
             task: None,
         };
         shared.add(source.clone(), game);
@@ -269,65 +272,72 @@ impl Core {
         outcome.await.map_err(|_| CommandError::NotConnected)?
     }
 
-    /// Looks for the replays of this PC in these folders rather than in those
-    /// of the game.
-    pub fn set_replay_folders(&self, folders: Vec<PathBuf>) {
-        self.inner.lock().replay_folders = Some(folders);
-    }
-
-    /// The replays that a game saved on its PC, the most recent first.
-    pub async fn replays(&self, source: &SourceId) -> Result<Vec<SavedReplay>, ReplayError> {
-        if *source == SourceId::local() {
-            return self.read(replays::list).await;
-        }
-        self.ask(source, ReplayRequest::List).await
-    }
-
-    /// The beginning of one of these replays, up to the end of its header. It
-    /// has the name of the replay, its score and its goals.
-    pub async fn replay_header(
-        &self,
-        source: &SourceId,
-        name: &str,
-    ) -> Result<Vec<u8>, ReplayError> {
-        let name = name.to_owned();
-        if *source == SourceId::local() {
-            return self
-                .read(move |folders| replays::header(folders, &name))
-                .await?;
-        }
-        self.ask(source, |answer| ReplayRequest::Header { name, answer })
+    /// Calls a function of a plugin of the PC where this game runs.
+    pub async fn call_pc(&self, source: &SourceId, call: RemoteCall) -> Result<Value, RpcError> {
+        let patience = Duration::from_millis(call.timeout_ms) + TRAVEL;
+        self.ask(source, patience, |answer| PcRequest::Call(call, answer))
             .await
     }
 
-    /// The disk may be slow, which must not hold up everyone else.
-    async fn read<T: Send + 'static>(
-        &self,
-        action: impl FnOnce(&[PathBuf]) -> T + Send + 'static,
-    ) -> Result<T, ReplayError> {
-        let folders = self.inner.lock().replay_folders.clone();
-        spawn_blocking(move || action(&folders.unwrap_or_else(replays::game_folders)))
+    /// Asks the user of the PC where this game runs to install a plugin, and to
+    /// let this PC use it. Ends once they can see it, before they choose.
+    pub async fn propose(&self, source: &SourceId, plugin: Name) -> Result<(), RpcError> {
+        self.ask(source, TRAVEL, |answer| PcRequest::Propose(plugin, answer))
             .await
-            .map_err(|_| ReplayError::Unreadable)
     }
 
     async fn ask<T>(
         &self,
         source: &SourceId,
-        request: impl FnOnce(ReplayAnswer<T>) -> ReplayRequest,
-    ) -> Result<T, ReplayError> {
+        patience: Duration,
+        request: impl FnOnce(PcAnswer<T>) -> PcRequest,
+    ) -> Result<T, RpcError> {
         let requests = {
             let shared = self.inner.lock();
-            let game = shared.games.get(source).ok_or(ReplayError::UnknownSource)?;
-            game.replays.clone().ok_or(ReplayError::NotConnected)?
+            let game = shared
+                .games
+                .get(source)
+                .ok_or_else(|| RpcError::new(code::NO_GAME, "this game is not followed"))?;
+            game.requests.clone().ok_or_else(not_connected)?
         };
         let (answer, outcome) = oneshot::channel();
         let asking = async {
-            requests.send(request(ReplayAnswer(answer))).await.ok()?;
+            requests.send(request(PcAnswer(answer))).await.ok()?;
             outcome.await.ok()
         };
-        let outcome = timeout(REPLAY_PATIENCE, asking).await.ok().flatten();
-        outcome.unwrap_or(Err(ReplayError::NotConnected))
+        match timeout(patience, asking).await {
+            Ok(outcome) => outcome.unwrap_or_else(|| Err(not_connected())),
+            Err(_) => Err(RpcError::new(
+                code::TIMEOUT,
+                "the other PC did not answer in time",
+            )),
+        }
+    }
+
+    /// Gives the calls that come from other PCs to whoever runs the plugins
+    /// here. Takes the place of the previous one.
+    pub fn serve_plugins(&self) -> mpsc::Receiver<IncomingCall> {
+        let (sender, calls) = mpsc::channel(COMMAND_QUEUE);
+        self.inner.lock().plugins = Some(sender);
+        calls
+    }
+
+    /// Passes on a call that comes from another PC.
+    pub async fn receive_call(
+        &self,
+        call: RemoteCall,
+        caller: RemoteCaller,
+    ) -> Result<Value, RpcError> {
+        let gone = || RpcError::new(code::MISSING_THERE, "no plugin runs on this PC");
+        let plugins = self.inner.lock().plugins.clone().ok_or_else(gone)?;
+        let (answer, outcome) = oneshot::channel();
+        let incoming = IncomingCall {
+            call,
+            caller,
+            answer: PcAnswer(answer),
+        };
+        plugins.send(incoming).await.map_err(|_| gone())?;
+        outcome.await.map_err(|_| gone())?
     }
 }
 
@@ -436,13 +446,13 @@ impl Shared {
         }
     }
 
-    pub(crate) fn set_replays(
+    pub(crate) fn set_requests(
         &mut self,
         source: &SourceId,
-        replays: Option<mpsc::Sender<ReplayRequest>>,
+        requests: Option<mpsc::Sender<PcRequest>>,
     ) {
         if let Some(game) = self.games.get_mut(source) {
-            game.replays = replays;
+            game.requests = requests;
         }
     }
 

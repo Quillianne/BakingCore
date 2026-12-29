@@ -30,6 +30,10 @@ export const ErrorCode = {
   Failed: 6,
   /** The game is not connected. */
   NoGame: 7,
+  /** The user of the other PC does not let this one use the plugin. */
+  RefusedThere: 8,
+  /** The other PC does not have the plugin, or has too old a version. */
+  MissingThere: 9,
 } as const;
 
 export class BakingError extends Error {
@@ -50,6 +54,8 @@ export interface Caller {
   role: Role;
   /** The plugin whose element made the call, if any. */
   for?: string;
+  /** Name of the PC that the call comes from, if it is another one. */
+  pc?: string;
 }
 
 /**
@@ -63,6 +69,14 @@ export interface ElementOptions {
 export interface CallOptions extends ElementOptions {
   /** Ten seconds by default, one minute at most. */
   timeoutMs?: number;
+  /**
+   * Calls the plugin of the PC where this game runs, rather than the one of this
+   * PC: `active` for the main match, or the `id` of a source. The function must
+   * be marked `"remote": true` in its contract. The call fails with
+   * `ErrorCode.MissingThere` or `ErrorCode.RefusedThere` when the user has
+   * something to do, see {@link Baking.propose}.
+   */
+  source?: "active" | (string & {});
 }
 
 /** An entry that a plugin added to an extension point. */
@@ -95,14 +109,6 @@ export interface Shortcut {
   keys: string | null;
   /** The app listens to these keys. It cannot if something else uses them. */
   works: boolean;
-}
-
-/** A replay that the game saved on its PC. */
-export interface SavedReplay {
-  /** Name of its file, to give as the `FileName` of `LoadReplay`. */
-  name: string;
-  /** Milliseconds since the Unix epoch. */
-  savedAt: number;
 }
 
 export interface GameOptions {
@@ -317,22 +323,6 @@ export class Baking {
       }),
   };
 
-  /**
-   * The replays saved on the PC of the game, which may not be this one. Another
-   * PC only shows them if it accepts commands. Only for the plugin's process.
-   */
-  readonly replays = {
-    /** The most recent first. */
-    list: async (source?: string): Promise<SavedReplay[]> =>
-      (await this.request("replays.list", { source })) as SavedReplay[],
-    /**
-     * The beginning of the file, in base64: its size and a checksum, then the
-     * header with the name of the replay, its score and its goals.
-     */
-    header: async (name: string, source?: string): Promise<string> =>
-      (await this.request("replays.header", { name, source })) as string,
-  };
-
   /** Publishes a value of a contract that this plugin provides. */
   async publish(item: string, value: unknown): Promise<void> {
     await this.request("data.publish", { item, value });
@@ -360,8 +350,18 @@ export class Baking {
 
   /** Calls a function of another plugin. */
   async call<T = unknown>(item: string, input?: unknown, options: CallOptions = {}): Promise<T> {
-    const { timeoutMs, for: plugin } = options;
-    return (await this.request("functions.call", { item, input, timeoutMs, for: plugin })) as T;
+    const { timeoutMs, for: plugin, source } = options;
+    const params = { item, input, timeoutMs, for: plugin, source };
+    return (await this.request("functions.call", params)) as T;
+  }
+
+  /**
+   * Asks the user of the PC of a game to install this plugin there, or its newer
+   * version, and to let this PC use it. Ends once they can see it, before they
+   * choose. Fails with `ErrorCode.RefusedThere` if they already refused.
+   */
+  async propose(source: string): Promise<void> {
+    await this.request("pcs.propose", { source });
   }
 
   /** Answers calls to a function of a contract that this plugin provides. */
@@ -397,8 +397,16 @@ export class Baking {
       }),
   };
 
-  /** The addresses of this plugin's scenes. */
+  /** The pages of this plugin. */
   readonly pages = {
+    /**
+     * Shows one of its panels, if the user is looking at the app or at the menu
+     * above the game. Meant for what they just asked, maybe from the page of
+     * another plugin that called this one.
+     */
+    open: async (page: string): Promise<void> => {
+      await this.request("pages.open", { page });
+    },
     /**
      * Replaces the list of scenes that the user made from a page. The app keeps
      * it and offers each one for OBS. Those that stay in the list keep their

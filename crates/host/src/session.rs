@@ -10,16 +10,21 @@ use std::{
 };
 
 use axum::extract::ws::{Message, WebSocket};
-use bakingcore::{CommandError, ReplayError, Sources, SubscribeOptions, Update, model::SourceId};
-use bakingcore_api::manifest::PageKind;
+use bakingcore::{
+    CommandError, IncomingCall, RemoteCall, RemoteCaller, Sources, SubscribeOptions, Update,
+    model::SourceId,
+};
 use bakingcore_api::rpc::{
     Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
     FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
-    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PageAddress, PageVariants, PcsSuggest,
-    ReplaysHeader, ReplaysList, Role, RpcError, ShortcutPressed, ShortcutsChanged, SourcesChanged,
+    GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PageAddress, PageOpen, PageVariants,
+    PcsPropose, PcsSuggest, Role, RpcError, ShortcutPressed, ShortcutsChanged, SourcesChanged,
     StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code, params,
 };
-use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+use bakingcore_api::{
+    manifest::PageKind,
+    names::{ItemId, Name},
+};
 use futures_util::{
     SinkExt, StreamExt,
     stream::{SplitSink, SplitStream},
@@ -33,7 +38,7 @@ use tokio::{
 };
 
 use crate::{
-    package::mismatch,
+    package::{LoadedContract, mismatch},
     shared::{Identity, Opened, Shared, Status},
     store::StoreError,
 };
@@ -290,10 +295,7 @@ impl Client {
 
         // Calls to other plugins and questions to other PCs can last, so they do
         // not hold the rest. What remains is quick and is done in order.
-        if matches!(
-            method.as_str(),
-            "functions.call" | "replays.list" | "replays.header"
-        ) {
+        if matches!(method.as_str(), "functions.call" | "pcs.propose") {
             let shared = Arc::clone(&self.shared);
             let session = Arc::clone(&self.session);
             self.tasks.spawn(async move {
@@ -303,7 +305,7 @@ impl Client {
                         Ok(call) => shared.call(caller, call).await,
                         Err(error) => Err(error),
                     },
-                    method => shared.replays(caller, method, packet.params).await,
+                    _ => shared.propose(caller, packet.params).await,
                 };
                 if let Some(id) = packet.id {
                     let _ = session.outgoing.send(Packet::answer(id, outcome)).await;
@@ -427,6 +429,14 @@ impl Client {
                         .map(|()| Value::Null)
                 })
                 .await
+            }
+            "pages.open" => {
+                if role == Role::Scene {
+                    return refuse();
+                }
+                let PageOpen { page } = params(input)?;
+                self.shared.open_page(&plugin, &page)?;
+                Ok(Value::Null)
             }
             "pages.address" | "pages.renewAddress" => {
                 if role == Role::Scene {
@@ -774,69 +784,166 @@ impl Notifier {
 }
 
 impl Shared {
-    /// Tells a plugin about the replays that a game saved on its PC.
-    async fn replays(
-        &self,
-        caller: &Identity,
-        method: &str,
-        input: Value,
-    ) -> Result<Value, RpcError> {
-        if caller.role != Role::Logic {
+    /// Asks the user of another PC to install the plugin that calls.
+    async fn propose(&self, caller: &Identity, input: Value) -> Result<Value, RpcError> {
+        if caller.role == Role::Scene {
             return Err(RpcError::new(
                 code::FORBIDDEN,
-                format!("a {} cannot use `{method}`", role_name(caller.role)),
+                "a scene cannot use `pcs.propose`",
             ));
         }
-        let refused = |error: ReplayError| {
-            let code = match error {
-                ReplayError::Refused => code::FORBIDDEN,
-                ReplayError::UnknownSource | ReplayError::NotConnected => code::NO_GAME,
-                _ => code::UNAVAILABLE,
-            };
-            RpcError::new(code, error.to_string())
-        };
-        let chosen = |source: Option<SourceId>| {
-            source
-                .or_else(|| caller.source.clone())
-                .or_else(|| self.core.active())
-                .ok_or_else(|| RpcError::new(code::NO_GAME, "no game is followed"))
-        };
-        if method == "replays.list" {
-            let ReplaysList { source } = params(input)?;
-            let replays = self.core.replays(&chosen(source)?).await;
-            Ok(to_value(&replays.map_err(refused)?))
-        } else {
-            let ReplaysHeader { source, name } = params(input)?;
-            let header = self.core.replay_header(&chosen(source)?, &name).await;
-            Ok(Value::String(BASE64.encode(header.map_err(refused)?)))
+        let PcsPropose { source } = params(input)?;
+        let source = self.game_named(caller, source)?;
+        if source == SourceId::local() {
+            return Err(RpcError::new(code::INVALID_PARAMS, "this is this PC"));
         }
+        self.core.propose(&source, caller.plugin.clone()).await?;
+        Ok(Value::Null)
+    }
+
+    /// The game that a client means, which may be the active one.
+    fn game_named(&self, caller: &Identity, source: SourceId) -> Result<SourceId, RpcError> {
+        if source.0 != "active" {
+            return Ok(source);
+        }
+        let own = caller.source.clone();
+        own.or_else(|| self.core.active())
+            .ok_or_else(|| RpcError::new(code::NO_GAME, "no game is followed"))
     }
 
     /// Calls a function of another plugin, waiting for it to start if needed.
     async fn call(&self, caller: &Identity, call: FunctionCall) -> Result<Value, RpcError> {
+        let source = call.source.map(|source| self.game_named(caller, source));
+        let source = source.transpose()?;
+        let allowed = call
+            .timeout_ms
+            .map_or(CALL_TIMEOUT, Duration::from_millis)
+            .min(LONGEST_CALL);
+        if let Some(source) = source.filter(|source| *source != SourceId::local()) {
+            let plugin = call.on_behalf_of.as_ref().unwrap_or(&caller.plugin);
+            // Nobody has to provide it here, but the manifest must mention it.
+            self.provider(
+                &caller.plugin,
+                call.on_behalf_of.as_ref(),
+                &call.item.contract,
+            )?;
+            let version = self.version_known_to(plugin, &call.item.contract)?;
+            let call = RemoteCall {
+                item: call.item,
+                version,
+                input: call.input,
+                timeout_ms: allowed.as_millis() as u64,
+                plugin: caller.plugin.clone(),
+                role: caller.role,
+            };
+            return self.core.call_pc(&source, call).await;
+        }
+
         let item = call.item;
-        let unavailable = |reason: &str| {
-            RpcError::new(
-                code::UNAVAILABLE,
-                format!("{item} is not available: {reason}"),
-            )
-        };
         let (provider, contract) = self
             .provider(&caller.plugin, call.on_behalf_of.as_ref(), &item.contract)?
-            .ok_or_else(|| unavailable("no active plugin provides it"))?;
-        let function = contract
-            .contract
-            .functions
-            .get(&item.item)
-            .ok_or_else(|| no_such_item(&item))?;
-        if caller.role == Role::Scene && !function.scene {
+            .ok_or_else(|| unavailable(&item, "no active plugin provides it"))?;
+        let invoke = FunctionInvoke {
+            item,
+            input: call.input,
+            caller: Caller {
+                plugin: caller.plugin.clone(),
+                role: caller.role,
+                on_behalf_of: call.on_behalf_of,
+                pc: None,
+            },
+        };
+        self.invoke(&provider, &contract, invoke, allowed).await
+    }
+
+    /// Answers the calls of other PCs until the app closes.
+    pub(crate) async fn answer_pcs(self: Arc<Self>, mut calls: mpsc::Receiver<IncomingCall>) {
+        let mut running = JoinSet::new();
+        loop {
+            tokio::select! {
+                incoming = calls.recv() => {
+                    let Some(IncomingCall { call, caller, answer }) = incoming else {
+                        return;
+                    };
+                    let shared = Arc::clone(&self);
+                    running.spawn(async move {
+                        answer.give(shared.call_from_pc(call, caller).await);
+                    });
+                }
+                Some(_) = running.join_next() => {}
+            }
+        }
+    }
+
+    async fn call_from_pc(
+        &self,
+        call: RemoteCall,
+        caller: RemoteCaller,
+    ) -> Result<Value, RpcError> {
+        let item = call.item;
+        let missing = |reason: &str| {
+            RpcError::new(
+                code::MISSING_THERE,
+                format!("{item} is not available on the other PC: {reason}"),
+            )
+        };
+        let provider = {
+            let resolution = self.resolution.borrow();
+            resolution.providers.get(&item.contract).cloned()
+        };
+        let (provider, contract) =
+            provider.ok_or_else(|| missing("no active plugin provides it"))?;
+        // First, so that a stranger does not learn what is installed.
+        if !caller.may_use(&provider) {
+            return Err(RpcError::new(
+                code::REFUSED_THERE,
+                "the user of the other PC did not allow this plugin",
+            ));
+        }
+        if !contract.contract.version.satisfies(call.version) {
+            return Err(missing("its plugin is too old"));
+        }
+        let function = contract.contract.functions.get(&item.item);
+        let function = function.ok_or_else(|| no_such_item(&item))?;
+        if !function.remote || (call.role == Role::Scene && !function.scene) {
+            return Err(RpcError::new(
+                code::FORBIDDEN,
+                format!("{item} is not open to other PCs"),
+            ));
+        }
+        let invoke = FunctionInvoke {
+            item: item.clone(),
+            input: call.input,
+            caller: Caller {
+                plugin: call.plugin,
+                role: call.role,
+                on_behalf_of: None,
+                pc: Some(caller.pc),
+            },
+        };
+        let allowed = Duration::from_millis(call.timeout_ms).min(LONGEST_CALL);
+        self.invoke(&provider, &contract, invoke, allowed).await
+    }
+
+    /// Has a plugin run a function, once its caller is known to have the right.
+    async fn invoke(
+        &self,
+        provider: &Name,
+        contract: &LoadedContract,
+        invoke: FunctionInvoke,
+        allowed: Duration,
+    ) -> Result<Value, RpcError> {
+        let item = &invoke.item;
+        let function = contract.contract.functions.get(&item.item);
+        let function = function.ok_or_else(|| no_such_item(item))?;
+        if invoke.caller.role == Role::Scene && !function.scene {
             return Err(RpcError::new(
                 code::FORBIDDEN,
                 format!("{item} is not open to scenes"),
             ));
         }
         if let Some(schema) = contract.inputs.get(&item.item)
-            && let Some(problem) = mismatch(schema, &call.input)
+            && let Some(problem) = mismatch(schema, &invoke.input)
         {
             return Err(RpcError::new(
                 code::CONTRACT,
@@ -848,33 +955,20 @@ impl Shared {
             let state = self.lock();
             let plugin = state
                 .plugins
-                .get(&provider)
-                .ok_or_else(|| unavailable("its plugin was removed"))?;
+                .get(provider)
+                .ok_or_else(|| unavailable(item, "its plugin was removed"))?;
             if let Status::Failed { reason } = &plugin.status {
-                return Err(unavailable(reason));
+                return Err(unavailable(item, reason));
             }
             plugin.ready.subscribe()
         };
-        let invoke = FunctionInvoke {
-            item: item.clone(),
-            input: call.input,
-            caller: Caller {
-                plugin: caller.plugin.clone(),
-                role: caller.role,
-                on_behalf_of: call.on_behalf_of,
-            },
-        };
-        let allowed = call
-            .timeout_ms
-            .map_or(CALL_TIMEOUT, Duration::from_millis)
-            .min(LONGEST_CALL);
         let answer = timeout_at(Instant::now() + allowed, async {
             let session = ready
                 .wait_for(Option::is_some)
                 .await
                 .ok()
                 .and_then(|session| session.clone())
-                .ok_or_else(|| unavailable("its plugin was removed"))?;
+                .ok_or_else(|| unavailable(item, "its plugin was removed"))?;
             session.request("functions.invoke", to_value(&invoke)).await
         })
         .await
@@ -894,6 +988,13 @@ impl Shared {
         }
         Ok(output)
     }
+}
+
+fn unavailable(item: &ItemId, reason: &str) -> RpcError {
+    RpcError::new(
+        code::UNAVAILABLE,
+        format!("{item} is not available: {reason}"),
+    )
 }
 
 fn no_such_item(item: &impl std::fmt::Display) -> RpcError {
