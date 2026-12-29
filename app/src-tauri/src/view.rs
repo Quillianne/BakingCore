@@ -10,7 +10,7 @@ use bakingcore_host::{Block, Host, Offer, Plan, PluginInfo, SceneLink, Status, i
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    in_game::{InGame, SceneId},
+    in_game::{InGame, InGameSettings, SceneId},
     journal::Entry,
     pcs::{NearbyPc, Pcs},
     problem::Problem,
@@ -76,6 +76,8 @@ pub enum News {
     /// PCs found on the network during a search.
     Nearby(Vec<NearbyPc>),
     InGame(InGame),
+    /// The menu above the game can change these too.
+    InGameSettings(InGameSettings),
     Journal(Vec<Entry>),
     Update(UpdateView),
     /// A page saved a file in the downloads folder, or failed to.

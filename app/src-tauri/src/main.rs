@@ -29,7 +29,7 @@ use tauri::{Manager, RunEvent, WindowEvent, path::PathResolver};
 use crate::{backend::Backend, journal::Journal};
 
 fn main() {
-    in_game::run_if_asked();
+    let context = in_game::run_if_asked(tauri::generate_context!());
     let journal = Journal::start();
     let app = tauri::Builder::default()
         // First, so that a second launch does nothing but show the window.
@@ -38,6 +38,10 @@ fn main() {
                 let backend = app.state::<Arc<Backend>>();
                 let editing = backend.in_game.borrow().editing;
                 backend.edit_in_game(!editing);
+            } else if arguments.iter().any(|one| one == in_game::MENU_ARGUMENT) {
+                let backend = app.state::<Arc<Backend>>();
+                let open = backend.in_game.borrow().menu;
+                backend.open_in_game_menu(!open);
             } else {
                 window::show(app);
             }
@@ -76,7 +80,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .build(tauri::generate_context!());
+        .build(context);
     let app = match app {
         Ok(app) => app,
         Err(error) => {

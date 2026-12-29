@@ -40,6 +40,7 @@
     "allow-set-in-game-shortcut",
     "allow-set-plugin-shortcut",
     "allow-edit-in-game",
+    "allow-open-in-game-menu",
     "allow-start-simulation",
     "allow-stop-simulation",
     "allow-set-active-game",

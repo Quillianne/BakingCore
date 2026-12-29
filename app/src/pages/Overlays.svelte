@@ -9,8 +9,8 @@
 </script>
 
 <h1>{t.title}</h1>
+{#if app.scenes.length > 0 || app.panels.length > 0}<InGame />{/if}
 {#if app.scenes.length > 0 || app.emptyScenes.length > 0}
-  {#if app.scenes.length > 0}<InGame />{/if}
   <p class="soft">{t.intro}</p>
   <section class="card stack">
     {#each app.scenes as scene (scene.key)}

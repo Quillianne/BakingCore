@@ -34,6 +34,7 @@ const COMMANDS: &[&str] = &[
     "set_in_game_shortcut",
     "set_plugin_shortcut",
     "edit_in_game",
+    "open_in_game_menu",
     "start_simulation",
     "stop_simulation",
     "set_active_game",
