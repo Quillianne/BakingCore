@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 use crate::{
     engine::{COMMAND_QUEUE, CommandRequest, Inner, now},
     model::{Connection, EventKind, GameEvent, GameState, LeaveReason, SourceId},
+    replays::ReplayRequest,
     subscription::Update,
     tracker::RECONNECTION_GRACE,
 };
@@ -57,6 +58,16 @@ impl Feed {
         commands
     }
 
+    /// Gives the questions about the replays of the game, until it is
+    /// [disconnected](Self::disconnect). To be called once connected.
+    pub fn replay_requests(&mut self) -> mpsc::Receiver<ReplayRequest> {
+        let (sender, requests) = mpsc::channel(COMMAND_QUEUE);
+        if let Some(inner) = self.inner.upgrade() {
+            inner.lock().set_replays(&self.source, Some(sender));
+        }
+        requests
+    }
+
     pub fn state(&mut self, state: GameState) {
         let mut events = Vec::new();
         if std::mem::take(&mut self.resuming) {
@@ -90,7 +101,9 @@ impl Feed {
     /// it comes back.
     pub fn disconnect(&mut self) {
         if let Some(inner) = self.inner.upgrade() {
-            inner.lock().set_commands(&self.source, None);
+            let mut shared = inner.lock();
+            shared.set_commands(&self.source, None);
+            shared.set_replays(&self.source, None);
         }
         self.resuming = true;
         if self.announced.is_some() && self.lost_at.is_none() {
