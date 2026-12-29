@@ -14,6 +14,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
 } from "node:fs";
 import { once } from "node:events";
@@ -126,6 +127,9 @@ before(async () => {
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "test",
     },
   });
+  // Only for betas: the older version would not find it in the other list.
+  mkdirSync(join(site, "beta"));
+  renameSync(join(site, "latest.json"), join(site, "beta/latest.json"));
   server = createServer((request, response) => {
     const path = join(site, decodeURIComponent(request.url));
     if (!existsSync(path)) return response.writeHead(404).end();
