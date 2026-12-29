@@ -63,6 +63,7 @@ export const api = {
   setPluginShortcut: (plugin: string, shortcut: string, keys: string | null) =>
     invoke<void>("set_plugin_shortcut", { plugin, shortcut, keys }),
   editInGame: (on: boolean) => invoke<void>("edit_in_game", { on }),
+  openInGameMenu: (on: boolean) => invoke<void>("open_in_game_menu", { on }),
 
   startSimulation: (simulation: Simulation) => invoke<void>("start_simulation", { simulation }),
   stopSimulation: () => invoke<void>("stop_simulation"),

@@ -1,7 +1,8 @@
 //! What each system does its own way.
 //!
-//! Each file offers the same thing: `prepare`, `set_up` and `builder` before the
-//! window exists, then a `Desktop`.
+//! Each file offers the same thing: `prepare`, `set_up` and `builder` before a
+//! window exists, then a `Desktop`, which has to `adopt` each window before it is
+//! shown.
 
 #[cfg(target_os = "linux")]
 mod layer_shell;

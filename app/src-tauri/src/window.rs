@@ -148,6 +148,7 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
     let mut sources = backend.core.watch_sources();
     let mut update = backend.update.subscribe();
     let mut in_game = backend.in_game.subscribe();
+    let mut choices = backend.in_game_choices.subscribe();
     let mut journal = backend.journal.changes();
     let mut last_entry = 0;
     let hidden = || {
@@ -183,6 +184,7 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
             Ok(()) = in_game.changed() => {
                 News::InGame(in_game.borrow_and_update().clone())
             }
+            Ok(()) = choices.changed() => News::InGameSettings(backend.settings().in_game),
             Ok(()) = journal.changed() => {
                 journal.borrow_and_update();
                 let entries = backend.journal.after(last_entry);

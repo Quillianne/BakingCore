@@ -28,9 +28,11 @@ pub fn builder() -> WindowBuilder {
 pub struct Desktop;
 
 impl Desktop {
-    pub fn new(_: &Window) -> Self {
+    pub fn new() -> Self {
         Self
     }
+
+    pub fn adopt(&self, _: &Window) {}
 
     pub fn game(&mut self, _editing: bool) -> Game {
         Game::Missing
@@ -43,6 +45,15 @@ impl Desktop {
         } else {
             window.set_outer_position(PhysicalPosition::new(0, 0));
         }
+    }
+
+    pub fn set_visible(&self, window: &Window, visible: bool) {
+        window.set_visible(visible);
+    }
+
+    /// Puts one of our windows above the others.
+    pub fn raise(&self, window: &Window) {
+        window.set_focus();
     }
 
     pub fn stay_above(&mut self, _: &Window) {}

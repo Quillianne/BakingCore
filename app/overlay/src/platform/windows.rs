@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use tao::{
     dpi::{PhysicalPosition, PhysicalSize},
     event_loop::EventLoop,
-    platform::windows::WindowBuilderExtWindows,
+    platform::windows::{WindowBuilderExtWindows, WindowExtWindows},
     window::{Window, WindowBuilder},
 };
 use windows::{
@@ -25,7 +25,8 @@ use windows::{
             Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState},
             WindowsAndMessaging::{
                 EnumWindows, GetClientRect, GetForegroundWindow, GetWindowThreadProcessId,
-                IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow,
+                HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible, SWP_NOACTIVATE, SWP_NOMOVE,
+                SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
             },
         },
     },
@@ -57,12 +58,14 @@ pub struct Desktop {
 }
 
 impl Desktop {
-    pub fn new(_: &Window) -> Self {
+    pub fn new() -> Self {
         Self {
             game: None,
             next_search: Instant::now(),
         }
     }
+
+    pub fn adopt(&self, _: &Window) {}
 
     pub fn game(&mut self, _editing: bool) -> Game {
         let now = Instant::now();
@@ -105,6 +108,20 @@ impl Desktop {
         // Moving to a screen with another scale changes the size, hence the order.
         window.set_outer_position(position);
         window.set_inner_size(size);
+    }
+
+    pub fn set_visible(&self, window: &Window, visible: bool) {
+        window.set_visible(visible);
+    }
+
+    /// Puts one of our windows above the others.
+    pub fn raise(&self, window: &Window) {
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        let window = HWND(window.hwnd() as _);
+        // SAFETY: the window is ours and lives during the call.
+        if let Err(error) = unsafe { SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, flags) } {
+            eprintln!("the window cannot be raised: {error}");
+        }
     }
 
     pub fn stay_above(&mut self, _: &Window) {}
