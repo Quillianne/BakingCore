@@ -66,7 +66,10 @@ jobs:
             target/release/build
             target/release/deps
           key: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+          # Even with other dependencies, Cargo only builds again what changed.
+          restore-keys: |
+            installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+            installers-${{ runner.os }}-
       - run: npm ci
       - run: npm ci --prefix ../sdk/typescript
       - run: node e2e/installed/build-old.mjs
