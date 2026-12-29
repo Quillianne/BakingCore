@@ -119,7 +119,7 @@ export const fr: Texts = {
     seeCatalog: "Voir le catalogue",
     updateTo: (version) => `Mettre à jour (${version})`,
     review: "Relecture",
-    reviewed: "Quelqu’un d’autre que son auteur a relu son code",
+    reviewed: "Accepté dans le catalogue de BakingCore",
     notReviewed: "Personne n’a relu son code",
     emptyTitle: "Aucun plugin pour l’instant",
     emptyText:
@@ -179,7 +179,7 @@ export const fr: Texts = {
     warning:
       "Personne n’a relu ce plugin. Comme n’importe quel programme, il peut lire tes fichiers, utiliser le réseau et lancer d’autres programmes. Installe-le seulement si tu fais confiance à son auteur.",
     reviewed:
-      "Quelqu’un d’autre que son auteur a relu ce code avant son entrée au catalogue. Un plugin peut quand même faire tout ce que fait un programme : garde seulement ceux que tu utilises.",
+      "Ce code a été relu avant son entrée au catalogue. Pour les plugins du projet BakingCore lui-même, seulement par leur auteur. Un plugin peut quand même faire tout ce que fait un programme : garde seulement ceux que tu utilises.",
     others: "Il a aussi besoin de ces plugins",
     enable: (names) => `Seront aussi activés : ${names}.`,
     confirm: "Installer",
@@ -188,7 +188,7 @@ export const fr: Texts = {
     done: (name) => `${name} est installé`,
   },
   catalog: {
-    intro: "Le code de ces plugins a été relu par quelqu’un d’autre que leur auteur.",
+    intro: "Le code de ces plugins a été relu avant leur entrée au catalogue. Ceux du projet BakingCore lui-même n’ont été relus que par leur auteur.",
     refresh: "Actualiser",
     search: "Chercher un plugin",
     source: "Code source",
