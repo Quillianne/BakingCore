@@ -34,6 +34,16 @@ as a spectator, both through TCP and from an older version of the game.
 
 ## Known limit
 
-A saved replay is recognised by the event sent when it opens. If BakingCore
-connects after that, it takes the replay for a goal replay. Its goals are still
-not counted. Likewise, a pause that began before the connection is not seen.
+The game names a saved replay only once, as it opens. After that, `bReplay` is the
+same as during the replay of a goal. If BakingCore connects later, or if the game
+opens the replay again after a jump, it relies on other signs: the same replay was
+open a few seconds before, the clock moves, a round begins, or it lasts more than 20
+seconds. This takes two or three seconds, and longer if the clock is stopped. None of
+its goals counts in the meantime. The name of the replay is then unknown, unless it
+was open just before.
+
+We did not check with the real game that the clock stays still during the replay of a
+goal, nor whether `Frame` and `Elapsed` are there too. If the clock does move, the
+replay of a goal seen live is still not mistaken for a saved one.
+
+A pause that began before the connection is not seen.

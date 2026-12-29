@@ -20,11 +20,20 @@ use crate::model::{
 const LATE_MESSAGES: Duration = Duration::from_secs(2);
 /// How long a match is kept after the connection drops, in case it comes back.
 pub(crate) const RECONNECTION_GRACE: Duration = Duration::from_secs(15);
+/// After a jump, the game opens the same replay again without saying so.
+const REOPENING: Duration = Duration::from_secs(10);
+/// No goal replay lasts that long.
+const LONGEST_GOAL_REPLAY: Duration = Duration::from_secs(20);
+/// Seconds that go by on the clock before a replay is known to be a saved one.
+const CLOCK_CHANGES: u32 = 2;
 
 #[derive(Debug, Default)]
 pub struct Tracker {
     state: GameState,
     replay: ReplayFlag,
+    clues: Clues,
+    /// The saved replay that was just left, and when.
+    left_replay: Option<(SavedReplay, u64)>,
     /// A round has begun in the current match.
     played: bool,
     /// The match that just ended: its identifier, and when it was left.
@@ -40,6 +49,20 @@ struct ReplayFlag {
     current: bool,
     /// Whether the flag has confirmed the last change made by an event.
     confirmed: bool,
+}
+
+/// What tells a saved replay from the replay of a goal, when the event sent as it
+/// opens was missed. The flag is the same for both, but the clock of a match does
+/// not move during the replay of a goal.
+#[derive(Debug, Default)]
+struct Clues {
+    /// A goal was scored, so what is shown may be its replay.
+    goal: bool,
+    /// Since when the flag is there, without a pause, and the clock at that time.
+    since: Option<(u64, i64)>,
+    clock_changes: u32,
+    /// The replay was recognised with these clues, which may be wrong.
+    deduced: bool,
 }
 
 /// When in a match the game sends a message.
@@ -146,6 +169,10 @@ impl Tracker {
             }
             Message::RoundStarted(data) => {
                 if self.enter(&data.match_guid, Ongoing, at) {
+                    // A match has a countdown between a replay and this.
+                    if self.replay.current && !self.in_saved_replay() {
+                        self.deduce_saved_replay(at);
+                    }
                     self.end_goal_replay(at);
                     self.set_phase(Phase::Playing);
                     self.emit(at, EventKind::RoundStarted);
@@ -172,6 +199,7 @@ impl Tracker {
             }
             Message::GoalReplayStart(data) => {
                 if self.enter(&data.match_guid, Ongoing, at) {
+                    self.clues.goal = true;
                     self.replay.confirmed = self.replay.current;
                     self.start_goal_replay(at);
                 }
@@ -306,6 +334,7 @@ impl Tracker {
         self.closed = None;
         self.played = false;
         self.replay = ReplayFlag::default();
+        self.clues = Clues::default();
         self.state.current = Some(Match {
             key: guid.map_or_else(|| format!("local-{at}"), str::to_owned),
             guid: guid.map(str::to_owned),
@@ -335,6 +364,7 @@ impl Tracker {
             return false;
         };
         self.closed = Some((current.guid.clone(), at));
+        self.left_replay = current.saved_replay.clone().map(|replay| (replay, at));
         self.emit(at, EventKind::MatchLeft { reason });
         self.state.current = None;
         self.replay = ReplayFlag::default();
@@ -344,6 +374,7 @@ impl Tracker {
 
     fn update(&mut self, update: &wire::UpdateState, at: u64) {
         let game = &update.game;
+        self.look_for_saved_replay(game, at);
         self.follow_replay_flag(game.replay, at);
 
         let Some(current) = &mut self.state.current else {
@@ -399,6 +430,71 @@ impl Tracker {
         if game.has_winner && current.phase == Phase::Playing {
             current.phase = Phase::Ended;
         }
+    }
+
+    /// Recognises a saved replay whose opening was missed.
+    fn look_for_saved_replay(&mut self, game: &wire::Game, at: u64) {
+        if self.in_saved_replay() {
+            // It was the replay of a goal after all.
+            if self.clues.deduced && !game.replay {
+                self.clues = Clues::default();
+                if let Some(current) = &mut self.state.current {
+                    current.saved_replay = None;
+                }
+            }
+            return;
+        }
+        let paused = self.state.current.as_ref().is_some_and(|m| m.paused);
+        if !game.replay || self.clues.goal {
+            self.clues.since = None;
+            self.clues.clock_changes = 0;
+            return;
+        }
+
+        let reopened = self
+            .left_replay
+            .as_ref()
+            .is_some_and(|(_, left)| at.saturating_sub(*left) < REOPENING.as_millis() as u64);
+        let (since, clock) = match self.clues.since {
+            Some(since) if !paused => since,
+            _ => (at, game.time_seconds),
+        };
+        if clock != game.time_seconds {
+            self.clues.clock_changes += 1;
+        }
+        self.clues.since = Some((since, game.time_seconds));
+        if reopened
+            || self.clues.clock_changes >= CLOCK_CHANGES
+            || at.saturating_sub(since) >= LONGEST_GOAL_REPLAY.as_millis() as u64
+        {
+            self.deduce_saved_replay(at);
+        }
+    }
+
+    fn deduce_saved_replay(&mut self, at: u64) {
+        // The name is only known if the same replay was just open.
+        let known = self
+            .left_replay
+            .take()
+            .filter(|(_, left)| at.saturating_sub(*left) < REOPENING.as_millis() as u64);
+        let replay = known.map(|(replay, _)| replay).unwrap_or(SavedReplay {
+            file_name: String::new(),
+            date: String::new(),
+        });
+        if self.phase() == Some(Phase::GoalReplay) {
+            self.end_goal_replay(at);
+            self.set_phase(Phase::Playing);
+        }
+        if let Some(current) = &mut self.state.current {
+            current.saved_replay = Some(replay.clone());
+        }
+        self.clues.deduced = true;
+        self.emit(at, EventKind::ReplayLoaded(replay));
+    }
+
+    fn in_saved_replay(&self) -> bool {
+        let current = self.state.current.as_ref();
+        current.is_some_and(|current| current.saved_replay.is_some())
     }
 
     /// Follows the flag when no event announced the change: the connection was
@@ -457,6 +553,7 @@ impl Tracker {
         if echo || self.replay.current || self.in_replay() {
             self.emit_with(at, true, EventKind::GoalReplayed(goal));
         } else {
+            self.clues.goal = true;
             self.set_phase(Phase::Goal);
             self.emit(at, EventKind::GoalScored(goal));
         }
@@ -491,9 +588,7 @@ impl Tracker {
     }
 
     fn in_replay(&self) -> bool {
-        self.state.current.as_ref().is_some_and(|current| {
-            current.phase == Phase::GoalReplay || current.saved_replay.is_some()
-        })
+        self.phase() == Some(Phase::GoalReplay) || self.in_saved_replay()
     }
 
     fn emit(&mut self, at: u64, kind: EventKind) {

@@ -49,6 +49,8 @@ export const fr: Texts = {
       podium: "Podium",
     },
     paused: "En pause",
+    savedReplay: "Replay enregistré",
+    replayPaused: "Replay en pause",
     overtime: "Prolongation",
     player: "Joueur",
     points: "Points",

@@ -9,7 +9,7 @@
     if (connection !== "connected") return { score: "–", text: t.closed };
     if (!match) return { score: "–", text: t.noneYet };
     const [left, right] = match.teams;
-    return { score: `${left?.score ?? 0} – ${right?.score ?? 0}`, text: t.phases[match.phase] };
+    return { score: `${left?.score ?? 0} – ${right?.score ?? 0}`, text: match.savedReplay ? t.savedReplay : t.phases[match.phase] };
   }
 </script>
 

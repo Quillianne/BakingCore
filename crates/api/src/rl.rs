@@ -242,6 +242,8 @@ pub struct PlayerRef {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SavedReplay {
+    /// Empty if the replay was already open when the connection was made: the game
+    /// only says it once.
     pub file_name: String,
     pub date: String,
 }
