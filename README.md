@@ -7,8 +7,8 @@ opens its process.
 
 The project is at an early stage. The app, the connection to the game, the match
 simulator, the plugins and the link between PCs work, all tested with simulated
-matches. The installers for Windows and Linux are ready but not published yet:
-[Installers and versions](docs/release.md) says what is left to do.
+matches. The installers for Windows and Linux are published as betas, in the
+[releases](https://github.com/Quillianne/BakingCore/releases).
 
 ## Open the app
 
