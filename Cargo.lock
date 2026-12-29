@@ -481,6 +481,7 @@ dependencies = [
  "bakingcore-link",
  "bakingcore-overlay",
  "bakingcore-simulator",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",

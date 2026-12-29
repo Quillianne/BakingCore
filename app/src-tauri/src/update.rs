@@ -8,9 +8,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+use reqwest::StatusCode;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, utils::platform::bundle_type};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::{Error, Update, UpdaterExt};
 use tokio::sync::Mutex;
 
 use crate::{
@@ -19,6 +20,7 @@ use crate::{
 };
 
 const PERIOD: Duration = Duration::from_secs(6 * 60 * 60);
+const TIMEOUT: Duration = Duration::from_secs(15);
 /// Time between two signs of progress shown to the user.
 const PROGRESS: Duration = Duration::from_millis(200);
 
@@ -80,13 +82,36 @@ pub async fn check(app: &AppHandle) -> Result<UpdateView, Problem> {
         return Ok(current(app));
     };
     let updater = app.updater().map_err(unreachable)?;
-    *found = updater.check().await.map_err(unreachable)?;
+    *found = match updater.check().await {
+        Err(Error::ReleaseNotFound) if nothing_is_published(app).await => None,
+        result => result.map_err(unreachable)?,
+    };
     let view = match &*found {
         Some(update) => available(update),
         None => UpdateView::None,
     };
     show(app, view.clone());
     Ok(view)
+}
+
+/// The updater gives the same error whatever the server refuses. Before the first
+/// release, the list of versions does not exist, which is not a problem.
+async fn nothing_is_published(app: &AppHandle) -> bool {
+    let updater = app.config().plugins.0.get("updater");
+    let list = updater.and_then(|updater| updater["endpoints"][0].as_str());
+    match list {
+        Some(list) => is_missing(list).await,
+        None => false,
+    }
+}
+
+/// Whether the server answers that there is nothing at this address.
+async fn is_missing(address: &str) -> bool {
+    let Ok(client) = reqwest::Client::builder().timeout(TIMEOUT).build() else {
+        return false;
+    };
+    let answer = client.head(address).send().await;
+    answer.is_ok_and(|answer| answer.status() == StatusCode::NOT_FOUND)
 }
 
 /// Downloads the version that was found, installs it and starts it. The app
@@ -121,13 +146,13 @@ async fn download_and_install(app: &AppHandle, update: &Update) -> Result<(), Pr
             show(app, UpdateView::Downloading { version, percent });
         }
     };
-    let bytes = update.download(progress, || {}).await.map_err(|error| {
-        use tauri_plugin_updater::Error;
-        match error {
+    let bytes = update
+        .download(progress, || {})
+        .await
+        .map_err(|error| match error {
             Error::Reqwest(_) | Error::Network(_) => unreachable(error),
             _ => Problem::new(Code::UpdateRefused, error),
-        }
-    })?;
+        })?;
     show(
         app,
         UpdateView::Installing {
@@ -171,4 +196,40 @@ fn show(app: &AppHandle, view: UpdateView) {
 
 fn unreachable(error: impl ToString) -> Problem {
     Problem::new(Code::UpdateUnreachable, error)
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    use super::is_missing;
+
+    /// Gives this status to whoever asks, once.
+    async fn server(status: &'static str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.read(&mut [0; 4096]).await.unwrap();
+            let answer =
+                format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            stream.write_all(answer.as_bytes()).await.unwrap();
+        });
+        format!("http://{address}/latest.json")
+    }
+
+    #[tokio::test]
+    async fn only_a_missing_list_means_that_nothing_is_published() {
+        assert!(is_missing(&server("404 Not Found").await).await);
+        assert!(!is_missing(&server("503 Service Unavailable").await).await);
+        assert!(!is_missing(&server("429 Too Many Requests").await).await);
+
+        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = closed.local_addr().unwrap();
+        drop(closed);
+        assert!(!is_missing(&format!("http://{address}/latest.json")).await);
+    }
 }
