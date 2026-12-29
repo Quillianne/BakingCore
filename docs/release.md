@@ -68,7 +68,7 @@ These steps are for the owner of the project.
    Keep the file and its password offline, in two places. Without them, no
    installed app can ever be updated again. Never put them in the repository.
 3. **Write the public key**, the content of `bakingcore-update.key.pub`, in
-   `plugins.updater.pubkey` of `app/src-tauri/tauri.conf.json`. Until then, the app
+   `plugins.updater.pubkey` of `app/src-tauri/tauri.conf.json`. Without it, the app
    never looks for updates and `release.yml` refuses to run.
 4. **Give the secret key to GitHub**: in *Settings*, *Environments*, create `release`.
    Require your approval there, without *Prevent self-review* if you are alone,
