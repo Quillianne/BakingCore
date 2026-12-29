@@ -27,7 +27,8 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM4MUI3QjAzRDI3OUM5MTAKUldRUXlYblNBM3NiT0tMSDJrQUFUdVhneUI3K0wzdnp6WFVSLytMSlViSHJhcTRvbllpUm1zYWsK",
       "endpoints": [
-        "https://github.com/Quillianne/BakingCore/releases/latest/download/latest.json"
+        "https://github.com/Quillianne/BakingCore/releases/latest/download/latest.json",
+        "https://github.com/Quillianne/BakingCore/releases/download/beta/latest.json"
       ],
       "requireSignedVersion": true
     }

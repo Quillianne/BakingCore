@@ -2,6 +2,9 @@
 //!
 //! The list of versions is read from the releases of the project. Each installer
 //! is signed, and refused unless the key in `tauri.conf.json` made the signature.
+//!
+//! `tauri.conf.json` gives two lists: the one of stable versions, then the one of
+//! betas, which also has the stable versions that follow them.
 
 use std::{
     sync::Arc,
@@ -9,8 +12,9 @@ use std::{
 };
 
 use reqwest::StatusCode;
+use semver::Version;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, utils::platform::bundle_type};
+use tauri::{AppHandle, Manager, Url, utils::platform::bundle_type};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 use tokio::sync::Mutex;
 
@@ -81,9 +85,16 @@ pub async fn check(app: &AppHandle) -> Result<UpdateView, Problem> {
     let Ok(mut found) = updates.0.try_lock() else {
         return Ok(current(app));
     };
-    let updater = app.updater().map_err(unreachable)?;
+    let list = list(app)?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![list.clone()])
+        .and_then(|builder| builder.build())
+        .map_err(unreachable)?;
     *found = match updater.check().await {
-        Err(Error::ReleaseNotFound) if nothing_is_published(app).await => None,
+        // The updater gives the same error whatever the server refuses. Before the
+        // first release, the list does not exist, which is not a problem.
+        Err(Error::ReleaseNotFound) if is_missing(list).await => None,
         result => result.map_err(unreachable)?,
     };
     let view = match &*found {
@@ -94,19 +105,22 @@ pub async fn check(app: &AppHandle) -> Result<UpdateView, Problem> {
     Ok(view)
 }
 
-/// The updater gives the same error whatever the server refuses. Before the first
-/// release, the list of versions does not exist, which is not a problem.
-async fn nothing_is_published(app: &AppHandle) -> bool {
+/// The list of versions that this one follows.
+fn list(app: &AppHandle) -> Result<Url, Problem> {
     let updater = app.config().plugins.0.get("updater");
-    let list = updater.and_then(|updater| updater["endpoints"][0].as_str());
-    match list {
-        Some(list) => is_missing(list).await,
-        None => false,
-    }
+    let position = position(&app.package_info().version);
+    let list = updater.and_then(|updater| updater["endpoints"][position].as_str());
+    list.unwrap_or_default().parse().map_err(unreachable)
+}
+
+/// Where this list is in `tauri.conf.json`. A version such as `1.2.0-beta.1` is a
+/// beta, and stops being one with the update to `1.2.0`.
+fn position(version: &Version) -> usize {
+    usize::from(!version.pre.is_empty())
 }
 
 /// Whether the server answers that there is nothing at this address.
-async fn is_missing(address: &str) -> bool {
+async fn is_missing(address: Url) -> bool {
     let Ok(client) = reqwest::Client::builder().timeout(TIMEOUT).build() else {
         return false;
     };
@@ -200,15 +214,17 @@ fn unreachable(error: impl ToString) -> Problem {
 
 #[cfg(test)]
 mod tests {
+    use std::net::SocketAddr;
+
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
     };
 
-    use super::is_missing;
+    use super::{Url, is_missing, position};
 
     /// Gives this status to whoever asks, once.
-    async fn server(status: &'static str) -> String {
+    async fn server(status: &'static str) -> Url {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {
@@ -218,18 +234,28 @@ mod tests {
                 format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             stream.write_all(answer.as_bytes()).await.unwrap();
         });
-        format!("http://{address}/latest.json")
+        list_at(address)
+    }
+
+    fn list_at(address: SocketAddr) -> Url {
+        format!("http://{address}/latest.json").parse().unwrap()
+    }
+
+    #[test]
+    fn only_betas_follow_the_list_of_betas() {
+        assert_eq!(position(&"0.2.0-beta.1".parse().unwrap()), 1);
+        assert_eq!(position(&"0.2.0".parse().unwrap()), 0);
     }
 
     #[tokio::test]
     async fn only_a_missing_list_means_that_nothing_is_published() {
-        assert!(is_missing(&server("404 Not Found").await).await);
-        assert!(!is_missing(&server("503 Service Unavailable").await).await);
-        assert!(!is_missing(&server("429 Too Many Requests").await).await);
+        assert!(is_missing(server("404 Not Found").await).await);
+        assert!(!is_missing(server("503 Service Unavailable").await).await);
+        assert!(!is_missing(server("429 Too Many Requests").await).await);
 
         let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = closed.local_addr().unwrap();
         drop(closed);
-        assert!(!is_missing(&format!("http://{address}/latest.json")).await);
+        assert!(!is_missing(list_at(address)).await);
     }
 }
