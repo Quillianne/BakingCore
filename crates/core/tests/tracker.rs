@@ -151,6 +151,29 @@ fn a_late_state_does_not_undo_a_replay_event() {
 }
 
 #[test]
+fn a_player_sees_the_boost_of_their_team() {
+    let mut game = Game::new(None);
+    let mut players = as_player();
+    // Behind the player in the list, or before them.
+    players[1]["bHasCar"] = true.into();
+    players[1]["Boost"] = 64.into();
+    for _ in 0..2 {
+        game.state(players.clone(), false);
+        let current = game.current();
+        assert_eq!(current.perspective, Perspective::Player);
+        assert_eq!(current.local_player, Some(1));
+        let mate = current.players.iter().find(|p| p.name == "Mate").unwrap();
+        assert_eq!(mate.car.value().unwrap().boost, 64);
+        assert_eq!(current.players[2].car, Reading::Missing(Missing::Hidden));
+        players.as_array_mut().unwrap().swap(0, 1);
+    }
+
+    players[1].as_object_mut().unwrap().remove("bHasCar");
+    game.state(players, false);
+    assert_eq!(game.current().players[1].car.value().unwrap().boost, 64);
+}
+
+#[test]
 fn explains_why_a_car_is_missing() {
     let mut game = Game::new(None);
     game.state(as_player(), false);

@@ -195,7 +195,7 @@ impl<T> Reading<T> {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Missing {
-    /// The game keeps it for spectators.
+    /// The game does not show it to this player.
     Hidden,
     /// The player has no car at the moment.
     NoCar,

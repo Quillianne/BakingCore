@@ -11,7 +11,7 @@ as a spectator, both through TCP and from an older version of the game.
 | TCP messages follow each other with no separator. | Finds the end of each JSON object. |
 | `Data` is JSON text inside a string, while the reference shows an object. | Accepts both. |
 | Car fields that are zero or `false` are left out, including `Boost`. | An absent field of a visible car means zero. |
-| As a player, only your own car has these fields. | Marks the others as `hidden`. |
+| As a player, your own car has these fields and an opponent's does not. | Marks a car without them as `hidden`. |
 | `GoalScored` comes again at the end of the goal replay, with no scorer and no speed. | Sends `goalScored` once, then `goalReplayed`. |
 | Car speeds fit km/h: supersonic cars are between 72 and 83. | Passes the value on. |
 
@@ -19,6 +19,10 @@ as a spectator, both through TCP and from an older version of the game.
 
 - the WebSocket, and whether `Data` is text there too;
 - the order of the events around a match, a goal replay and a saved replay;
+- whether a player gets the car fields of their teammates, boost included. A player
+  told us so, but the reference keeps these fields for spectators, and the capture
+  as a player is a 1v1. BakingCore passes on what comes, and the simulator sends
+  them;
 - the commands, and whether TCP expects something after each one;
 - whether several programs can connect at once;
 - the encoding of player names with accents;

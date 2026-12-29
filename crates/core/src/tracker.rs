@@ -510,7 +510,7 @@ impl Tracker {
     }
 }
 
-/// A player sees the details of their own car, a spectator those of every car.
+/// A player sees the details of their team's cars, a spectator those of every car.
 fn deduce_perspective(current: &mut Match, players: &[wire::Player]) {
     let shown: Vec<_> = players.iter().filter(|p| shows_car(p)).collect();
     let both_teams = shown
@@ -546,9 +546,11 @@ fn shows_car(player: &wire::Player) -> bool {
 }
 
 fn convert_player(player: &wire::Player, everything_shown: bool) -> Player {
+    // Nobody without a car has a speed or boost.
+    let moves = player.speed.is_some() || player.boost.is_some();
     let car = if !shows_car(player) && !everything_shown {
         Reading::Missing(Missing::Hidden)
-    } else if player.has_car != Some(true) {
+    } else if !player.has_car.unwrap_or(moves) {
         Reading::Missing(Missing::NoCar)
     } else {
         Reading::Value(Car {
