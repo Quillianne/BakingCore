@@ -16,8 +16,8 @@ The rules and the reviewed commits are in
 ## In the app
 
 `HostOptions::catalog` says where the index is and which keys sign it.
-`CatalogSource::official()` gives those of BakingCore, and `None` until the
-catalogue opens: its keys are then written in `crates/host/src/catalog.rs`.
+`CatalogSource::official()` gives those of BakingCore, whose public key is written in
+`crates/host/src/catalog.rs`. With `None`, there is no catalogue.
 
 | `Host` | |
 | --- | --- |

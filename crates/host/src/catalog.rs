@@ -20,8 +20,9 @@ use crate::package::PackageFile;
 /// Where the catalogue of BakingCore publishes its index.
 const OFFICIAL: &str =
     "https://raw.githubusercontent.com/Quillianne/baking-catalog/index/index.json";
-/// The public keys that sign it. There is none until the catalogue opens.
-const OFFICIAL_KEYS: [&str; 0] = [];
+/// The public keys that sign it. There are several while one replaces another.
+const OFFICIAL_KEYS: [&str; 1] =
+    ["2e2a4848bc0f643d89f88e63875fad0acf21ff1e1a3a06b31a269cbec605fec8"];
 
 const MAX_INDEX: u64 = 32 * 1024 * 1024;
 
@@ -35,12 +36,12 @@ pub struct CatalogSource {
 }
 
 impl CatalogSource {
-    /// The catalogue of BakingCore, once it is open.
-    pub fn official() -> Option<Self> {
-        (!OFFICIAL_KEYS.is_empty()).then(|| Self {
+    /// The catalogue of BakingCore.
+    pub fn official() -> Self {
+        Self {
             location: OFFICIAL.into(),
             keys: OFFICIAL_KEYS.map(String::from).into(),
-        })
+        }
     }
 }
 
