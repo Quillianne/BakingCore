@@ -148,6 +148,7 @@ pub fn describe(event: &GameEvent, state: &GameState) -> Option<String> {
         },
         EventKind::PlayerJoined { name, .. } => format!("{name} joined"),
         EventKind::PlayerLeft { name, .. } => format!("{name} left"),
+        EventKind::ReplayLoaded(replay) if replay.file_name.is_empty() => "Replay loaded".into(),
         EventKind::ReplayLoaded(replay) => format!("Replay loaded: {}", replay.file_name),
         // Too frequent to be useful here.
         EventKind::ClockChanged(_)
