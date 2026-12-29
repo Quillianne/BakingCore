@@ -44,13 +44,25 @@ The installers can be downloaded from the page of the run.
 
 ## How the app updates itself
 
-At the start and every six hours, it reads `latest.json` in the latest release. If
+At the start and every six hours, it reads a list, `latest.json`. If
 there is a newer version, it says so, and does nothing until the user asks for it:
 nobody wants the app to close during a match.
 
 Each installer is signed with a secret key. The app has the public one, and
 refuses a file without a good signature, or an old version presented as a new one.
 This is unrelated to the signature that Windows shows, below.
+
+There are two lists, and the version of the app decides which one it reads:
+
+| Version | List | What it finds |
+| --- | --- | --- |
+| Stable, `1.2.0` | In the latest release, which is never a preview for GitHub | Stable versions |
+| Beta, `1.2.0-beta.1` | In the release `beta`, which only holds this list | Betas, then the stable version that follows them |
+
+When a version is published, [`beta.yml`](../.github/workflows/beta.yml) copies its
+list to the release `beta`, unless a more recent beta is there. Never delete this
+release or its tag. An app that moves from a beta to a stable version only finds
+stable versions from then on: to try betas again, install one by hand.
 
 ## Before the first release
 
@@ -78,13 +90,22 @@ These steps are for the owner of the project.
 
 ## Release a version
 
+A beta has a version such as `1.2.0-beta.1`, lower than `1.2.0` and higher than every
+`1.1`. The number after `beta.` grows with each beta of the same version.
+
 1. Change `version` in `Cargo.toml`, run `cargo check`, and commit both files.
 2. Tag this commit `v<version>` and push the tag.
 3. [`release.yml`](../.github/workflows/release.yml) builds, tests and signs, then
-   prepares a draft with the installers, `latest.json` and `SHA256SUMS`.
+   prepares a draft with the installers, `latest.json` and `SHA256SUMS`. For a beta,
+   the draft is a preview: leave it so.
 4. Read the draft, correct its notes, and publish it. Apps see it within six hours.
+   Betas need *Beta list* to have succeeded in *Actions*.
 
 If a version is bad, publish a higher one. An app never goes back.
+
+On Debian and Ubuntu, `apt` takes `1.2.0` for older than `1.2.0-beta.1`, and asks to
+confirm when someone installs it by hand over the beta. The update from the app is
+not concerned.
 
 ## Publish the baking tool
 
