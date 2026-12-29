@@ -2,9 +2,8 @@ name: Installers
 
 # Builds the installers and tries them. Nothing is published.
 on:
-  push:
-    branches: [main]
-    paths: &paths
+  pull_request:
+    paths:
       - .github/workflows/installers.yml
       - Cargo.lock
       - Cargo.toml
@@ -14,10 +13,13 @@ on:
       - app/scripts/**
       - app/src-tauri/**
       - crates/host/src/process.rs
-  pull_request:
-    paths: *paths
   workflow_call:
   workflow_dispatch:
+  # Not for each push to main, since the pull request has just built the same
+  # thing. But pull requests can only reuse a cache of main or their own, and
+  # GitHub deletes one that nothing has used for a week.
+  schedule:
+    - cron: "17 4 * * 1,4"
 
 permissions:
   contents: read
@@ -56,8 +58,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkit2gtk-driver xvfb
       - run: rustup toolchain install
-      # Never for a release, which must only contain what it has just built.
-      - if: github.ref_type != 'tag'
+      # Never for a release, which must only contain what it has just built. Nor on
+      # schedule, so that the cache does not keep growing with what is outdated.
+      - if: github.ref_type != 'tag' && github.event_name != 'schedule'
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -65,8 +68,11 @@ jobs:
             target/release/.fingerprint
             target/release/build
             target/release/deps
-          key: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+          key: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}
+          # Even with other dependencies, Cargo only builds again what changed.
+          restore-keys: |
+            installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+            installers-${{ runner.os }}-
       - run: npm ci
       - run: npm ci --prefix ../sdk/typescript
       - run: node e2e/installed/build-old.mjs
@@ -80,7 +86,7 @@ jobs:
             target/release/.fingerprint
             target/release/build
             target/release/deps
-          key: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          key: installers-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}
       - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ runner.os }}
