@@ -314,14 +314,58 @@ impl Link {
     /// ends the connections that other PCs made.
     pub fn listen(&self, listening: Option<Listening>) -> Result<(), LinkError> {
         let closed = listening.is_none();
-        self.shared.edit(|saved| saved.listening = listening)?;
+        self.shared.edit(|saved| {
+            saved.listening = listening;
+            saved.on_demand = false;
+        })?;
         if closed {
             self.close_pairing();
-            for live in self.shared.lock().peers.values() {
-                if let Some(session) = live.session.as_ref().filter(|s| !s.dialed) {
-                    session.close.notify_one();
-                }
+            self.shared.close_sessions(|session| !session.dialed);
+        }
+        Ok(())
+    }
+
+    /// Opens the port if needed, then shows a code as
+    /// [`open_pairing`](Self::open_pairing) does. The port closes by itself once
+    /// there is no code to use and no paired PC that needs it. PCs that are
+    /// already paired notice nothing.
+    pub fn accept_new(
+        &self,
+        listening: Listening,
+        permissions: Permissions,
+    ) -> Result<PairingCode, LinkError> {
+        // First, so that the port has a reason to stay open.
+        self.shared.edit(|saved| {
+            saved.listening = Some(listening);
+            saved.paused = false;
+        })?;
+        let code = self.open_pairing(permissions)?;
+        self.shared.edit(|saved| saved.on_demand = true)?;
+        Ok(code)
+    }
+
+    /// Changes from which networks the paired PCs come, if any can.
+    pub fn move_listening(&self, listening: Listening) -> Result<(), LinkError> {
+        self.shared.edit(|saved| {
+            if saved.listening.is_some() {
+                saved.listening = Some(listening);
             }
+        })?;
+        Ok(())
+    }
+
+    /// Whether the user stopped every connection.
+    pub fn paused(&self) -> bool {
+        self.shared.lock().saved.paused
+    }
+
+    /// Stops every connection with other PCs, or lets them come back. The PCs
+    /// stay paired.
+    pub fn set_paused(&self, paused: bool) -> Result<(), LinkError> {
+        self.shared.edit(|saved| saved.paused = paused)?;
+        if paused {
+            self.close_pairing();
+            self.shared.close_sessions(|_| true);
         }
         Ok(())
     }
@@ -524,6 +568,14 @@ impl Shared {
         Ok(())
     }
 
+    fn close_sessions(&self, which: impl Fn(&Session) -> bool) {
+        for live in self.lock().peers.values() {
+            if let Some(session) = live.session.as_ref().filter(|session| which(session)) {
+                session.close.notify_one();
+            }
+        }
+    }
+
     fn require(&self, peer: &PeerId) -> Result<(), LinkError> {
         let known = self.lock().saved.peer(peer).is_some();
         known.then_some(()).ok_or(LinkError::UnknownPeer)
@@ -634,6 +686,10 @@ impl Shared {
         let mut state = self.lock();
         let number = state.number();
         let State { saved, peers, .. } = &mut *state;
+        // It was on its way when the user stopped everything.
+        if saved.paused {
+            return None;
+        }
         let live = peers.get_mut(id)?;
         let known = saved.peer(id)?;
         if let Some(current) = &live.session {
@@ -750,9 +806,10 @@ async fn run(mut queue: mpsc::UnboundedReceiver<Task>, mut stopped: oneshot::Rec
 /// Removes what has lasted too long.
 async fn tidy(shared: Arc<Shared>) {
     let mut ticks = interval(Duration::from_secs(1));
+    let mut was_unused = false;
     loop {
         ticks.tick().await;
-        let expired = {
+        let (expired, unused) = {
             let mut state = shared.lock();
             for live in state.peers.values_mut() {
                 if let Some(feed) = &mut live.feed {
@@ -760,8 +817,28 @@ async fn tidy(shared: Arc<Shared>) {
                 }
             }
             let now = Instant::now();
-            state.pairing.take_if(|pairing| pairing.expires <= now)
+            let expired = state.pairing.take_if(|pairing| pairing.expires <= now);
+            let State { saved, pairing, .. } = &*state;
+            let unused = saved.on_demand
+                && saved.listening.is_some()
+                && pairing.is_none()
+                && !saved.is_awaiting_peers();
+            (expired, unused)
         };
+        // Twice in a row, since a PC that used the code is kept a moment later.
+        if unused && was_unused {
+            let closed = shared.edit(|saved| {
+                // A PC may have come in between.
+                if saved.on_demand && !saved.is_awaiting_peers() {
+                    saved.listening = None;
+                    saved.on_demand = false;
+                }
+            });
+            if let Err(error) = closed {
+                tracing::warn!(%error, "the port stays open");
+            }
+        }
+        was_unused = unused;
         if expired.is_some() {
             shared.changed();
         }

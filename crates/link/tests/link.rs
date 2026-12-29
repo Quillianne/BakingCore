@@ -11,7 +11,8 @@ use bakingcore::{
     model::{EventKind, GameEvent, GameState, SourceId},
 };
 use bakingcore_link::{
-    Link, LinkError, Listening, Network, PairError, Peer, PeerId, PeerStatus, Permissions, Problem,
+    Link, LinkError, ListenStatus, Listening, Network, PairError, Peer, PeerId, PeerStatus,
+    Permissions, Problem,
 };
 use bakingcore_protocol::Command;
 use bakingcore_simulator::{Options, Program, Scenario, Simulator, View};
@@ -741,4 +742,69 @@ async fn opens_no_port_unless_asked() {
         }
     };
     timeout(PATIENCE, closed).await.unwrap();
+}
+
+/// Showing a code opens the port, which stays open for the PC that used it.
+#[tokio::test]
+async fn the_port_is_open_while_someone_needs_it() {
+    let listening = Listening {
+        network: Network::Address([127, 0, 0, 1].into()),
+        port: 0,
+    };
+    let game = Pc::new("Gaming");
+    let stream = Pc::new("Stream");
+    let show_code = || game.link.accept_new(listening.clone(), SHARE).unwrap().code;
+    let is_open = |link: &Link| !link.listening().addresses.is_empty();
+    let is_closed = |link: &Link| link.listening() == ListenStatus::default();
+
+    // Nobody used this one.
+    show_code();
+    game.until(is_open).await;
+    game.link.close_pairing();
+    game.until(is_closed).await;
+
+    let code = show_code();
+    game.until(is_open).await;
+    let address = game.address().to_string();
+    let id = stream.link.pair(&address, &code, FOLLOW).await.unwrap();
+    stream.until_connected(&id).await;
+    // Another code comes and goes without any effect on the first PC.
+    show_code();
+    game.link.close_pairing();
+    sleep(Duration::from_secs(3)).await;
+    assert!(is_open(&game.link));
+    assert!(matches!(
+        stream.peer(&id).status,
+        PeerStatus::Connected { .. }
+    ));
+
+    game.link.forget(stream.link.id()).unwrap();
+    game.until(is_closed).await;
+}
+
+#[tokio::test]
+async fn stops_everything_without_undoing_the_pairings() {
+    let game = Pc::waiting("Gaming").await;
+    let stream = Pc::new("Stream");
+    let id = stream.pair_with(&game, SHARE, FOLLOW).await;
+    let port = game.address().port();
+    game.wait_on(port).await;
+    for pc in [&game, &stream] {
+        let other = if pc.link.id() == &id {
+            stream.link.id()
+        } else {
+            &id
+        };
+        stream.until_connected(&id).await;
+        pc.link.set_paused(true).unwrap();
+        pc.until_offline(other, None).await;
+        sleep(Duration::from_secs(2)).await;
+        assert!(matches!(
+            pc.peer(other).status,
+            PeerStatus::Offline { problem: None }
+        ));
+        assert!(pc.link.listening().addresses.is_empty());
+        pc.link.set_paused(false).unwrap();
+        stream.until_connected(&id).await;
+    }
 }

@@ -87,7 +87,10 @@ raw messages of the game, and not the games that a PC follows on others.
 
 ## Security
 
-- No port is open until the user asks for it, and they choose the network.
+- No port is open until the user asks for it, and they choose the network. In the
+  app, it opens to show a code, and closes once there is neither a code to use nor
+  a linked PC that needs it. Accepting a new PC has no effect on the others.
+- One switch of the app stops every connection, without undoing any pairing.
 - Each PC creates a key the first time. It never leaves the PC, and the fingerprint
   of its certificate identifies the PC from then on, whatever its address.
 - The connection uses TLS 1.3, and each side checks the certificate of the other.

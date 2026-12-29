@@ -78,7 +78,8 @@ pub(crate) async fn keep_connected(shared: Arc<Shared>, peer: PeerId, number: u6
                 return;
             };
             // The other PC may have made the connection.
-            saved.address.clone().filter(|_| live.session.is_none())
+            let wanted = live.session.is_none() && !state.saved.paused;
+            saved.address.clone().filter(|_| wanted)
         };
         // A new address deserves an immediate attempt.
         let next = address.as_ref().and_then(|address| match &tried {

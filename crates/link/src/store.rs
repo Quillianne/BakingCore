@@ -38,6 +38,12 @@ pub(crate) struct Saved {
     pub(crate) name: String,
     #[serde(default)]
     pub(crate) listening: Option<Listening>,
+    /// The port was only opened to pair, and closes once nobody needs it.
+    #[serde(default)]
+    pub(crate) on_demand: bool,
+    /// The user stopped every connection, without undoing any pairing.
+    #[serde(default)]
+    pub(crate) paused: bool,
     #[serde(default)]
     pub(crate) peers: Vec<SavedPeer>,
 }
@@ -57,6 +63,11 @@ pub(crate) struct SavedPeer {
 }
 
 impl Saved {
+    /// Whether a paired PC can only come by itself.
+    pub(crate) fn is_awaiting_peers(&self) -> bool {
+        self.peers.iter().any(|peer| peer.address.is_none())
+    }
+
     pub(crate) fn peer(&self, id: &PeerId) -> Option<&SavedPeer> {
         self.peers.iter().find(|peer| peer.id == *id)
     }
@@ -145,6 +156,8 @@ pub(crate) fn first_launch() -> Result<Saved, IdentityError> {
         credentials: Credentials::generate()?,
         name: computer_name(),
         listening: None,
+        on_demand: false,
+        paused: false,
         peers: Vec::new(),
     })
 }
