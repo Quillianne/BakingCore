@@ -362,6 +362,9 @@ class App {
       case "update":
         this.update = news.data;
         break;
+      case "installations":
+        this.installations = news.data;
+        break;
       case "downloaded":
         this.say(news.data ? this.t.panel.downloaded : this.t.panel.notDownloaded);
         break;

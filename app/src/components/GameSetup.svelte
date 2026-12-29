@@ -7,6 +7,9 @@
   const found = $derived(app.installations?.filter((game) => !game.problem) ?? []);
   const off = $derived(found.filter((game) => !game.enabled));
 
+  // The copy of the original is still there, so BakingCore had turned it on.
+  const reset = $derived(off.some((game) => game.hasBackup));
+
   async function enable() {
     for (const { folder } of off) {
       if (!(await app.changeGame(() => api.enableGameApi(folder)))) return;
@@ -22,7 +25,7 @@
 {:else if found.length > 0 && off.length < found.length}
   <Empty title={t.waitingTitle} text={`${t.waitingText} ${t.restart}`} />
 {:else if off.length > 0}
-  <Empty title={t.offTitle} text={t.offText}>
+  <Empty title={reset ? t.resetTitle : t.offTitle} text={reset ? t.resetText : t.offText}>
     <button class="button main" onclick={enable}>{t.enable}</button>
   </Empty>
 {:else if app.system === "macos"}

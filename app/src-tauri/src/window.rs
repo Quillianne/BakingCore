@@ -147,6 +147,7 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
     let mut pcs = backend.pc_changes.subscribe();
     let mut sources = backend.core.watch_sources();
     let mut update = backend.update.subscribe();
+    let mut installations = backend.installations.subscribe();
     let mut in_game = backend.in_game.subscribe();
     let mut journal = backend.journal.changes();
     let mut last_entry = 0;
@@ -179,6 +180,9 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
             }
             Ok(()) = update.changed() => {
                 News::Update(update.borrow_and_update().clone())
+            }
+            Ok(()) = installations.changed() => {
+                News::Installations(installations.borrow_and_update().clone())
             }
             Ok(()) = in_game.changed() => {
                 News::InGame(in_game.borrow_and_update().clone())

@@ -64,7 +64,11 @@ fn main() {
                 in_game_folder,
             ));
             tauri::async_runtime::spawn(shortcuts::run(app.handle().clone(), Arc::clone(&backend)));
-            tauri::async_runtime::spawn(window::forward(app.handle().clone(), backend));
+            tauri::async_runtime::spawn(window::forward(
+                app.handle().clone(),
+                Arc::clone(&backend),
+            ));
+            tauri::async_runtime::spawn(game::watch(Arc::clone(&backend)));
             tauri::async_runtime::spawn(update::watch(app.handle().clone()));
             Ok(())
         })
