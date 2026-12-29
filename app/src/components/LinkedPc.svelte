@@ -4,13 +4,30 @@
   import type { Allowed, Pc } from "../lib/types";
   import Dialog from "./Dialog.svelte";
   import PcAllowed from "./PcAllowed.svelte";
+  import PcBadge from "./PcBadge.svelte";
 
   let { pc }: { pc: Pc } = $props();
 
   let open = $state<"edit" | "forget" | null>(null);
   let name = $state("");
   let address = $state("");
+  let managing = $state(false);
   const t = $derived(app.t.pcs);
+  const connected = $derived(pc.status.type === "connected" ? pc.status : null);
+  const status = $derived(app.pcs?.paused ? "paused" : pc.status.type);
+
+  /** What travels between the two PCs, in both directions. */
+  const summary = $derived.by(() => {
+    const { followGame, shareGame, acceptCommands } = pc.allowed;
+    const lines: string[] = [];
+    if (!followGame) lines.push(t.sums.noReceive);
+    else if (connected && !connected.sharesGame) lines.push(t.notShared);
+    else lines.push(t.sums.receive);
+    if (followGame && connected?.sharesGame && connected.acceptsCommands) lines.push(t.sums.control);
+    if (!shareGame) lines.push(t.sums.noGive);
+    else lines.push(acceptCommands ? t.sums.giveControl : t.sums.give);
+    return lines.join(" ");
+  });
 
   function edit() {
     name = pc.name;
@@ -32,19 +49,25 @@
 
 <article class="card stack">
   <header>
-    <h2>{pc.name}</h2>
-    <span class={["soft", { connected: pc.status.type === "connected" }]}>
-      {t.status[pc.status.type]}
-    </span>
+    <div class="what">
+      <h2><PcBadge source={pc.source} /></h2>
+      <span class={["soft", { connected: status === "connected" }]}>{t.status[status]}</span>
+      <p class="soft">{summary}</p>
+    </div>
+    {#if pc.allowed.followGame}
+      <button class="button" onclick={() => app.watch(pc.source)}>{t.watch}</button>
+    {/if}
+    <button class="button" aria-expanded={managing} onclick={() => (managing = !managing)}>
+      {t.manage}
+    </button>
   </header>
-  {#if pc.status.type === "connected" && pc.allowed.followGame && !pc.status.sharesGame}
-    <p class="soft">{t.notShared}</p>
+  {#if managing}
+    <PcAllowed allowed={pc.allowed} onchange={allow} />
+    <div class="row">
+      <button class="button" onclick={edit}>{t.edit}</button>
+      <button class="button danger" onclick={() => (open = "forget")}>{t.forget}</button>
+    </div>
   {/if}
-  <PcAllowed allowed={pc.allowed} onchange={allow} />
-  <div class="row">
-    <button class="button" onclick={edit}>{t.edit}</button>
-    <button class="button danger" onclick={() => (open = "forget")}>{t.forget}</button>
-  </div>
 </article>
 
 {#if open === "edit"}
@@ -69,9 +92,26 @@
 <style>
   header {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .what {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-width: 280px;
+  }
+
+  .what p {
+    width: 100%;
+  }
+
+  h2 {
+    font: inherit;
   }
 
   .connected {

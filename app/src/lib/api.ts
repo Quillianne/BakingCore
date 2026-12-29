@@ -4,6 +4,7 @@ import type {
   Allowed,
   ChosenView,
   Installation,
+  LinkView,
   News,
   Overview,
   PlanView,
@@ -43,6 +44,12 @@ export const api = {
     invoke<string>("scene_url", { plugin, page, variant }),
   renewSceneUrl: (plugin: string, page: string, variant: string | null) =>
     invoke<string>("renew_scene_url", { plugin, page, variant }),
+  addLink: (scene: SceneId, link: LinkView) => invoke<void>("add_link", { scene, link }),
+  /** Without an `id`, this is the main link of the scene. */
+  changeLink: (scene: SceneId, link: LinkView) => invoke<void>("change_link", { scene, link }),
+  removeLink: (plugin: string, id: number) => invoke<void>("remove_link", { plugin, id }),
+  linkUrl: (plugin: string, id: number) => invoke<string>("link_url", { plugin, id }),
+  renewLinkUrl: (plugin: string, id: number) => invoke<string>("renew_link_url", { plugin, id }),
 
   gameInstallations: () => invoke<Installation[]>("game_installations"),
   chooseGameFolder: (title: string) => invoke<Installation[]>("choose_game_folder", { title }),
@@ -50,6 +57,8 @@ export const api = {
   restoreGameFile: (folder: string) => invoke<Installation[]>("restore_game_file", { folder }),
 
   showInGame: (scene: SceneId | null) => invoke<void>("show_in_game", { scene }),
+  /** The main game without a `source`. */
+  followInGame: (source: string | null) => invoke<void>("follow_in_game", { source }),
   setInGameShortcut: (shortcut: string) => invoke<void>("set_in_game_shortcut", { shortcut }),
   setPluginShortcut: (plugin: string, shortcut: string, keys: string | null) =>
     invoke<void>("set_plugin_shortcut", { plugin, shortcut, keys }),
@@ -60,8 +69,10 @@ export const api = {
 
   setActiveGame: (source: string) => invoke<void>("set_active_game", { source }),
   nameThisPc: (name: string) => invoke<void>("name_this_pc", { name }),
-  openToPcs: (reach: Reach | null) => invoke<void>("open_to_pcs", { reach }),
-  showCode: (allowed: Allowed) => invoke<void>("show_code", { allowed }),
+  /** Shows a code for a new PC. */
+  acceptPc: (reach: Reach, allowed: Allowed) => invoke<void>("accept_pc", { reach, allowed }),
+  reachFrom: (reach: Reach) => invoke<void>("reach_from", { reach }),
+  pausePcs: (paused: boolean) => invoke<void>("pause_pcs", { paused }),
   hideCode: () => invoke<void>("hide_code"),
   linkPc: (address: string, code: string, allowed: Allowed) =>
     invoke<void>("link_pc", { address, code, allowed }),

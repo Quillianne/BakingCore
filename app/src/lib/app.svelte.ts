@@ -7,6 +7,7 @@ import type {
   Entry,
   InGame,
   Installation,
+  LinkView,
   NearbyPc,
   News,
   Overview,
@@ -48,6 +49,8 @@ export interface Scene {
   title: Text;
   /** The panel of the same plugin that edits it, if there is one. */
   editor: string | null;
+  /** The main link, then those that the user added. */
+  links: LinkView[];
 }
 
 export interface FeedItem {
@@ -62,6 +65,9 @@ interface Notice {
 
 /** The name of the game of this PC in the core. */
 export const LOCAL = "local";
+const NO_GAME: GameState = { connection: "searching", match: null };
+/** How many there are in `app.css`. */
+const PC_COLORS = 6;
 const KEPT_EVENTS = 40;
 const KEPT_ENTRIES = 1000;
 const NOTICE_TIME = 5000;
@@ -82,12 +88,16 @@ class App {
     theme: "system",
     keepRunning: true,
     gameFolder: null,
-    inGame: { scene: null, shortcut: "" },
+    mainGame: null,
+    inGame: { scene: null, source: LOCAL, shortcut: "" },
   });
   inGame = $state.raw<InGame>({ place: "off", editing: false, shortcut: true, reason: null });
-  // Replaced as a whole ten times per second, so it need not be observed deeply.
-  game = $state.raw<GameState>({ connection: "searching", match: null });
-  sources = $state.raw<SourceInfo[]>([]);
+  /** Each is replaced as a whole ten times per second. */
+  games = $state.raw<Record<string, GameState>>({});
+  feeds = $state.raw<Record<string, FeedItem[]>>({});
+  /** The game that the user looks at here, if it is not the main one. */
+  viewing = $state<string | null>(null);
+  #sources = $state.raw<SourceInfo[]>([]);
   pcs = $state.raw<Pcs | null>(null);
   nearby = $state.raw<NearbyPc[]>([]);
   simulation = $state<Simulation | null>(null);
@@ -96,7 +106,6 @@ class App {
   catalog = $state.raw<CatalogView>({ open: false, offers: null });
   journal = $state.raw<Entry[]>([]);
   update = $state.raw<UpdateView>({ type: "unsupported" });
-  feed = $state.raw<FeedItem[]>([]);
   installations = $state.raw<Installation[] | null>(null);
 
   readonly locale = $derived.by(() => {
@@ -111,10 +120,22 @@ class App {
   readonly inLanguage = (text: Text): string =>
     typeof text === "string" ? text : (text[this.locale] ?? text.en ?? "");
 
-  /** The game shown, unless it is the one of this PC. */
-  readonly otherPc = $derived(
-    this.sources.find((source) => source.active && source.id !== LOCAL) ?? null,
+  /** This PC first, then the others as they were linked. */
+  readonly sources: SourceInfo[] = $derived.by(() => {
+    const linked = this.pcs?.linked.map(({ source }) => source) ?? [];
+    const rank = ({ id }: SourceInfo) => (id === LOCAL ? -1 : linked.indexOf(id));
+    return [...this.#sources].sort((a, b) => rank(a) - rank(b));
+  });
+  /** The game that plugins and links follow by default. */
+  readonly main = $derived(this.sources.find((source) => source.active)?.id ?? LOCAL);
+  /** The game shown on the page of the match. */
+  readonly viewed = $derived(
+    this.sources.some(({ id }) => id === this.viewing) ? (this.viewing as string) : this.main,
   );
+  readonly game = $derived(this.stateOf(this.viewed));
+  readonly feed = $derived(this.feeds[this.viewed] ?? []);
+  /** There is more than the game of this PC, so say which one is shown. */
+  readonly hasOtherPcs = $derived(this.sources.some(({ id }) => id !== LOCAL));
 
   readonly panels = $derived(this.#pages("panel"));
   readonly scenes = $derived(this.plugins.filter(isActive).flatMap(scenesOf));
@@ -154,6 +175,46 @@ class App {
 
   plugin(id: string): PluginView | undefined {
     return this.plugins.find((plugin) => plugin.details.id === id);
+  }
+
+  stateOf(source: string): GameState {
+    return this.games[source] ?? NO_GAME;
+  }
+
+  /** What to call the PC of a game. */
+  pcName(source: string): string {
+    if (source === LOCAL) return this.t.game.here;
+    const name = this.sources.find(({ id }) => id === source)?.name;
+    const linked = this.pcs?.linked.find((pc) => pc.source === source)?.name;
+    return name || linked || this.t.game.unknownPc;
+  }
+
+  /** The same inside a sentence. */
+  pcInText(source: string): string {
+    return source === LOCAL ? this.t.game.hereInText : this.pcName(source);
+  }
+
+  /** The same colour everywhere for the same PC. */
+  pcColor(source: string): string {
+    if (source === LOCAL) return "var(--pc-here)";
+    const index = this.pcs?.linked.findIndex((pc) => pc.source === source) ?? -1;
+    return index < 0 ? "var(--soft)" : `var(--pc-${(index % PC_COLORS) + 1})`;
+  }
+
+  async setMain(source: string) {
+    await this.attempt(() => api.setActiveGame(source));
+  }
+
+  /** Opens the page of the match on one of the PCs. */
+  watch(source: string) {
+    this.viewing = source;
+    this.open({ name: "match" });
+  }
+
+  async followInGame(source: string | null) {
+    if (await this.attempt(() => api.followInGame(source))) {
+      this.settings.inGame.source = source;
+    }
   }
 
   /** The name of a team, in the user's language unless its players chose one. */
@@ -229,14 +290,15 @@ class App {
   async simulate(simulation: Simulation) {
     if (await this.attempt(() => api.startSimulation(simulation))) {
       this.simulation = simulation;
-      this.feed = [];
+      this.viewing = null;
+      this.#forget(LOCAL);
     }
   }
 
   async stopSimulation() {
     if (await this.attempt(() => api.stopSimulation())) {
       this.simulation = null;
-      this.feed = [];
+      this.#forget(LOCAL);
     }
   }
 
@@ -246,13 +308,18 @@ class App {
     });
   }
 
+  /** What happened belongs to a game that is gone. */
+  #forget(source: string) {
+    this.feeds = { ...this.feeds, [source]: [] };
+  }
+
   #show(overview: Overview) {
     this.version = overview.version;
     this.system = overview.system;
     this.problem = overview.problem;
     this.settings = overview.settings;
-    this.game = overview.game;
-    this.sources = overview.sources;
+    this.games = Object.fromEntries(overview.games.map(({ source, state }) => [source, state]));
+    this.#sources = overview.sources;
     this.pcs = overview.pcs;
     this.inGame = overview.inGame;
     this.simulation = overview.simulation;
@@ -266,7 +333,7 @@ class App {
   #receive(news: News) {
     switch (news.type) {
       case "game":
-        this.game = news.data;
+        this.games = { ...this.games, [news.data.source]: news.data.state };
         break;
       case "inGame":
         this.inGame = news.data;
@@ -277,25 +344,21 @@ class App {
       case "catalog":
         this.catalog = news.data;
         break;
-      case "sources": {
-        const before = this.otherPc?.id;
-        this.sources = news.data;
-        // What happened belongs to the match of the other PC.
-        if (this.otherPc?.id !== before) this.feed = [];
+      case "sources":
+        this.#sources = news.data;
         break;
-      }
       case "pcs":
         this.pcs = news.data;
         break;
       case "nearby":
         this.nearby = news.data;
         break;
-      case "event":
-        this.feed = [{ number: ++this.#events, event: news.data }, ...this.feed].slice(
-          0,
-          KEPT_EVENTS,
-        );
+      case "event": {
+        const { source, event } = news.data;
+        const feed = [{ number: ++this.#events, event }, ...(this.feeds[source] ?? [])];
+        this.feeds = { ...this.feeds, [source]: feed.slice(0, KEPT_EVENTS) };
         break;
+      }
       case "update":
         this.update = news.data;
         break;
@@ -337,6 +400,7 @@ export function scenesOf(plugin: PluginView): Scene[] {
         variant: null,
         title: page.title,
         editor: page.editor,
+        links: linksOf(page, null),
       };
       if (page.variants.length === 0) return page.onlyVariants ? [] : [scene];
       return page.variants.map(({ id, title }) => ({
@@ -344,8 +408,18 @@ export function scenesOf(plugin: PluginView): Scene[] {
         key: `${key}/${id}`,
         variant: id,
         title,
+        links: linksOf(page, id),
       }));
     });
+}
+
+function linksOf(page: PageView, variant: string | null): LinkView[] {
+  const links = page.links.filter((link) => link.variant === variant);
+  const main = links.find(({ id }) => id === null);
+  return [
+    main ?? { id: null, variant, name: "", source: null },
+    ...links.filter(({ id }) => id !== null),
+  ];
 }
 
 export const app = new App();

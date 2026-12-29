@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { app, type View } from "../lib/app.svelte";
+  import { app, LOCAL, type View } from "../lib/app.svelte";
   import Icon from "./Icon.svelte";
+  import PcBadge from "./PcBadge.svelte";
   import Logo from "./Logo.svelte";
 
   type Simple = "match" | "plugins" | "overlays" | "pcs" | "journal" | "settings";
@@ -8,7 +9,11 @@
   const t = $derived(app.t);
   const hasUpdate = $derived(!["unsupported", "none"].includes(app.update.type));
   const game = $derived(
-    app.simulation && !app.otherPc ? "simulated" : app.game.connection === "connected" ? "connected" : "searching",
+    app.simulation && app.main === LOCAL
+      ? "simulated"
+      : app.stateOf(app.main).connection === "connected"
+        ? "connected"
+        : "searching",
   );
 
   function isCurrent(view: View): boolean {
@@ -62,12 +67,13 @@
     {@render link({ name }, name, t.nav[name])}
   {/each}
 
-  <p class="game {game}">
-    <span>
-      {t.game[game]}
-      {#if app.otherPc}<br /><span class="soft">{app.otherPc.name}</span>{/if}
-    </span>
-  </p>
+  <div class="foot">
+    {#if app.hasOtherPcs}
+      <p class="soft">{t.game.main}</p>
+      <PcBadge source={app.main} />
+    {/if}
+    <p class="game {game}">{t.game[game]}</p>
+  </div>
 </nav>
 
 <style>
@@ -142,14 +148,21 @@
     font-size: 13px;
   }
 
-  .game {
+  .foot {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
     margin-top: 10px;
     padding: 12px 12px 2px;
     border-top: 1px solid var(--line);
     font-size: 13px;
+  }
+
+  .game {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
 
   .game::before {
