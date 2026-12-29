@@ -85,6 +85,25 @@ These steps are for the owner of the project.
 
 If a version is bad, publish a higher one. An app never goes back.
 
+## Packages on npm
+
+| Package | For | Folder |
+| --- | --- | --- |
+| `@bakingcore/sdk` | Writing plugins | `sdk/typescript` |
+| `@bakingcore/overlay-elements` | Making elements for the overlay editor | `contract` of [baking-plugin-overlay-editor](https://github.com/Quillianne/baking-plugin-overlay-editor) |
+
+They belong to the organisation `bakingcore` of npm. Publish the SDK first, since the
+other one asks for it. In each folder, change `version` in `package.json`, commit, then:
+
+```sh
+npm ci
+npm publish
+```
+
+The second folder has nothing to install, so `npm publish` is enough there. Add
+`--dry-run` to see what would be sent. A published version can never be replaced:
+correct a mistake with a higher one.
+
 ## The warning of Windows
 
 Without a certificate, Windows shows *Windows protected your PC* when the installer
