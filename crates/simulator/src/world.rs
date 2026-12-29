@@ -765,7 +765,7 @@ impl World {
         let players = self
             .cars
             .iter()
-            .map(|car| car.describe(self.scenario.view != View::Player || car.shortcut == 1))
+            .map(|car| car.describe(self.scenario.view != View::Player || car.team == 0))
             .collect();
         Some(Message::UpdateState(Box::new(UpdateState {
             match_guid: self.guid.clone(),

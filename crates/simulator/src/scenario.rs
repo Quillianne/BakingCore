@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum View {
-    /// As the first blue player: other cars are hidden.
+    /// As the first blue player: the cars of the other team are hidden.
     #[default]
     Player,
     Spectator,
