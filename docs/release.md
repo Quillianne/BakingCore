@@ -36,11 +36,16 @@ before each release. A new major is a change for plugins.
 
 ## Test them
 
-[`installers.yml`](../.github/workflows/installers.yml) builds them for each
-change that may break them, and
+[`installers.yml`](../.github/workflows/installers.yml) builds them for each pull
+request that may break them, and
 [`installed.test.mjs`](../app/e2e/installed/installed.test.mjs) then installs an
 older version, runs a plugin, updates the app from a local server and removes it.
 The installers can be downloaded from the page of the run.
+
+Merging does not build them again. To have those of `main`, use *Actions*,
+*Installers*, *Run workflow*. They are also built there on Mondays and Thursdays,
+which keeps a recent cache for pull requests. A tag never uses this cache: it builds
+everything from the start.
 
 ## How the app updates itself
 
