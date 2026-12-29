@@ -2,8 +2,8 @@
 //
 //   node scripts/publish.mjs <folder of the installers> <address they will have>
 //
-// The secret key comes from TAURI_SIGNING_PRIVATE_KEY, and its password from
-// TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+// The secret key comes from TAURI_SIGNING_PRIVATE_KEY, and its password, if it has
+// one, from TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
