@@ -106,7 +106,7 @@ export interface SavedReplay {
 }
 
 export interface GameOptions {
-  /** `active` by default: the game chosen in the app. */
+  /** `active` by default: the main match, or the one of the page's link. */
   source?: "active" | "all" | (string & {});
 }
 
