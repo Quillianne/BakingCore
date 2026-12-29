@@ -295,6 +295,106 @@ fn nothing_counts_in_a_replay_file() {
     ));
 }
 
+impl Game {
+    /// A second of a replay, whatever kind it is.
+    fn second_of_replay(&mut self, clock: i64) -> Vec<EventKind> {
+        self.now += 990;
+        self.send(
+            "UpdateState",
+            json!({
+                "Players": as_spectator(),
+                "Game": { "TimeSeconds": clock, "bReplay": true, "Frame": 30, "Elapsed": 1.0 }
+            }),
+        )
+    }
+
+    fn replay_name(&self) -> Option<&str> {
+        let replay = self.current().saved_replay.as_ref()?;
+        Some(&replay.file_name)
+    }
+}
+
+#[test]
+fn recognises_a_replay_file_opened_before_the_connection() {
+    let mut game = Game::new(Some("A"));
+    game.second_of_replay(200);
+    game.second_of_replay(199);
+    assert_eq!(game.replay_name(), None);
+    let events = game.second_of_replay(198);
+    assert!(matches!(events.last(), Some(EventKind::ReplayLoaded(_))));
+    assert_eq!(game.replay_name(), Some(""));
+    assert_eq!(game.current().phase, Phase::Playing);
+    // A goal of the file is still not one of a match.
+    assert!(matches!(
+        game.send("GoalScored", goal(Some("Me")))[..],
+        [EventKind::GoalReplayed(_)]
+    ));
+    game.second_of_replay(197);
+    assert_eq!(game.current().phase, Phase::Playing);
+
+    // Or as soon as a round begins in it.
+    let mut game = Game::new(Some("A"));
+    game.second_of_replay(200);
+    game.send("CountdownBegin", json!({}));
+    game.second_of_replay(200);
+    game.send("RoundStarted", json!({}));
+    assert_eq!(game.replay_name(), Some(""));
+}
+
+#[test]
+fn recognises_a_replay_file_that_the_game_opens_again() {
+    for guid in [Some("A"), None] {
+        let mut game = Game::new(guid);
+        let file = json!({ "FileName": "final", "Date": "2026-01-01" });
+        game.send("ReplayCreated", file);
+        game.second_of_replay(200);
+        game.send("MatchDestroyed", json!({}));
+        game.send("MatchCreated", json!({}));
+        assert_eq!(game.replay_name(), None);
+        game.second_of_replay(195);
+        assert_eq!(game.replay_name(), Some("final"));
+    }
+}
+
+#[test]
+fn the_replay_of_a_goal_is_not_a_replay_file() {
+    // Joined during the replay: its clock does not move.
+    let mut game = Game::new(Some("A"));
+    game.send("MatchCreated", json!({}));
+    for _ in 0..12 {
+        game.second_of_replay(200);
+    }
+    assert_eq!(game.replay_name(), None);
+    assert_eq!(game.current().phase, Phase::GoalReplay);
+    game.send("CountdownBegin", json!({}));
+    game.state(as_spectator(), false);
+    game.send("RoundStarted", json!({}));
+    assert_eq!(game.replay_name(), None);
+
+    // Nor is any other, even if the clock did move.
+    game.send("GoalScored", goal(Some("Me")));
+    for clock in (100..130).rev() {
+        game.second_of_replay(clock);
+    }
+    assert_eq!(game.replay_name(), None);
+    assert_eq!(game.current().phase, Phase::GoalReplay);
+}
+
+#[test]
+fn goes_back_to_the_match_after_a_mistake() {
+    let mut game = Game::new(Some("A"));
+    for clock in [200, 199, 198] {
+        game.second_of_replay(clock);
+    }
+    assert!(game.replay_name().is_some());
+    game.state(as_spectator(), false);
+    assert_eq!(game.replay_name(), None);
+    assert!(matches!(
+        game.send("GoalScored", goal(Some("Me")))[..],
+        [EventKind::GoalScored(_)]
+    ));
+}
+
 /// Plugins read this JSON, so its shape is part of the contract.
 #[test]
 fn writes_the_public_shape() {
