@@ -233,6 +233,30 @@ shapes! {
         sources: Vec<SourceInfo>,
     }
 
+    /// `replays.list`: those that the game saved on its PC. Gives a list of
+    /// [`SavedReplay`], the most recent first.
+    ReplaysList {
+        /// The active game if absent.
+        #[serde(default)]
+        source: Option<SourceId>,
+    }
+
+    /// `replays.header`: the beginning of the file, in base64. It has the name
+    /// of the replay, its score and its goals.
+    ReplaysHeader {
+        #[serde(default)]
+        source: Option<SourceId>,
+        name: String,
+    }
+
+    SavedReplay {
+        /// Name of the file without its extension, which the game takes as the
+        /// `FileName` of `LoadReplay`.
+        name: String,
+        /// Milliseconds since the Unix epoch.
+        saved_at: u64,
+    }
+
     /// `pcs.suggest`. Replaces what this plugin suggested before.
     PcsSuggest {
         pcs: Vec<SuggestedPc>,

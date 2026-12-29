@@ -11,10 +11,11 @@ use std::{
 };
 
 use bakingcore::{
-    CommandError, CommandRequest, Feed, Sources, SubscribeOptions, Subscription, Update,
-    model::SourceId,
+    CommandError, CommandRequest, Feed, ReplayError, ReplayRequest, Sources, SubscribeOptions,
+    Subscription, Update, model::SourceId,
 };
-use bakingcore_api::command::Command;
+use bakingcore_api::{command::Command, rpc::SavedReplay};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use tokio::{
     io::{AsyncRead, AsyncWrite, BufReader, split},
     sync::mpsc,
@@ -26,7 +27,7 @@ use crate::{
     identity::Channel,
     link::{Problem, Registered},
     store::clean,
-    wire::{self, CommandProblem, Packet, Refusal},
+    wire::{self, CommandProblem, Packet, Refusal, ReplayProblem},
 };
 
 const PING_EVERY: Duration = Duration::from_secs(5);
@@ -36,6 +37,8 @@ const MOST_STATES_PER_SECOND: u32 = 60;
 /// here and stays the latest, rather than queue behind outdated ones.
 const STATES_ON_THE_WAY: u32 = 4;
 const COMMANDS_ON_THE_WAY: usize = 16;
+/// Few, so that the match goes through between two headers.
+const REPLAYS_ON_THE_WAY: usize = 4;
 
 /// What the reading side leaves to the writing side.
 enum Turn {
@@ -43,6 +46,9 @@ enum Turn {
     Follow(Option<u32>),
     StateRead,
     Answered(u64, Option<CommandProblem>),
+    Listed(u64, Vec<SavedReplay>),
+    Read(u64, String),
+    NoReplay(u64, ReplayProblem),
 }
 
 /// Stays until the connection ends.
@@ -50,12 +56,14 @@ pub(crate) async fn run(channel: Channel, registered: Registered) -> Result<(), 
     let (reader, writer) = split(channel.stream);
     let (turns, queue) = mpsc::channel(64);
     let (orders, to_execute) = mpsc::channel(COMMANDS_ON_THE_WAY);
+    let (questions, to_look_up) = mpsc::channel(REPLAYS_ON_THE_WAY);
     let stream = AtomicU32::new(0);
     let incoming = Incoming {
         registered: &registered,
         stream: &stream,
         turns: turns.clone(),
         orders,
+        questions,
     };
     let outgoing = Outgoing {
         registered: &registered,
@@ -66,6 +74,8 @@ pub(crate) async fn run(channel: Channel, registered: Registered) -> Result<(), 
         unread: 0,
         commands: None,
         waiting: HashMap::new(),
+        replays: None,
+        replays_waiting: HashMap::new(),
         last_number: 0,
     };
     let lost = |error: io::Error| Problem::Lost(error.to_string());
@@ -75,9 +85,16 @@ pub(crate) async fn run(channel: Channel, registered: Registered) -> Result<(), 
             Err(error) => Err(lost(error)),
         },
         outcome = outgoing.run(queue) => outcome.map_err(lost),
-        () = execute(&registered, to_execute, turns) => Ok(()),
+        () = execute(&registered, to_execute, turns.clone()) => Ok(()),
+        () = look_up(&registered, to_look_up, turns) => Ok(()),
         () = registered.close.notified() => Ok(()),
     }
+}
+
+/// What the other PC wants to know of the replays saved here.
+enum Question {
+    List,
+    Header(String),
 }
 
 struct Incoming<'a> {
@@ -86,6 +103,7 @@ struct Incoming<'a> {
     stream: &'a AtomicU32,
     turns: mpsc::Sender<Turn>,
     orders: mpsc::Sender<(u64, String, Command)>,
+    questions: mpsc::Sender<(u64, Question)>,
 }
 
 impl Incoming<'_> {
@@ -107,12 +125,14 @@ impl Incoming<'_> {
                 Packet::Offer {
                     shares_game,
                     accepts_commands,
+                    shows_replays,
                 } => {
                     self.registered.with(|live, _| {
                         if let Some(session) = &mut live.session {
                             session.ready = true;
                             session.shares_game = shares_game;
                             session.accepts_commands = accepts_commands;
+                            session.shows_replays = shows_replays;
                         }
                     });
                     // The writing side then asks for the game, if wanted.
@@ -127,6 +147,17 @@ impl Incoming<'_> {
                     let _ = self.orders.send((id, origin, command)).await;
                     continue;
                 }
+                Packet::ListReplays { id } => {
+                    let _ = self.questions.send((id, Question::List)).await;
+                    continue;
+                }
+                Packet::ReadReplay { id, name } => {
+                    let _ = self.questions.send((id, Question::Header(name))).await;
+                    continue;
+                }
+                Packet::Replays { id, replays } => Turn::Listed(id, replays),
+                Packet::ReplayHeader { id, header } => Turn::Read(id, header),
+                Packet::NoReplay { id, problem } => Turn::NoReplay(id, problem),
                 Packet::Follow { stream } => Turn::Follow(stream),
                 Packet::StateRead => Turn::StateRead,
                 Packet::CommandAnswer { id, problem } => Turn::Answered(id, problem),
@@ -168,7 +199,11 @@ struct Outgoing<'a, W> {
     /// Commands for the game of the other PC. Present while it is followed.
     commands: Option<mpsc::Receiver<CommandRequest>>,
     waiting: HashMap<u64, CommandRequest>,
-    /// Numbers both the requests to follow and the commands.
+    /// Questions about the replays of the other PC. Present while its game is
+    /// followed.
+    replays: Option<mpsc::Receiver<ReplayRequest>>,
+    replays_waiting: HashMap<u64, ReplayRequest>,
+    /// Numbers the requests to follow, the commands and the questions.
     last_number: u32,
 }
 
@@ -189,6 +224,9 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
             // Whatever happens next, except a change, leaves the rest as it is.
             loop {
                 let can_send = self.waiting.len() < COMMANDS_ON_THE_WAY;
+                self.replays_waiting
+                    .retain(|_, request| !request.is_abandoned());
+                let can_ask = self.replays_waiting.len() < REPLAYS_ON_THE_WAY;
                 tokio::select! {
                     _ = changes.changed() => break,
                     Some(turn) = queue.recv() => self.take(turn).await?,
@@ -196,7 +234,14 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
                         Some((stream, update)) => self.send_update(stream, update).await?,
                         None => return Ok(()),
                     },
-                    command = next_command(&mut self.commands), if can_send => match command {
+                    request = next_request(&mut self.replays), if can_ask => match request {
+                        Some(request) => self.ask(request).await?,
+                        None => {
+                            self.stop_following();
+                            break;
+                        }
+                    },
+                    command = next_request(&mut self.commands), if can_send => match command {
                         Some(command) => self.send_command(command).await?,
                         // The game was removed, and maybe added again.
                         None => {
@@ -239,6 +284,7 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
                 packets.push(Packet::Offer {
                     shares_game: offer.0,
                     accepts_commands: offer.1,
+                    shows_replays: Some(offer.1),
                 });
             }
             if !chosen.share_game {
@@ -250,6 +296,7 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
                 Some(feed) if shared && chosen.follow_game => {
                     if self.commands.is_none() {
                         self.commands = Some(feed.connect());
+                        self.replays = Some(feed.replay_requests());
                         self.last_number += 1;
                         self.stream.store(self.last_number, Ordering::Relaxed);
                         packets.push(Packet::Follow {
@@ -273,8 +320,10 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
     fn stop_following(&mut self) {
         self.stream.store(0, Ordering::Relaxed);
         self.commands = None;
+        self.replays = None;
         // Those who wait learn that the game is not connected.
         self.waiting.clear();
+        self.replays_waiting.clear();
     }
 
     async fn take(&mut self, turn: Turn) -> io::Result<()> {
@@ -302,6 +351,23 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
             Turn::Answered(id, problem) => {
                 if let Some(request) = self.waiting.remove(&id) {
                     request.answer(problem.map_or(Ok(()), |problem| Err(problem.into())));
+                }
+            }
+            Turn::Listed(id, replays) => {
+                if let Some(ReplayRequest::List(answer)) = self.replays_waiting.remove(&id) {
+                    answer.give(Ok(replays));
+                }
+            }
+            Turn::Read(id, header) => {
+                if let Some(ReplayRequest::Header { answer, .. }) = self.replays_waiting.remove(&id)
+                {
+                    let header = BASE64.decode(header);
+                    answer.give(header.map_err(|_| ReplayError::Unreadable));
+                }
+            }
+            Turn::NoReplay(id, problem) => {
+                if let Some(request) = self.replays_waiting.remove(&id) {
+                    request.fail(problem.into());
                 }
             }
         }
@@ -349,6 +415,35 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
         self.waiting.insert(id, request);
         self.say(&packet).await
     }
+
+    async fn ask(&mut self, request: ReplayRequest) -> io::Result<()> {
+        let shown = self.registered.with(|live, _| {
+            let session = live.session.as_ref();
+            session.and_then(|session| session.shows_replays)
+        });
+        match shown.flatten() {
+            Some(true) => {}
+            Some(false) => {
+                request.fail(ReplayError::Refused);
+                return Ok(());
+            }
+            None => {
+                request.fail(ReplayError::Outdated);
+                return Ok(());
+            }
+        }
+        self.last_number += 1;
+        let id = u64::from(self.last_number);
+        let packet = match &request {
+            ReplayRequest::List(_) => Packet::ListReplays { id },
+            ReplayRequest::Header { name, .. } => Packet::ReadReplay {
+                id,
+                name: name.clone(),
+            },
+        };
+        self.replays_waiting.insert(id, request);
+        self.say(&packet).await
+    }
 }
 
 /// Never ends when there is nothing to follow. `None` when the core stopped.
@@ -359,11 +454,9 @@ async fn next_update(updates: &mut Option<(u32, Subscription)>) -> Option<(u32, 
     }
 }
 
-async fn next_command(
-    commands: &mut Option<mpsc::Receiver<CommandRequest>>,
-) -> Option<CommandRequest> {
-    match commands {
-        Some(commands) => commands.recv().await,
+async fn next_request<T>(requests: &mut Option<mpsc::Receiver<T>>) -> Option<T> {
+    match requests {
+        Some(requests) => requests.recv().await,
         None => std::future::pending().await,
     }
 }
@@ -375,12 +468,7 @@ async fn execute(
     turns: mpsc::Sender<Turn>,
 ) {
     while let Some((id, origin, command)) = orders.recv().await {
-        // The other PC should know, but this one decides.
-        let allowed = registered.with(|_, saved| {
-            let chosen = saved.permissions;
-            (chosen.share_game && chosen.accept_commands).then(|| saved.name.clone())
-        });
-        let outcome = match allowed.flatten() {
+        let outcome = match commander(registered) {
             Some(name) if may_travel(&command) => {
                 let origin = format!("{} on {name}", clean(&origin));
                 let core = &registered.shared.core;
@@ -390,6 +478,53 @@ async fn execute(
         };
         let problem = outcome.err().map(Into::into);
         let answer = Packet::CommandAnswer { id, problem };
+        let _ = turns.send(Turn::Say(answer)).await;
+    }
+    // The reading side is gone, which ends the connection anyway.
+    std::future::pending().await
+}
+
+/// The name of the other PC, if it may send commands. It should know, but this
+/// PC decides.
+fn commander(registered: &Registered) -> Option<String> {
+    let allowed = registered.with(|_, saved| {
+        let chosen = saved.permissions;
+        (chosen.share_game && chosen.accept_commands).then(|| saved.name.clone())
+    });
+    allowed.flatten()
+}
+
+/// Tells the other PC which replays it can open here. Apart from the commands,
+/// which do not wait for the disk.
+async fn look_up(
+    registered: &Registered,
+    mut questions: mpsc::Receiver<(u64, Question)>,
+    turns: mpsc::Sender<Turn>,
+) {
+    let core = &registered.shared.core;
+    let local = SourceId::local();
+    while let Some((id, question)) = questions.recv().await {
+        let answer = if commander(registered).is_none() {
+            Err(ReplayError::Refused)
+        } else {
+            match question {
+                Question::List => core
+                    .replays(&local)
+                    .await
+                    .map(|replays| Packet::Replays { id, replays }),
+                Question::Header(name) => {
+                    let header = core.replay_header(&local, &name).await;
+                    header.map(|header| Packet::ReplayHeader {
+                        id,
+                        header: BASE64.encode(header),
+                    })
+                }
+            }
+        };
+        let answer = answer.unwrap_or_else(|error| Packet::NoReplay {
+            id,
+            problem: error.into(),
+        });
         let _ = turns.send(Turn::Say(answer)).await;
     }
     // The reading side is gone, which ends the connection anyway.

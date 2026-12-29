@@ -97,6 +97,14 @@ export interface Shortcut {
   works: boolean;
 }
 
+/** A replay that the game saved on its PC. */
+export interface SavedReplay {
+  /** Name of its file, to give as the `FileName` of `LoadReplay`. */
+  name: string;
+  /** Milliseconds since the Unix epoch. */
+  savedAt: number;
+}
+
 export interface GameOptions {
   /** `active` by default: the game chosen in the app. */
   source?: "active" | "all" | (string & {});
@@ -307,6 +315,22 @@ export class Baking {
           ...(view !== undefined && { Perspective: view }),
         },
       }),
+  };
+
+  /**
+   * The replays saved on the PC of the game, which may not be this one. Another
+   * PC only shows them if it accepts commands. Only for the plugin's process.
+   */
+  readonly replays = {
+    /** The most recent first. */
+    list: async (source?: string): Promise<SavedReplay[]> =>
+      (await this.request("replays.list", { source })) as SavedReplay[],
+    /**
+     * The beginning of the file, in base64: its size and a checksum, then the
+     * header with the name of the replay, its score and its goals.
+     */
+    header: async (name: string, source?: string): Promise<string> =>
+      (await this.request("replays.header", { name, source })) as string,
   };
 
   /** Publishes a value of a contract that this plugin provides. */

@@ -7,7 +7,7 @@ use std::{
 };
 
 use bakingcore::{
-    CommandError, Core, GameAddress, Sources, SubscribeOptions, Subscription, Update,
+    CommandError, Core, GameAddress, ReplayError, Sources, SubscribeOptions, Subscription, Update,
     model::{EventKind, GameEvent, GameState, SourceId},
 };
 use bakingcore_link::{
@@ -359,6 +359,71 @@ async fn commands_need_a_permission() {
     game.link.set_permissions(caster_id, SHARE).unwrap();
     until_accepts(false).await;
     assert_eq!(send(pause(false)).await, Err(CommandError::Refused));
+}
+
+#[tokio::test]
+async fn shows_its_replays_to_a_pc_that_may_open_them() {
+    let game = Pc::waiting("Gaming").await;
+    let caster = Pc::new("Caster");
+    let demos = game.folder.path().join("demos");
+    std::fs::create_dir(&demos).unwrap();
+    let header = [
+        &27i32.to_le_bytes()[..],
+        &[0; 4],
+        b"TAGame.Replay_Soccar_TA 3-2",
+    ]
+    .concat();
+    let whole = [&header[..], b"the match itself"].concat();
+    // More at once than may be on the way.
+    let names: Vec<_> = (0..20).map(|number| format!("Final {number}")).collect();
+    for name in &names {
+        std::fs::write(demos.join(format!("{name}.replay")), &whole).unwrap();
+    }
+    std::fs::write(demos.join("notes.txt"), "private").unwrap();
+    std::fs::write(game.folder.path().join("outside.replay"), &whole).unwrap();
+    game.core.set_replay_folders(vec![demos]);
+    caster.core.set_replay_folders(Vec::new());
+
+    let id = caster.pair_with(&game, SHARE, FOLLOW).await;
+    let source = id.source();
+    let list = async || caster.core.replays(&source).await;
+    let read = async |name: &str| caster.core.replay_header(&source, name).await;
+    assert_eq!(list().await, Err(ReplayError::Refused));
+    assert_eq!(read("Final 1").await, Err(ReplayError::Refused));
+
+    let accepts = |wanted| {
+        let status = caster.peer(&id).status;
+        matches!(status, PeerStatus::Connected { accepts_commands, .. } if accepts_commands == wanted)
+    };
+    game.link.set_permissions(caster.link.id(), OBEY).unwrap();
+    caster.until(|_| accepts(true)).await;
+    let mut found: Vec<_> = list().await.unwrap().into_iter().map(|r| r.name).collect();
+    found.sort();
+    let mut expected = names.clone();
+    expected.sort();
+    assert_eq!(found, expected);
+    for outcome in join_all(names.iter().map(|name| read(name))).await {
+        assert_eq!(outcome.as_ref(), Ok(&header));
+    }
+    for name in ["notes", "../outside", "nothing"] {
+        assert_eq!(read(name).await, Err(ReplayError::NotFound));
+    }
+    // The other way, nothing was allowed.
+    let back = game.core.replays(&caster.link.id().source()).await;
+    assert_eq!(back, Err(ReplayError::UnknownSource));
+
+    game.link.set_permissions(caster.link.id(), SHARE).unwrap();
+    caster.until(|_| accepts(false)).await;
+    assert_eq!(list().await, Err(ReplayError::Refused));
+    game.link
+        .set_permissions(caster.link.id(), NOTHING)
+        .unwrap();
+    let mut answer = list().await;
+    while answer == Err(ReplayError::Refused) {
+        sleep(Duration::from_millis(20)).await;
+        answer = list().await;
+    }
+    assert_eq!(answer, Err(ReplayError::NotConnected));
 }
 
 #[tokio::test]

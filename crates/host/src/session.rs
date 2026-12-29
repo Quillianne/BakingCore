@@ -10,14 +10,15 @@ use std::{
 };
 
 use axum::extract::ws::{Message, WebSocket};
-use bakingcore::{CommandError, Sources, SubscribeOptions, Update, model::SourceId};
+use bakingcore::{CommandError, ReplayError, Sources, SubscribeOptions, Update, model::SourceId};
 use bakingcore_api::rpc::{
     Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
     FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
     GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PageAddress, PageVariants, PcsSuggest,
-    Role, RpcError, ShortcutPressed, ShortcutsChanged, SourcesChanged, StorageKey, StorageKeys,
-    StorageSet, Subscribed, Welcome, code, params,
+    ReplaysHeader, ReplaysList, Role, RpcError, ShortcutPressed, ShortcutsChanged, SourcesChanged,
+    StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code, params,
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use futures_util::{
     SinkExt, StreamExt,
     stream::{SplitSink, SplitStream},
@@ -286,15 +287,22 @@ impl Client {
             return;
         };
 
-        // Calls to other plugins can last, so they do not hold the rest. What
-        // remains is quick and is done in order.
-        if method == "functions.call" {
+        // Calls to other plugins and questions to other PCs can last, so they do
+        // not hold the rest. What remains is quick and is done in order.
+        if matches!(
+            method.as_str(),
+            "functions.call" | "replays.list" | "replays.header"
+        ) {
             let shared = Arc::clone(&self.shared);
             let session = Arc::clone(&self.session);
             self.tasks.spawn(async move {
-                let outcome = match params(packet.params) {
-                    Ok(call) => shared.call(&session.identity, call).await,
-                    Err(error) => Err(error),
+                let caller = &session.identity;
+                let outcome = match method.as_str() {
+                    "functions.call" => match params(packet.params) {
+                        Ok(call) => shared.call(caller, call).await,
+                        Err(error) => Err(error),
+                    },
+                    method => shared.replays(caller, method, packet.params).await,
                 };
                 if let Some(id) = packet.id {
                     let _ = session.outgoing.send(Packet::answer(id, outcome)).await;
@@ -752,6 +760,43 @@ impl Notifier {
 }
 
 impl Shared {
+    /// Tells a plugin about the replays that a game saved on its PC.
+    async fn replays(
+        &self,
+        caller: &Identity,
+        method: &str,
+        input: Value,
+    ) -> Result<Value, RpcError> {
+        if caller.role != Role::Logic {
+            return Err(RpcError::new(
+                code::FORBIDDEN,
+                format!("a {} cannot use `{method}`", role_name(caller.role)),
+            ));
+        }
+        let refused = |error: ReplayError| {
+            let code = match error {
+                ReplayError::Refused => code::FORBIDDEN,
+                ReplayError::UnknownSource | ReplayError::NotConnected => code::NO_GAME,
+                _ => code::UNAVAILABLE,
+            };
+            RpcError::new(code, error.to_string())
+        };
+        let chosen = |source: Option<SourceId>| {
+            source
+                .or_else(|| self.core.active())
+                .ok_or_else(|| RpcError::new(code::NO_GAME, "no game is followed"))
+        };
+        if method == "replays.list" {
+            let ReplaysList { source } = params(input)?;
+            let replays = self.core.replays(&chosen(source)?).await;
+            Ok(to_value(&replays.map_err(refused)?))
+        } else {
+            let ReplaysHeader { source, name } = params(input)?;
+            let header = self.core.replay_header(&chosen(source)?, &name).await;
+            Ok(Value::String(BASE64.encode(header.map_err(refused)?)))
+        }
+    }
+
     /// Calls a function of another plugin, waiting for it to start if needed.
     async fn call(&self, caller: &Identity, call: FunctionCall) -> Result<Value, RpcError> {
         let item = call.item;

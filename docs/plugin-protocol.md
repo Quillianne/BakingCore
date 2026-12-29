@@ -44,6 +44,8 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 | `game.subscribe` | `source?`, `maxRate?`, `raw?` | `{ subscription }` |
 | `sources.subscribe` | | `{ subscription }` |
 | `game.send` | `command`, `source?` | `null` |
+| `replays.list` | `source?` | List of `{ name, savedAt }`, the most recent first |
+| `replays.header` | `name`, `source?` | Beginning of the file, in base64 |
 | `pcs.suggest` | `pcs`: each has `name` and `address` | `null` |
 | `data.publish` | `item`, `value` | `null` |
 | `data.subscribe` | `item`, `for?` | `{ subscription }` |
@@ -65,6 +67,10 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 - `raw` only gives the messages of the game of this PC.
 - `maxRate` is the most states per second: all of them if absent, none if zero.
 - `command` has the format of the game: `{ "Command": "...", "Data": { ... } }`.
+- `replays.list` gives the replays saved on the PC of the game. `name` is the
+  `FileName` that `LoadReplay` takes. `replays.header` gives the size of the header,
+  a checksum, then the header itself: name of the replay, score and goals. Another PC
+  only answers if it accepts commands, and never gives the rest of the file.
 - `timeoutMs` is 10 seconds by default and 60 at most.
 - `for` is the plugin whose [element](plugins.md#extensions) needs this. It must
   extend a point of the caller, and its manifest is checked instead.
@@ -124,7 +130,7 @@ Besides the usual JSON-RPC codes:
 | --- | --- |
 | 1 | This page or plugin is not allowed to do this, or the PC of this game takes no commands from here |
 | 2 | The contract is not in the manifest, or has no such item |
-| 3 | Nobody provides it at the moment |
+| 3 | Nobody provides it at the moment, or this replay cannot be read |
 | 4 | The other plugin did not answer in time |
 | 5 | The value does not match the contract |
 | 6 | The other plugin answered with an error |

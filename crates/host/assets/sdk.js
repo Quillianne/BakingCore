@@ -162,6 +162,19 @@ export class Baking {
             },
         }),
     };
+    /**
+     * The replays saved on the PC of the game, which may not be this one. Another
+     * PC only shows them if it accepts commands. Only for the plugin's process.
+     */
+    replays = {
+        /** The most recent first. */
+        list: async (source) => (await this.request("replays.list", { source })),
+        /**
+         * The beginning of the file, in base64: its size and a checksum, then the
+         * header with the name of the replay, its score and its goals.
+         */
+        header: async (name, source) => (await this.request("replays.header", { name, source })),
+    };
     /** Publishes a value of a contract that this plugin provides. */
     async publish(item, value) {
         await this.request("data.publish", { item, value });

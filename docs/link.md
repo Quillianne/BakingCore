@@ -34,7 +34,7 @@ other. Give both `--share` and `--follow` for both directions.
 | `link list` | Paired PCs, and the networks of this one |
 | `link find` | PCs of the local network that wait for connections |
 | `link set <pc> --share no` | Stop sharing, without undoing the pairing |
-| `link set <pc> --commands yes` | Let a PC pause the game, move the camera, etc. |
+| `link set <pc> --commands yes` | Let a PC pause the game, move the camera, list and open its replays, etc. |
 | `link set <pc> --address <address>` | Reach a PC elsewhere |
 | `link send <pc> pause` | Send a command to the game of another PC |
 | `link forget <pc>` | Undo the pairing |
@@ -77,8 +77,12 @@ cargo run -- link join 127.0.0.1 --data two --follow --websocket-port 5201 --tcp
 - Every event, in order, while the two PCs are connected.
 - The commands for the game, if the PC that runs it accepts them. A replay can only
   be opened by its name, never by a path.
+- To choose one, the list of the saved replays, for a PC whose commands are accepted:
+  the name and the date of each `.replay` file in the folders of the game. The PC can
+  then ask for the header of one of them, which has its title, score, players and
+  goals. It cannot name another folder, and the rest of the file never leaves.
 
-Nothing else does: not the functions, the data or the storage of plugins, not the
+Nothing else does: no other file, not the functions, the data or the storage of plugins, not the
 raw messages of the game, and not the games that a PC follows on others.
 
 ## Security

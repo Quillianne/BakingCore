@@ -240,7 +240,7 @@ export const en = {
       followGame: "Follow its match here",
       shareGame: "Show it the match played here",
       acceptCommands: "Let it control the game here",
-      acceptCommandsText: "Camera, pause and replays. Only allow this for a PC you trust.",
+      acceptCommandsText: "Camera, pause and replays. It sees the list of those saved here. Only allow this for a PC you trust.",
     },
     name: "Name",
     address: "Address",

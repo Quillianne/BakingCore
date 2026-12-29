@@ -23,6 +23,7 @@ mod connection;
 mod engine;
 mod feed;
 pub mod game_config;
+mod replays;
 mod subscription;
 mod tracker;
 
@@ -30,5 +31,6 @@ pub use bakingcore_api::rl as model;
 pub use connection::GameAddress;
 pub use engine::{CommandError, CommandRequest, Core, FollowError};
 pub use feed::Feed;
+pub use replays::{ReplayAnswer, ReplayError, ReplayRequest};
 pub use subscription::{Sources, SubscribeOptions, Subscription, Update};
 pub use tracker::Tracker;

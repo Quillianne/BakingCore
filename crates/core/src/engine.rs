@@ -2,20 +2,24 @@
 
 use std::{
     collections::{BTreeMap, HashSet},
+    path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use bakingcore_api::rpc::SavedReplay;
 use bakingcore_protocol::{Command, Message, RawMessage, command::InvalidCommand};
 use tokio::{
     sync::{mpsc, oneshot, watch},
-    task::JoinHandle,
+    task::{JoinHandle, spawn_blocking},
+    time::timeout,
 };
 
 use crate::{
     connection::{GameAddress, Link, LinkError},
     feed::Feed,
     model::{GameState, SourceId, SourceInfo},
+    replays::{self, ReplayAnswer, ReplayError, ReplayRequest},
     subscription::{Mailbox, SubscribeOptions, Subscription, Update},
     tracker::Tracker,
 };
@@ -24,6 +28,8 @@ use crate::{
 const FIRST_RETRY: Duration = Duration::from_millis(500);
 const LAST_RETRY: Duration = Duration::from_secs(3);
 pub(crate) const COMMAND_QUEUE: usize = 32;
+/// Another PC may have a slow disk, or a slow connection.
+const REPLAY_PATIENCE: Duration = Duration::from_secs(20);
 
 /// The running core. Cheap to clone; everything stops with the last clone.
 #[derive(Clone, Default)]
@@ -43,6 +49,8 @@ pub(crate) struct Shared {
     mailboxes: Vec<Weak<Mailbox>>,
     /// What [`Core::sources`] says, for those who wait for a change.
     listed: watch::Sender<Vec<SourceInfo>>,
+    /// Where the game of this PC saves its replays, if not in the usual folders.
+    replay_folders: Option<Vec<PathBuf>>,
 }
 
 struct Game {
@@ -51,6 +59,8 @@ struct Game {
     state: Arc<GameState>,
     /// Present while connected.
     commands: Option<mpsc::Sender<CommandRequest>>,
+    /// For a game that a [`Feed`] describes, while connected.
+    replays: Option<mpsc::Sender<ReplayRequest>>,
     /// Absent for a game that a [`Feed`] describes.
     task: Option<JoinHandle<()>>,
 }
@@ -122,6 +132,7 @@ impl Core {
             name: String::new(),
             state: Arc::default(),
             commands: None,
+            replays: None,
             task: Some(tokio::spawn(follower.run(address))),
         };
         shared.add(source, game);
@@ -139,6 +150,7 @@ impl Core {
             name: name.into(),
             state: Arc::default(),
             commands: None,
+            replays: None,
             task: None,
         };
         shared.add(source.clone(), game);
@@ -238,6 +250,67 @@ impl Core {
             .map_err(|_| CommandError::NotConnected)?;
         outcome.await.map_err(|_| CommandError::NotConnected)?
     }
+
+    /// Looks for the replays of this PC in these folders rather than in those
+    /// of the game.
+    pub fn set_replay_folders(&self, folders: Vec<PathBuf>) {
+        self.inner.lock().replay_folders = Some(folders);
+    }
+
+    /// The replays that a game saved on its PC, the most recent first.
+    pub async fn replays(&self, source: &SourceId) -> Result<Vec<SavedReplay>, ReplayError> {
+        if *source == SourceId::local() {
+            return self.read(replays::list).await;
+        }
+        self.ask(source, ReplayRequest::List).await
+    }
+
+    /// The beginning of one of these replays, up to the end of its header. It
+    /// has the name of the replay, its score and its goals.
+    pub async fn replay_header(
+        &self,
+        source: &SourceId,
+        name: &str,
+    ) -> Result<Vec<u8>, ReplayError> {
+        let name = name.to_owned();
+        if *source == SourceId::local() {
+            return self
+                .read(move |folders| replays::header(folders, &name))
+                .await?;
+        }
+        self.ask(source, |answer| ReplayRequest::Header { name, answer })
+            .await
+    }
+
+    /// The disk may be slow, which must not hold up everyone else.
+    async fn read<T: Send + 'static>(
+        &self,
+        action: impl FnOnce(&[PathBuf]) -> T + Send + 'static,
+    ) -> Result<T, ReplayError> {
+        let folders = self.inner.lock().replay_folders.clone();
+        spawn_blocking(move || action(&folders.unwrap_or_else(replays::game_folders)))
+            .await
+            .map_err(|_| ReplayError::Unreadable)
+    }
+
+    async fn ask<T>(
+        &self,
+        source: &SourceId,
+        request: impl FnOnce(ReplayAnswer<T>) -> ReplayRequest,
+    ) -> Result<T, ReplayError> {
+        let requests = {
+            let shared = self.inner.lock();
+            let game = shared.games.get(source).ok_or(ReplayError::UnknownSource)?;
+            game.replays.clone().ok_or(ReplayError::NotConnected)?
+        };
+        let (answer, outcome) = oneshot::channel();
+        let asking = async {
+            requests.send(request(ReplayAnswer(answer))).await.ok()?;
+            outcome.await.ok()
+        };
+        let outcome = timeout(REPLAY_PATIENCE, asking).await.ok().flatten();
+        outcome.unwrap_or(Err(ReplayError::NotConnected))
+    }
 }
 
 impl Inner {
@@ -331,6 +404,16 @@ impl Shared {
     ) {
         if let Some(game) = self.games.get_mut(source) {
             game.commands = commands;
+        }
+    }
+
+    pub(crate) fn set_replays(
+        &mut self,
+        source: &SourceId,
+        replays: Option<mpsc::Sender<ReplayRequest>>,
+    ) {
+        if let Some(game) = self.games.get_mut(source) {
+            game.replays = replays;
         }
     }
 
