@@ -187,7 +187,7 @@ impl From<Use> for UseShape {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Extension {
-    /// Such as `baking.overlay@1/elements`.
+    /// Such as `baking.overlay-editor@1/elements`.
     pub point: ItemId,
     /// Its shape is set by the contract.
     pub entry: Value,
@@ -324,7 +324,7 @@ mod tests {
             "pages": { "main": { "kind": "scene", "title": "Main", "file": "main.html" } },
             "provides": ["contracts/session.json"],
             "uses": { "a.b": "1.2", "c.d": { "version": "2.0", "optional": true } },
-            "extends": [{ "point": "baking.overlay@1/elements", "entry": { "id": "x" } }],
+            "extends": [{ "point": "baking.overlay-editor@1/elements", "entry": { "id": "x" } }],
             "files": ["sounds"],
             "compiled": { "vendor/sdk.tgz": "Not on npm yet" }
         }))

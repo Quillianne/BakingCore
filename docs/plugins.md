@@ -357,10 +357,10 @@ the editor optional, so that the scene works without it:
 
 ```json
 "pages": { "main": { "kind": "scene", "title": "Scoreboard", "file": "main.html" } },
-"uses": { "baking.overlay": { "version": "1.0", "optional": true } },
+"uses": { "baking.overlay-editor": { "version": "1.0", "optional": true } },
 "extends": [
   {
-    "point": "baking.overlay@1/elements",
+    "point": "baking.overlay-editor@1/elements",
     "entry": {
       "id": "score",
       "title": "Score",
