@@ -10,8 +10,7 @@ use anyhow::{Context, ensure};
 use bakingcore_api::names::Name;
 use clap::Args;
 
-/// The files of `template`, and the sources of the SDK that this version of the
-/// tool was built with.
+/// The files of `template`.
 macro_rules! template {
     ($($path:literal),* $(,)?) => {
         &[$(($path, include_str!(concat!("../../../template/", $path)))),*]
@@ -33,21 +32,6 @@ const FILES: &[(&str, &str)] = template![
     "tsconfig.json",
 ];
 const LICENSE: &str = include_str!("../../../template/LICENSE");
-const SDK: [(&str, &str); 4] = [
-    (
-        "package.json",
-        include_str!("../../../template/sdk-package.json"),
-    ),
-    ("LICENSE", include_str!("../../../sdk/typescript/LICENSE")),
-    (
-        "src/index.ts",
-        include_str!("../../../sdk/typescript/src/index.ts"),
-    ),
-    (
-        "src/rl.ts",
-        include_str!("../../../sdk/typescript/src/rl.ts"),
-    ),
-];
 
 #[derive(Args)]
 pub struct Create {
@@ -120,9 +104,6 @@ pub fn run(arguments: Create) -> anyhow::Result<()> {
             fill(path, text)
         };
         write(&folder.join(path), &text)?;
-    }
-    for (path, text) in SDK {
-        write(&folder.join("vendor/bakingcore-sdk").join(path), text)?;
     }
     if license == "MIT" {
         write(&folder.join("LICENSE"), &fill("LICENSE", LICENSE))?;
