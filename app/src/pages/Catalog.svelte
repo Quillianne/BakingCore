@@ -103,12 +103,6 @@
     margin-right: 10px;
   }
 
-  h2 {
-    font: inherit;
-    font-weight: 600;
-    text-transform: none;
-  }
-
   h2 + p {
     font-size: 12.5px;
   }

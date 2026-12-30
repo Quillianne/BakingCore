@@ -28,12 +28,6 @@
     min-width: 0;
   }
 
-  h2 {
-    font: inherit;
-    font-weight: 600;
-    text-transform: none;
-  }
-
   p {
     font-size: 13px;
   }

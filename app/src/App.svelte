@@ -2,7 +2,7 @@
   import AccountProposal from "./components/AccountProposal.svelte";
   import Notice from "./components/Notice.svelte";
   import PluginProposal from "./components/PluginProposal.svelte";
-  import Sidebar from "./components/Sidebar.svelte";
+  import TopBar from "./components/TopBar.svelte";
   import { api } from "./lib/api";
   import { app } from "./lib/app.svelte";
   import Catalog from "./pages/Catalog.svelte";
@@ -39,7 +39,7 @@
 </script>
 
 <div class="layout">
-  <Sidebar />
+  <TopBar />
   <main>
     {#if app.ready}
       <Panels />
@@ -92,7 +92,8 @@
 <style>
   .layout {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     height: 100%;
   }
 
@@ -116,12 +117,13 @@
     margin-inline: var(--side-gap);
   }
 
-  /* A page whose title is only read aloud starts with a field of colour. */
-  .page:has(> :global(.unseen:first-child)) {
-    padding-top: 0;
+  /* Its two columns scroll on their own. */
+  .page:has(> :global(.columns)) {
+    height: 100%;
+    padding: 0;
   }
 
-  .page > :global(.band) {
+  .page > :global(:is(.band, .columns)) {
     margin-inline: 0;
   }
 

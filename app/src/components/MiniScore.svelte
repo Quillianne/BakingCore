@@ -18,9 +18,9 @@
 <style>
   .mini {
     display: grid;
-    grid-template-columns: 38px 1fr 38px;
-    height: 34px;
-    font: 400 17px/34px var(--title);
+    grid-template-columns: 36px 1fr 36px;
+    height: 28px;
+    font: 400 16px/28px var(--title);
     text-align: center;
   }
 

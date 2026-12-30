@@ -83,12 +83,6 @@
     cursor: pointer;
   }
 
-  h2 {
-    font: inherit;
-    font-weight: 600;
-    text-transform: none;
-  }
-
   .open span {
     font-size: 12.5px;
   }
