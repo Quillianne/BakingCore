@@ -5,6 +5,7 @@
 
 use std::{env, fs, path::Path};
 
+use bakingcore_host::presentation::{Readme, TextBlock, TextSpan};
 use ts_rs::{Config, TS};
 
 use crate::{
@@ -54,6 +55,9 @@ fn the_interface_has_the_same_types() {
         AccountView,
         AccountProposalView,
         OfferView,
+        Readme,
+        TextBlock,
+        TextSpan,
         PlanView,
         StepView,
         ChosenView,

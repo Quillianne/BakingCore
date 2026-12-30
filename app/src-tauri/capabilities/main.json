@@ -22,6 +22,8 @@
     "allow-plan-plugin",
     "allow-install-plugin",
     "allow-refresh-catalog",
+    "allow-plugin-readme",
+    "allow-open-link",
     "allow-answer-account",
     "allow-decide-account",
     "allow-open-source",

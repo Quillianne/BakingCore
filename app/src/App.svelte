@@ -8,6 +8,7 @@
   import Catalog from "./pages/Catalog.svelte";
   import Journal from "./pages/Journal.svelte";
   import Match from "./pages/Match.svelte";
+  import Offer from "./pages/Offer.svelte";
   import Overlays from "./pages/Overlays.svelte";
   import Panels from "./pages/Panels.svelte";
   import Pcs from "./pages/Pcs.svelte";
@@ -23,6 +24,7 @@
     app.settings.theme === "system" ? (isSystemLight ? "light" : "dark") : app.settings.theme,
   );
   const plugin = $derived(app.view.name === "plugin" ? app.plugin(app.view.plugin) : undefined);
+  const offer = $derived(app.view.name === "offer" ? app.offer(app.view.plugin) : undefined);
 
   void app.attempt(() => app.start());
 
@@ -61,7 +63,9 @@
                 <Plugin {plugin} />
               {:else if app.view.name === "plugins" || app.view.name === "plugin"}
                 <Plugins />
-              {:else if app.view.name === "catalog"}
+              {:else if offer}
+                <Offer {offer} />
+              {:else if app.view.name === "catalog" || app.view.name === "offer"}
                 <Catalog />
               {:else if app.view.name === "overlays"}
                 <Overlays />

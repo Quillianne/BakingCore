@@ -23,7 +23,7 @@
         current.name === "panel" && current.plugin === view.plugin && current.page === view.page
       );
     }
-    const isPlugins = current.name === "plugin" || current.name === "catalog";
+    const isPlugins = ["plugin", "catalog", "offer"].includes(current.name);
     return current.name === view.name || (isPlugins && view.name === "plugins");
   }
 </script>

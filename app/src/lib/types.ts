@@ -175,7 +175,28 @@ export type OfferView = { details: PluginDetails,
 /**
  * Where its source code is.
  */
-repository: string, };
+repository: string, 
+/**
+ * Of all its versions, updates included. Absent if it is not known.
+ */
+downloads: number | null, };
+
+/**
+ * A README, ready to be shown.
+ */
+export type Readme = { blocks: Array<TextBlock>, 
+/**
+ * By the name that the text gives them, as `data:` addresses.
+ */
+pictures: { [key in string]: string }, };
+
+export type TextBlock = { "type": "heading", level: number, content: Array<TextSpan>, } | { "type": "paragraph", content: Array<TextSpan>, } | { "type": "code", text: string, } | { "type": "quote", blocks: Array<TextBlock>, } | { "type": "list", 
+/**
+ * The first number, if the items have one.
+ */
+start: number | null, items: Array<Array<TextBlock>>, } | { "type": "table", head: Array<Array<TextSpan>>, rows: Array<Array<Array<TextSpan>>>, } | { "type": "rule" };
+
+export type TextSpan = { "type": "text", text: string, } | { "type": "code", text: string, } | { "type": "strong", content: Array<TextSpan>, } | { "type": "emphasis", content: Array<TextSpan>, } | { "type": "struck", content: Array<TextSpan>, } | { "type": "link", address: string, content: Array<TextSpan>, } | { "type": "picture", name: string, text: string, } | { "type": "lineBreak" };
 
 /**
  * What installing or updating a plugin will do.

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Empty from "../components/Empty.svelte";
-  import InstallOffer from "../components/InstallOffer.svelte";
+  import OfferAction from "../components/OfferAction.svelte";
   import PluginTabs from "../components/PluginTabs.svelte";
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
@@ -52,36 +52,26 @@
 {:else if offers}
   <p class="soft">{t.intro}</p>
   <input type="text" placeholder={t.search} aria-label={t.search} bind:value={search} />
-  {#each found as { details, repository } (details.id)}
-    {const installed = $derived(app.plugin(details.id))}
+  {#each found as offer (offer.details.id)}
+    {const { details, downloads } = $derived(offer)}
     <article class="card">
       <div class="text">
         <h2>{details.name}</h2>
-        <p class="soft">{app.t.plugins.by(details.author)} · {details.version}</p>
+        <p class="soft">
+          {app.t.plugins.by(details.author)} · {details.version}
+          {#if downloads !== null}
+            · <span title={t.downloadsHint}>{t.downloads(downloads)}</span>
+          {/if}
+        </p>
         {#if details.description}<p>{details.description}</p>{/if}
       </div>
-      {#if repository.startsWith("https://")}
-        <button
-          class="button quiet"
-          onclick={() => app.attempt(() => api.openSource(details.id))}
-        >
-          {t.source}
-        </button>
-      {/if}
-      {#if !installed}
-        <InstallOffer plugin={details.id} text={app.t.install.confirm} main />
-      {:else if installed.update}
-        <InstallOffer plugin={details.id} text={app.t.install.confirmUpdate} main />
-      {:else if installed.reviewed}
-        <button
-          class="button"
-          onclick={() => app.open({ name: "plugin", plugin: details.id })}
-        >
-          {t.see}
-        </button>
-      {:else}
-        <InstallOffer plugin={details.id} text={t.useReviewed} />
-      {/if}
+      <button
+        class="button quiet"
+        onclick={() => app.open({ name: "offer", plugin: details.id })}
+      >
+        {t.more}
+      </button>
+      <OfferAction {offer} />
     </article>
   {:else}
     <p class="soft">{search.trim() ? t.nothingFound : t.empty}</p>
