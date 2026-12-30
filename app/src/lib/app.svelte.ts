@@ -164,6 +164,15 @@ class App {
   readonly panels = $derived(this.#pages("panel"));
   /** Those of the menu. The page of the overlays leads to the others. */
   readonly tools = $derived(this.panels.filter((panel) => !isOnlyEditor(panel)));
+  /** An editor is a part of the overlays, since the menu does not have it. */
+  readonly inEditor = $derived.by(() => {
+    const { view } = this;
+    if (view.name !== "panel") return false;
+    const panel = this.panels.find(
+      ({ plugin, page }) => plugin.details.id === view.plugin && page.name === view.page,
+    );
+    return panel !== undefined && isOnlyEditor(panel);
+  });
   readonly scenes = $derived(this.plugins.filter(isActive).flatMap(scenesOf));
   /** The scenes that wait for the user to make something of them. */
   readonly emptyScenes = $derived(

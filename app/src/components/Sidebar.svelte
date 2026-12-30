@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, isOnlyEditor, LOCAL, type View } from "../lib/app.svelte";
+  import { app, LOCAL, type View } from "../lib/app.svelte";
   import Icon from "./Icon.svelte";
   import PcBadge from "./PcBadge.svelte";
   import Logo from "./Logo.svelte";
@@ -23,13 +23,7 @@
         current.name === "panel" && current.plugin === view.plugin && current.page === view.page
       );
     }
-    if (current.name === "panel") {
-      // An editor is a part of the overlays, since the menu does not have it.
-      const panel = app.panels.find(
-        ({ plugin, page }) => plugin.details.id === current.plugin && page.name === current.page,
-      );
-      return view.name === "overlays" && panel !== undefined && isOnlyEditor(panel);
-    }
+    if (current.name === "panel") return view.name === "overlays" && app.inEditor;
     const isPlugins = ["plugin", "catalog", "offer"].includes(current.name);
     return current.name === view.name || (isPlugins && view.name === "plugins");
   }
