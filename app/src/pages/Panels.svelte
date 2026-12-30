@@ -1,7 +1,9 @@
 <script lang="ts">
   import Empty from "../components/Empty.svelte";
   import { api } from "../lib/api";
-  import { app, type SceneToEdit, type Text, type View } from "../lib/app.svelte";
+  import { app, type Text, type View } from "../lib/app.svelte";
+
+  type PanelView = Extract<View, { name: "panel" }>;
 
   interface Opened {
     key: string;
@@ -11,7 +13,7 @@
 
   /** Panels stay open behind the others, so that no work is lost. */
   let opened = $state.raw<Opened[]>([]);
-  /** The last view that asked for a scene, so that it is opened only once. */
+  /** The last view that asked for a scene, or for a new one, so that it is opened only once. */
   let answered: View | undefined;
 
   const wanted = $derived(app.view.name === "panel" ? app.view : null);
@@ -21,28 +23,29 @@
   );
 
   /**
-   * Tells the page which language the user chose, and which scene to edit. The
-   * theme follows by itself.
+   * Tells the page which language the user chose, and which scene to edit
+   * or to make. The theme follows by itself.
    */
-  async function address(plugin: string, page: string, edit?: SceneToEdit): Promise<string> {
+  async function address({ plugin, page, edit, create }: PanelView): Promise<string> {
     const url = new URL(await api.panelUrl(plugin, page));
     url.searchParams.set("language", app.locale);
     if (edit) {
       url.searchParams.set("edit", edit.page);
       if (edit.variant !== null) url.searchParams.set("variant", edit.variant);
     }
+    if (create) url.searchParams.set("create", create);
     return url.href;
   }
 
   $effect(() => {
     let kept = opened.filter(({ key }) => available.has(key));
     const panel = current ? available.get(current) : undefined;
-    const edit = wanted && wanted !== answered ? wanted.edit : undefined;
+    const asks = wanted !== answered && Boolean(wanted?.edit || wanted?.create);
     // The page only reads its address when it loads.
-    if (panel && edit) kept = kept.filter(({ key }) => key !== current);
+    if (panel && asks) kept = kept.filter(({ key }) => key !== current);
     if (wanted && current && panel && !kept.some(({ key }) => key === current)) {
       answered = wanted;
-      const url = address(panel.plugin.details.id, panel.page.name, edit);
+      const url = address(asks ? wanted : { ...wanted, edit: undefined, create: undefined });
       kept.push({ key: current, title: panel.page.title, url });
     }
     const same = kept.length === opened.length && kept.every((one, i) => one === opened[i]);

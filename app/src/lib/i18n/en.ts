@@ -248,6 +248,7 @@ export const en = {
     from: (plugin: string) => `From ${plugin}`,
     nothingMade: (plugin: string) => `You have not made any with ${plugin} yet.`,
     make: "Make an overlay",
+    makeWith: (plugin: string) => `Make one with ${plugin}`,
   },
   pcs: {
     title: "Other PCs",

@@ -248,6 +248,7 @@ export const fr: Texts = {
     from: (plugin) => `Fourni par ${plugin}`,
     nothingMade: (plugin) => `Tu n’en as pas encore créé avec ${plugin}.`,
     make: "Créer un overlay",
+    makeWith: (plugin) => `Créer avec ${plugin}`,
   },
   pcs: {
     title: "Autres PC",

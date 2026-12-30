@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, LOCAL, type View } from "../lib/app.svelte";
+  import { app, isOnlyEditor, LOCAL, type View } from "../lib/app.svelte";
   import Icon from "./Icon.svelte";
   import PcBadge from "./PcBadge.svelte";
   import Logo from "./Logo.svelte";
@@ -23,6 +23,13 @@
         current.name === "panel" && current.plugin === view.plugin && current.page === view.page
       );
     }
+    if (current.name === "panel") {
+      // An editor is a part of the overlays, since the menu does not have it.
+      const panel = app.panels.find(
+        ({ plugin, page }) => plugin.details.id === current.plugin && page.name === current.page,
+      );
+      return view.name === "overlays" && panel !== undefined && isOnlyEditor(panel);
+    }
     const isPlugins = current.name === "plugin" || current.name === "catalog";
     return current.name === view.name || (isPlugins && view.name === "plugins");
   }
@@ -41,14 +48,14 @@
 <nav>
   <div class="brand"><Logo />BakingCore</div>
 
-  {#each ["match", "plugins", "overlays", "pcs"] as const as name (name)}
+  {#each ["match", "overlays", "pcs"] as const as name (name)}
     {@render link({ name }, name, t.nav[name])}
   {/each}
 
   <div class="tools">
-    {#if app.panels.length > 0}
+    {#if app.tools.length > 0}
       <p class="soft">{t.nav.panels}</p>
-      {#each app.panels as { plugin, page } (`${plugin.details.id}/${page.name}`)}
+      {#each app.tools as { plugin, page } (`${plugin.details.id}/${page.name}`)}
         {@render link(
           { name: "panel", plugin: plugin.details.id, page: page.name },
           "panel",
@@ -63,7 +70,7 @@
       <Icon name="update" /><span>{t.update.ready}</span>
     </button>
   {/if}
-  {#each ["journal", "settings"] as const as name (name)}
+  {#each ["plugins", "journal", "settings"] as const as name (name)}
     {@render link({ name }, name, t.nav[name])}
   {/each}
 

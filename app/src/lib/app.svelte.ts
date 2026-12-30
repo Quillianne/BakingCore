@@ -26,9 +26,9 @@ import type {
 export type View =
   | { name: "match" | "plugins" | "catalog" | "overlays" | "pcs" | "journal" | "settings" }
   | { name: "plugin"; plugin: string }
-  | { name: "panel"; plugin: string; page: string; edit?: SceneToEdit };
+  | { name: "panel"; plugin: string; page: string; edit?: SceneToEdit; create?: string };
 
-/** The scene that a panel should open. */
+/** The scene that a panel should open. A view has `create` instead for a new one: the page it is made with. */
 export interface SceneToEdit {
   page: string;
   variant: string | null;
@@ -159,10 +159,18 @@ class App {
   readonly hasOtherPcs = $derived(this.sources.some(({ id }) => id !== LOCAL));
 
   readonly panels = $derived(this.#pages("panel"));
+  /** Those of the menu. The page of the overlays leads to the others. */
+  readonly tools = $derived(this.panels.filter((panel) => !isOnlyEditor(panel)));
   readonly scenes = $derived(this.plugins.filter(isActive).flatMap(scenesOf));
   /** The scenes that wait for the user to make something of them. */
   readonly emptyScenes = $derived(
     this.#pages("scene").filter(({ page }) => page.onlyVariants && page.variants.length === 0),
+  );
+  /** The pages with which the user can make another scene. */
+  readonly makers = $derived(
+    this.#pages("scene").filter(
+      ({ page }) => page.onlyVariants && page.editor !== null && page.variants.length > 0,
+    ),
   );
   /** The scene shown above the game, if it can be. */
   readonly sceneInGame = $derived.by(() => {
@@ -440,6 +448,12 @@ class App {
 
 export function isActive(plugin: PluginView): boolean {
   return !["disabled", "missing", "conflict", "wrongSystem"].includes(plugin.status.type);
+}
+
+/** Whether a panel does nothing but edit the scenes that the user makes. */
+export function isOnlyEditor({ plugin, page }: PageOfPlugin): boolean {
+  const edited = plugin.details.pages.filter(({ editor }) => editor === page.name);
+  return edited.length > 0 && edited.every(({ onlyVariants }) => onlyVariants);
 }
 
 export function scenesOf(plugin: PluginView): Scene[] {

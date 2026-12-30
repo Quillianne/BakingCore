@@ -102,7 +102,15 @@ test("offers to make a scene rather than an empty one", async () => {
   assert.match(text, /Made scene/);
   assert.doesNotMatch(text, /En jeu|Copier/);
   await app.click(".scene button", "Créer un overlay");
-  await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
+  const address = () => app.run(`return document.querySelector("iframe:not([hidden])")?.src ?? ""`);
+  await until(async () => (await address()).includes("create=made"));
+
+  // It belongs to the overlays, so the menu does not have it.
+  const menu = await app.run(`return document.querySelector(".tools").textContent`);
+  assert.match(menu, /Panneau de test/);
+  assert.doesNotMatch(menu, /Probe editor/);
+  const current = `return document.querySelector("nav [aria-current]")?.textContent.trim()`;
+  assert.equal(await app.run(current), "Overlays");
 });
 
 test("opens the page that edits a scene", async () => {
