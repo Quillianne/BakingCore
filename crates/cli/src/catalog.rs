@@ -23,7 +23,8 @@ use bakingcore_api::{
 };
 use bakingcore_catalog::{
     archive::{Archive, EXTENSION},
-    index::{Entry, Index, Origin, Provided, Release, Revocation},
+    index::{Entry, Index, Origin, PackageFile, Provided, Release, Revocation},
+    presentation::{self, Presentation},
     signature::{SecretKey, sign, verify},
 };
 use bakingcore_host::{Catalog, CatalogSource};
@@ -205,7 +206,9 @@ impl Folder {
                     .plugins
                     .get(id)
                     .and_then(|entry| entry.releases.last());
-                last.is_none_or(|release| release.commit != reviewed.commit)
+                last.is_none_or(|release| {
+                    release.commit != reviewed.commit || release.presentation.is_none()
+                })
             })
             .collect()
     }
@@ -259,6 +262,7 @@ impl Published {
         let source = CatalogSource {
             location,
             keys: folder.keys.clone(),
+            downloads: None,
         };
         let catalog = Catalog::open(Some(source), cache.path())?;
         catalog.refresh().await.context("the published index")?;
@@ -307,6 +311,14 @@ async fn build(arguments: &Build) -> anyhow::Result<()> {
         .get(id)
         .with_context(|| format!("the catalogue has no plugin {id}"))?;
 
+    let last = published.last(id);
+    // The package is already there, and only what presents it is missing.
+    let packed = last.is_some_and(|last| last.commit == reviewed.commit);
+    if packed && arguments.only_programs {
+        println!("{id} is already published");
+        return Ok(());
+    }
+
     let sources = tempfile::tempdir()?;
     get_code(reviewed, sources.path())?;
     let plugin = match &reviewed.folder {
@@ -329,7 +341,21 @@ async fn build(arguments: &Build) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let last = published.last(id);
+    // Before the build, which could change it.
+    let (presentation, notes) = Presentation::from_folder(&plugin);
+    let presented = arguments
+        .output
+        .join(format!("{id}.{}", presentation::EXTENSION));
+    fs::create_dir_all(&arguments.output)?;
+    if packed {
+        for note in notes {
+            println!("Note: {note}");
+        }
+        fs::write(&presented, presentation.to_bytes()?)?;
+        println!("{}", presented.display());
+        return Ok(());
+    }
+
     let previous = match (last, &published.catalog) {
         (Some(release), Some(catalog)) => Some(catalog.download(id, release).await?),
         _ => None,
@@ -342,7 +368,9 @@ async fn build(arguments: &Build) -> anyhow::Result<()> {
         file.write_all(text.as_bytes())?;
     }
     let archive = make(&plugin, true, previous.as_ref().map(|p| p.archive())).await?;
-    fs::create_dir_all(&arguments.output)?;
+    if !arguments.only_programs {
+        fs::write(&presented, presentation.to_bytes()?)?;
+    }
     let output = arguments.output.join(format!("{id}.{EXTENSION}"));
     fs::write(&output, to_bytes(&archive)?)?;
     println!("{}", output.display());
@@ -463,6 +491,20 @@ async fn publish(arguments: &Publish) -> anyhow::Result<()> {
     let output = &arguments.output;
     fs::create_dir_all(output.join("packages"))?;
     for (id, reviewed) in folder.pending(&published.index) {
+        let releases = index.plugins.get_mut(id).map(|entry| &mut entry.releases);
+        if let Some(last) = releases.and_then(|releases| releases.last_mut())
+            && last.commit == reviewed.commit
+        {
+            let name = format!("{id}-{}", last.version);
+            let (file, bytes) = present(id, &name, &last.package.url, &arguments.packages)?;
+            fs::write(
+                output.join(format!("packages/{name}.{}", presentation::EXTENSION)),
+                bytes,
+            )?;
+            last.presentation = Some(file);
+            println!("{id} {}, its presentation only", last.version);
+            continue;
+        }
         let archive = join(id, &arguments.packages)?;
         let last = published.last(id);
         let version = &archive.manifest.version;
@@ -487,7 +529,13 @@ async fn publish(arguments: &Publish) -> anyhow::Result<()> {
             published: now,
             url,
         };
-        let release = Release::new(&archive, &bytes, contracts.collect(), origin);
+        let (file, bytes_shown) = present(id, &name, &origin.url, &arguments.packages)?;
+        fs::write(
+            output.join(format!("packages/{name}.{}", presentation::EXTENSION)),
+            bytes_shown,
+        )?;
+        let mut release = Release::new(&archive, &bytes, contracts.collect(), origin);
+        release.presentation = Some(file);
         println!("{id} {version}");
         let entry = index.plugins.entry(id.clone()).or_insert_with(|| Entry {
             repository: String::new(),
@@ -518,6 +566,30 @@ async fn publish(arguments: &Publish) -> anyhow::Result<()> {
     fs::write(output.join("index.json"), text)?;
     println!("Index number {}", index.number);
     Ok(())
+}
+
+/// What presents a plugin, and its place in the index, next to its package.
+fn present(
+    id: &Name,
+    name: &str,
+    package: &str,
+    folders: &[PathBuf],
+) -> anyhow::Result<(PackageFile, Vec<u8>)> {
+    let extension = presentation::EXTENSION;
+    let path = folders
+        .iter()
+        .map(|folder| folder.join(format!("{id}.{extension}")))
+        .find(|path| path.is_file())
+        .with_context(|| format!("the presentation of {id} is missing"))?;
+    // The machine that made it ran the code of plugins.
+    let presentation =
+        Presentation::from_bytes(&fs::read(&path)?).with_context(|| path.display().to_string())?;
+    let bytes = presentation.to_bytes()?;
+    let folder = package
+        .strip_suffix(&format!("{name}.{EXTENSION}"))
+        .with_context(|| format!("the address of a package ends with `{name}.{EXTENSION}`"))?;
+    let url = format!("{folder}{name}.{extension}");
+    Ok((PackageFile::new(url, &bytes), bytes))
 }
 
 /// The package of a plugin, with its programs for each system.
