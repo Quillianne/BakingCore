@@ -183,16 +183,17 @@ impl Host {
             .map_err(port_error)?;
         let port = listener.local_addr().map_err(port_error)?.port();
 
-        let shared = Arc::new(Shared::new(
+        let mut shared = Shared::new(
             core,
             registry,
             Catalog::open(options.catalog, &options.data_folder)?,
             Secrets::new(options.key_store),
-            options.simulated_accounts,
             options.data_folder,
             options.node,
             port,
-        ));
+        );
+        shared.simulated_accounts = options.simulated_accounts;
+        let shared = Arc::new(shared);
         let router = server::router(Arc::clone(&shared));
         let server = tokio::spawn(async move {
             if let Err(error) = axum::serve(listener, router).await {
