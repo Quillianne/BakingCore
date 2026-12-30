@@ -58,7 +58,7 @@
   {#if app.inEditor}
     <div class="bar">
       <button class="button quiet" onclick={() => app.open({ name: "overlays" })}>
-        <Icon name="back" size={16} />{app.t.nav.overlays}
+        <Icon name="back" size={14} />{app.t.nav.overlays}
       </button>
     </div>
   {/if}
@@ -104,7 +104,7 @@
 
   .bar {
     flex: none;
-    padding: 4px 8px;
+    padding: 3px 8px;
     border-bottom: 1px solid var(--line);
   }
 
@@ -127,6 +127,6 @@
   }
 
   .missing {
-    padding: 28px 32px;
+    padding: 20px var(--side-gap);
   }
 </style>

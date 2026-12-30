@@ -12,11 +12,9 @@
     app.attempt(() => api.setPluginShortcut(plugin.details.id, name, keys));
 </script>
 
-<section class="card stack">
-  <div>
-    <h2>{t.title}</h2>
-    <p class="soft">{t.text}</p>
-  </div>
+<section class="card part">
+  <h2>{t.title}</h2>
+  <p class="soft">{t.text}</p>
   {#each plugin.shortcuts as { name, title: titles, keys, works } (name)}
     {const title = $derived(app.inLanguage(titles))}
     <div class="shortcut">
@@ -40,7 +38,7 @@
 
 <style>
   p {
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .shortcut {
@@ -62,6 +60,6 @@
   }
 
   .name span {
-    font-size: 13px;
+    font-size: 12.5px;
   }
 </style>

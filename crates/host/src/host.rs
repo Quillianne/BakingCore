@@ -106,6 +106,9 @@ pub enum HostError {
         page: String,
         kind: PageKind,
     },
+    /// What a plugin answered when it could not do something.
+    #[error("{0}")]
+    Plugin(String),
     #[error("the scene `{page}` of {plugin} has no variant `{variant}`")]
     UnknownVariant {
         plugin: Name,
@@ -134,6 +137,8 @@ pub struct PluginInfo {
     /// What the user made of each scene, such as those of an overlay editor.
     /// When a scene is here, its variants are what to offer for OBS.
     pub variants: BTreeMap<String, Vec<Variant>>,
+    /// The scenes whose variants can be deleted, see [`Host::remove_variant`].
+    pub removable: BTreeSet<String>,
     /// The links that the user added to scenes, and the main ones that follow a
     /// game of their own.
     pub links: Vec<SceneLink>,
@@ -254,6 +259,12 @@ impl Host {
                     status: plugin.status.clone(),
                     problems: resolution.problems.get(id).cloned().unwrap_or_default(),
                     variants: variants.remove(id.as_str()).unwrap_or_default(),
+                    removable: state
+                        .removers
+                        .keys()
+                        .filter(|(plugin, _)| plugin == id)
+                        .map(|(_, page)| page.clone())
+                        .collect(),
                     links: links.remove(id.as_str()).unwrap_or_default(),
                     shortcuts: Vec::new(),
                 })
@@ -543,6 +554,7 @@ impl Host {
             state.order.retain(|other| other != plugin);
             state.forget_tokens(plugin);
             state.proposed_accounts.remove(plugin);
+            state.removers.retain(|(other, _), _| other != plugin);
         }
         self.apply().await;
         self.shared
@@ -569,6 +581,18 @@ impl Host {
         variant: Option<&str>,
     ) -> Result<String, HostError> {
         self.shared.scene_url(plugin, page, variant)
+    }
+
+    /// Has a plugin delete a variant, for a scene that is in
+    /// [`PluginInfo::removable`]. Nothing can bring it back.
+    pub async fn remove_variant(
+        &self,
+        plugin: &Name,
+        page: &str,
+        variant: &str,
+    ) -> Result<(), HostError> {
+        let removed = self.shared.remove_variant(plugin, page, variant).await;
+        removed.map_err(|error| HostError::Plugin(error.message))
     }
 
     /// Gives a scene a new address, for when the old one was seen on stream.

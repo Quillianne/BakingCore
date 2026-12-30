@@ -1,21 +1,11 @@
 <script lang="ts">
   import type { Match, Player, Team } from "../../../sdk/typescript/src/rl.ts";
   import { app } from "../lib/app.svelte";
+  import { teamColors } from "../lib/teams";
 
   let { match }: { match: Match } = $props();
 
   const t = $derived(app.t.match);
-  const clock = $derived.by(() => {
-    const seconds = Math.abs(match.clock.seconds);
-    const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    return match.clock.overtime ? `+${time}` : time;
-  });
-  const status = $derived.by(() => {
-    if (match.savedReplay) return match.paused ? t.replayPaused : t.savedReplay;
-    if (match.paused) return t.paused;
-    if (match.phase === "playing" && match.clock.overtime) return t.overtime;
-    return t.phases[match.phase];
-  });
   // Only spectators receive the boost of the players.
   const hasBoost = $derived(match.players.some((player) => "value" in player.car));
 
@@ -26,27 +16,13 @@
   const boost = (player: Player) => ("value" in player.car ? player.car.value.boost : null);
 </script>
 
-<section class="card board">
-  {#each match.teams.slice(0, 2) as team, index (team.number)}
-    <div class={["team", { right: index === 1 }]} style:--team={team.primaryColor}>
-      <span class="mark"></span>
-      <h2>{app.teamName(team.number)}</h2>
-      <output>{team.score}</output>
-    </div>
-  {/each}
-  <div class="clock">
-    <strong>{clock}</strong>
-    <span class="soft">{status}</span>
-  </div>
-</section>
-
 <section class="tables">
   {#each match.teams.slice(0, 2) as team (team.number)}
-    <div class="card" style:--team={team.primaryColor}>
+    <div>
       <table>
         <thead>
           <tr>
-            <th scope="col"><span class="mark"></span>{app.teamName(team.number)}</th>
+            <th scope="col"><span class="mark" style:background={teamColors(team).ground}></span>{app.teamName(team.number)}</th>
             {#if hasBoost}<th scope="col">{t.boost}</th>{/if}
             <th scope="col">{t.points}</th>
             <th scope="col">{t.goals}</th>
@@ -79,81 +55,16 @@
 </section>
 
 <style>
-  .board {
+  .tables {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 24px;
-    padding: 0;
-    overflow: hidden;
-  }
-
-  .team {
-    display: flex;
-    grid-row: 1;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    min-width: 0;
-    padding: 18px 24px;
-  }
-
-  .team.right {
-    grid-column: 3;
-    flex-direction: row-reverse;
-    text-align: right;
-  }
-
-  .team h2 {
-    flex: 1;
-    overflow: hidden;
-    font-size: 24px;
-    text-overflow: ellipsis;
+    gap: 14px;
   }
 
   .mark {
     display: inline-block;
-    width: 10px;
-    height: 10px;
-    margin-right: 8px;
-    border-radius: 3px;
-    background: var(--team);
-  }
-
-  .team .mark {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    border-radius: 4px;
-  }
-
-  output {
-    font: 700 72px/1 var(--title);
-  }
-
-  .clock {
-    display: flex;
-    grid-row: 1;
-    grid-column: 2;
-    flex-direction: column;
-    align-items: center;
-    min-width: 130px;
-  }
-
-  .clock strong {
-    font: 700 44px/1 var(--title);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .tables {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
-    gap: var(--gap);
-  }
-
-  .tables .card {
-    padding: 8px 16px;
+    width: 8px;
+    height: 8px;
+    margin-right: 7px;
   }
 
   table {
@@ -164,13 +75,14 @@
 
   th,
   td {
-    padding: 7px 0 7px 8px;
+    height: 29px;
+    padding: 0 0 0 9px;
     font-weight: 400;
     text-align: right;
   }
 
   th:first-child {
-    width: 40%;
+    width: 36%;
     padding-left: 0;
     text-align: left;
     overflow-wrap: anywhere;
@@ -180,9 +92,15 @@
     font-weight: 600;
   }
 
+  tbody th .soft {
+    font-size: 12px;
+    font-weight: 400;
+  }
+
   thead th {
+    height: 26px;
     color: var(--soft);
-    font-size: 13px;
+    font-size: 12px;
   }
 
   tbody tr {

@@ -24,7 +24,7 @@
   </li>
 {/snippet}
 
-<section class="card stack" id="accounts">
+<section class="card part" id="accounts">
   <h2>{t.title}</h2>
   <p class="soft">{t.intro}</p>
   {#if app.accounts.mine.length > 0}
@@ -49,7 +49,7 @@
 <style>
   ul {
     display: grid;
-    gap: 10px;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -69,11 +69,11 @@
   }
 
   h3 {
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
   }
 
   p.soft {
-    font-size: 14px;
+    font-size: 13px;
   }
 </style>

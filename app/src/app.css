@@ -1,20 +1,32 @@
+/* Flat fields of colour, right angles and tall titles, as in the overlay theme Poster. */
 :root {
   color-scheme: dark;
-  --ground: #181412;
-  --side: #120f0d;
-  --surface: #231d1a;
-  --raised: #2e2723;
-  --current: #2e2723;
-  --line: #3a322d;
-  --text: #f6efe7;
-  --soft: #b9ada1;
+  --ink: #15120f;
+  --paper: #f5efe3;
+  --blue: #3a57f6;
+  --orange: #ff6420;
   --accent: #f2b84b;
-  --accent-strong: #f7c768;
-  --on-accent: #261a05;
+  --accent-strong: #ffcd6b;
+  --on-accent: var(--ink);
+
+  --ground: #1b1714;
+  --side: #110e0c;
+  --surface: #2d2621;
+  --line: #3a322b;
+  --text: var(--paper);
+  --soft: #b3a79b;
+  /* What is chosen, and the first action of a page without a golden one. */
+  --chosen: var(--paper);
+  --on-chosen: var(--ink);
+  --button: var(--surface);
+  --button-hover: #3d342d;
+  /* A switch that is off. */
+  --off: #51463d;
+  --accent-text: var(--accent);
   --good: #7fcf8f;
   --bad: #ff8f7d;
-  --bad-ground: #46211c;
-  --warn-ground: #3a2d14;
+  --bad-ground: #571f17;
+  --warn-ground: #45340f;
   --pc-here: #cfc4b8;
   --pc-1: #c79bff;
   --pc-2: #6fd3c8;
@@ -23,39 +35,41 @@
   --pc-5: #7db8ff;
   --pc-6: #ff9d66;
 
-  --title: "Barlow Condensed", "Arial Narrow", sans-serif;
-  --radius: 12px;
-  --gap: 16px;
+  --title: "Anton", "Arial Narrow", sans-serif;
+  --gap: 12px;
+  --side-gap: 24px;
 
-  font: 400 15px/1.5 "Barlow", system-ui, sans-serif;
+  font: 400 14px/1.4 "Barlow", system-ui, sans-serif;
   color: var(--text);
   background: var(--ground);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --ground: #fbf7f0;
-  --side: #f2eadd;
-  --surface: #ffffff;
-  --raised: #f4ecdf;
-  --current: #ffffff;
-  --line: #e2d6c4;
-  --text: #2a211b;
-  --soft: #6d6055;
-  --accent: #eeb040;
-  --accent-strong: #e2a02a;
-  --on-accent: #261a05;
-  --good: #24733a;
-  --bad: #b3321d;
-  --bad-ground: #fde6e1;
-  --warn-ground: #fdf0d3;
+  --blue: #2946f5;
+  --orange: #ee5512;
+  --ground: #f7f3ea;
+  --side: #ebe3d3;
+  --surface: #e6ddcb;
+  --line: #d9cfbb;
+  --text: var(--ink);
+  --soft: #62574c;
+  --chosen: var(--ink);
+  --on-chosen: var(--paper);
+  --button-hover: #dbd0ba;
+  --off: #a99d88;
+  --accent-text: #7a4f00;
+  --good: #1f6b34;
+  --bad: #a82a16;
+  --bad-ground: #f6cfc6;
+  --warn-ground: #f7dc9f;
   --pc-here: #5f544a;
   --pc-1: #7a3fc4;
-  --pc-2: #0f766b;
-  --pc-3: #b02a66;
-  --pc-4: #4c6b14;
+  --pc-2: #0f665d;
+  --pc-3: #a32460;
+  --pc-4: #465f12;
   --pc-5: #1d5fae;
-  --pc-6: #a8480f;
+  --pc-6: #a0430c;
 }
 
 * {
@@ -87,12 +101,17 @@ p {
   margin: 0;
 }
 
-h1 {
-  font: 700 32px/1.1 var(--title);
+h2 {
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-h2 {
-  font: 600 21px/1.2 var(--title);
+h1,
+.title {
+  font: 400 20px/1.3 var(--title);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
 button,
@@ -102,7 +121,7 @@ select {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }
 
@@ -110,19 +129,20 @@ select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--raised);
-  font-weight: 500;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--button);
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .button:hover:not(:disabled) {
-  border-color: var(--soft);
+  background: var(--button-hover);
 }
 
 .button:disabled {
@@ -131,14 +151,24 @@ select {
 }
 
 .button.main {
-  border-color: transparent;
   background: var(--accent);
   color: var(--on-accent);
-  font-weight: 600;
 }
 
 .button.main:hover:not(:disabled) {
   background: var(--accent-strong);
+}
+
+.button.chosen,
+.button[aria-pressed="true"] {
+  background: var(--chosen);
+  color: var(--on-chosen);
+}
+
+.button.chosen:hover:not(:disabled),
+.button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--chosen);
+  opacity: 0.88;
 }
 
 .button.danger {
@@ -146,37 +176,45 @@ select {
 }
 
 .button.quiet {
-  border-color: transparent;
   background: none;
-  color: var(--soft);
 }
 
 .button.quiet:hover:not(:disabled) {
-  color: var(--text);
+  background: var(--button);
 }
 
 select {
-  min-height: 36px;
-  padding: 0 32px 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  min-height: 30px;
+  max-width: 100%;
+  padding: 0 28px 0 10px;
+  border: 0;
+  border-radius: 0;
   appearance: none;
-  background: var(--raised)
+  background: var(--button)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23998c80' stroke-width='2'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E")
-    no-repeat right 12px center;
+    no-repeat right 9px center;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
 }
 
 input[type="text"] {
   width: 100%;
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 30px;
+  padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--ground);
   color: inherit;
   font: inherit;
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* Only a picture, with a label for those who cannot see it. */
+.button.icon {
+  width: 30px;
+  padding: 0;
 }
 
 .field {
@@ -186,11 +224,139 @@ input[type="text"] {
   font-weight: 500;
 }
 
+/* A part of a page, under a line. */
 .card {
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* Its title on the left, and the rest next to it. */
+.part {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  column-gap: 24px;
+}
+
+.part > * {
+  grid-column: 2;
+}
+
+.part > h2 {
+  grid-row: 1 / span 20;
+  grid-column: 1;
+}
+
+/* Not a gap between rows, which would count those that the title spans for nothing. */
+.part > :nth-child(n + 3) {
+  margin-top: 10px;
+}
+
+/* A field of colour, from one side of the page to the other. */
+.band {
+  --button: var(--ground);
   background: var(--surface);
+}
+
+/* The top of a page: its title, then what can be done there. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.head h1,
+.head .title {
+  flex: 1;
+  min-width: 120px;
+}
+
+/* The menu of the app, and the one above the game. */
+.top {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  height: 44px;
+  background: var(--side);
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  margin-right: 6px;
+  padding: 0 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 400 16px/1 var(--title);
+}
+
+.link {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 11px;
+  border: 0;
+  background: none;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.link.big {
+  font-weight: 600;
+}
+
+.link:hover {
+  background: var(--surface);
+}
+
+.link[aria-current] {
+  background: var(--ground);
+  color: var(--text);
+}
+
+.top :focus-visible,
+aside :focus-visible {
+  outline-offset: -2px;
+}
+
+/* What can be chosen in the column of a page. */
+.item {
+  display: block;
+  width: 100%;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item strong {
+  font-weight: 600;
+}
+
+.item:hover {
+  background: var(--button-hover);
+}
+
+.item[aria-current] {
+  background: var(--chosen);
+  color: var(--on-chosen);
+}
+
+.item[aria-current] .soft {
+  color: inherit;
+  opacity: 0.75;
 }
 
 .soft {
@@ -201,7 +367,7 @@ input[type="text"] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
 
 .stack {
@@ -210,12 +376,40 @@ input[type="text"] {
   gap: var(--gap);
 }
 
+/* Read aloud, but not shown. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 820px) {
+  :root {
+    --side-gap: 16px;
+  }
+
+  .part {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .part > *,
+  .part > h2 {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .part > :nth-child(2) {
+    margin-top: 8px;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .button,
   .link {
     transition:
       background 120ms,
-      border-color 120ms,
       color 120ms;
   }
 }

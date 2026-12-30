@@ -395,6 +395,10 @@ shapes! {
     PageVariants {
         page: String,
         variants: Vec<Variant>,
+        /// A function of a contract that this plugin provides. It deletes the
+        /// variant whose `id` it gets, once the user agreed to it in the app.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remove: Option<ItemId>,
     }
 
     Variant {

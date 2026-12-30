@@ -2,7 +2,7 @@
 
 use bakingcore_api::{
     manifest::PageKind,
-    names::Name,
+    names::{ItemId, Name},
     rpc::{Role, RpcError, Variant, code},
 };
 
@@ -81,8 +81,12 @@ impl Shared {
         plugin: &Name,
         page: &str,
         variants: &[Variant],
+        remove: Option<ItemId>,
     ) -> Result<(), RpcError> {
         self.page_file(plugin, page, PageKind::Scene)?;
+        if let Some(function) = &remove {
+            self.provided_by(plugin, function)?;
+        }
         let invalid = |message| Err(RpcError::new(code::INVALID_PARAMS, message));
         for (index, variant) in variants.iter().enumerate() {
             let id = &variant.id;
@@ -106,6 +110,14 @@ impl Shared {
         self.registry
             .set_variants(plugin, page, variants)
             .map_err(HostError::from)?;
+        {
+            let removers = &mut self.lock().removers;
+            let key = (plugin.clone(), page.to_owned());
+            match remove {
+                Some(function) => removers.insert(key, function),
+                None => removers.remove(&key),
+            };
+        }
         self.close_scenes(plugin, page, |open| {
             let open = open.variant.as_ref();
             open.is_some_and(|open| variants.iter().all(|variant| variant.id != *open))

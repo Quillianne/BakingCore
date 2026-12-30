@@ -2,10 +2,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { cpSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { install, openApp, until } from "./driver.mjs";
+import { dataFolder, install, openApp, until } from "./driver.mjs";
 
 let app;
 
@@ -26,12 +27,8 @@ after(() => app?.close());
 
 test("changes language and theme at once", async () => {
   await app.click("nav > button:last-of-type");
-  await app.run(`
-    for (const [index, value] of [[0, "french"], [1, "dark"]]) {
-      const select = document.querySelectorAll("main select")[index];
-      select.value = value;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    }`);
+  await app.click("main button", "Français");
+  await app.click("main button", "Sombre");
   await until(async () => (await title()) === "Réglages");
   await until(() => app.run(`return matchMedia("(prefers-color-scheme: dark)").matches`));
 });
@@ -88,7 +85,7 @@ test("shows a scene above the screen during a simulated match", async () => {
 
   // The menu stays without a scene, as long as there is a match.
   await app.click("main button", "Masquer");
-  await until(() => app.run(`return !document.querySelector("main strong + p[role=status]")`));
+  await until(() => app.run(`return ![...document.querySelectorAll("main button")].some((button) => button.textContent === "Masquer")`));
   await until(isAt("shown", false));
   await app.click("nav button", "En direct");
   await app.click("main button", "Arrêter la simulation");
@@ -97,8 +94,10 @@ test("shows a scene above the screen during a simulated match", async () => {
 
 test("offers to make a scene rather than an empty one", async () => {
   await app.click("nav button", "Overlays");
-  await until(() => app.run(`return document.querySelectorAll(".scene").length === 2`));
-  const text = await app.run(`return document.querySelectorAll(".scene")[1].textContent`);
+  await until(() => app.run(`return document.querySelectorAll("aside .item").length === 2`));
+  await app.click("aside .item", "Made scene");
+  await until(() => app.run(`return !document.querySelector(".scene .picture")`));
+  const text = await app.run(`return document.querySelector(".scene").textContent`);
   assert.match(text, /Made scene/);
   assert.doesNotMatch(text, /Afficher sur le jeu|Copier/);
   await app.click(".scene button", "Créer un overlay");
@@ -134,6 +133,7 @@ test("opens the page that edits a scene", async () => {
 
   // The page was already open, without a scene.
   await app.click("nav button", "Overlays");
+  await app.click("aside .item", "Probe");
   await app.click(".scene button", "Modifier");
   await until(async () => (await edited()) === "scene");
   await app.enter("iframe:not([hidden])");
@@ -378,4 +378,46 @@ test("the page of a plugin cannot reach the app", async () => {
   assert.equal(plugins.length, 1);
   await app.click("nav button", "Plugins");
   assert.equal(await title(), "Plugins");
+});
+
+/** Opens the app again with a plugin whose scenes can be deleted. */
+async function openWithMaker() {
+  await app.close();
+  install("test.maker", join(import.meta.dirname, "maker"));
+  const sdk = join(import.meta.dirname, "../../crates/host/assets/sdk.js");
+  cpSync(sdk, join(dataFolder, "plugins/test.maker/sdk.js"));
+  app = await openApp();
+  await until(isReady);
+}
+
+test("deletes an overlay once the user agrees", async () => {
+  await openWithMaker();
+  await app.click("nav button", "Overlays");
+  const list = () => app.run(`return document.querySelector("aside").textContent`);
+  await until(async () => (await list()).includes("Unwanted"));
+  await app.click("aside .item", "Unwanted");
+  await until(() =>
+    app.run(`return document.querySelector(".scene").textContent.includes("Supprimer")`),
+  );
+  await app.click(".scene button", "Supprimer");
+  await app.click("dialog button", "Annuler");
+  assert.match(await list(), /Unwanted/);
+
+  await app.click(".scene button", "Supprimer");
+  await app.click("dialog button", "Supprimer");
+  await until(async () => !(await list()).includes("Unwanted"));
+  assert.match(await list(), /Kept/);
+  await until(() => app.run(`return !document.querySelector("dialog")`));
+});
+
+test("puts the tools of the menu in order", async () => {
+  const tools = () =>
+    app.run(`return [...document.querySelectorAll(".tools button")].map((e) => e.textContent)`);
+  const [first, second, ...others] = await tools();
+  await app.click("nav > button:last-of-type");
+  await app.click("#tools li:first-child button:last-child");
+  await until(async () => (await tools())[0] === second);
+  assert.deepEqual(await tools(), [second, first, ...others]);
+  const overview = await app.run(`return window.__TAURI_INTERNALS__.invoke("overview")`);
+  assert.equal(overview.settings.toolOrder.length, 2 + others.length);
 });

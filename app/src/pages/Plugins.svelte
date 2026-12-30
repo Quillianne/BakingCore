@@ -19,59 +19,63 @@
   <InstallPlugin />
 </PluginTabs>
 
-{#each app.plugins as plugin (plugin.details.id)}
-  {const { id, name, author, description } = $derived(plugin.details)}
-  <article class="card">
-    <div class="top">
+<div>
+  {#each app.plugins as plugin (plugin.details.id)}
+    {const { id, name, author, description } = $derived(plugin.details)}
+    <article>
       <button class="open" onclick={() => app.open({ name: "plugin", plugin: id })}>
-        <strong>{name}</strong>
+        <h2>{name}</h2>
         <span class="soft">{t.by(author)}</span>
       </button>
-      {#if plugin.update}<InstallOffer plugin={id} text={t.updateTo(plugin.update)} />{/if}
+      <p>{description}</p>
+      {#if plugin.update}<InstallOffer plugin={id} text={t.updateTo(plugin.update)} main />{/if}
       <PluginStatus status={plugin.status} />
       <PluginSwitch {plugin} />
-    </div>
-    {#if description}<p class="soft">{description}</p>{/if}
-    <PluginTrouble {plugin} />
-  </article>
-{:else}
-  {#if !app.problem}
-    <Empty title={t.emptyTitle} text={t.emptyText}>
-      {#if app.catalog.open}
-        <button class="button main" onclick={() => app.open({ name: "catalog" })}>
-          {t.seeCatalog}
-        </button>
-      {/if}
-    </Empty>
-  {/if}
-{/each}
+      <PluginTrouble {plugin} />
+    </article>
+  {:else}
+    {#if !app.problem}
+      <Empty title={t.emptyTitle} text={t.emptyText}>
+        {#if app.catalog.open}
+          <button class="button main" onclick={() => app.open({ name: "catalog" })}>
+            {t.seeCatalog}
+          </button>
+        {/if}
+      </Empty>
+    {/if}
+  {/each}
+</div>
 
 <style>
   article {
     position: relative;
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 16px 20px;
-  }
-
-  article:hover {
-    border-color: var(--soft);
-  }
-
-  .top {
-    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 14px;
+    gap: 6px 14px;
+    min-height: 46px;
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
   }
 
-  .top :global([role="switch"]),
-  .top :global(.button) {
+  article:hover h2 {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  article :global([role="switch"]),
+  article :global(.button),
+  article :global(details) {
     position: relative;
   }
 
-  .open {
+  p {
     flex: 1;
+    min-width: 200px;
+  }
+
+  .open {
+    width: 150px;
     padding: 0;
     border: 0;
     background: none;
@@ -79,20 +83,14 @@
     cursor: pointer;
   }
 
-  /* The whole card opens the plugin. */
+  .open span {
+    font-size: 12.5px;
+  }
+
+  /* The whole line opens the plugin. */
   .open::before {
     position: absolute;
     inset: 0;
-    border-radius: var(--radius);
     content: "";
-  }
-
-  .open strong {
-    margin-right: 6px;
-    font: 600 20px/1.2 var(--title);
-  }
-
-  article :global(details) {
-    position: relative;
   }
 </style>

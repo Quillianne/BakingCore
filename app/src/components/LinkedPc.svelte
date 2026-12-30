@@ -3,19 +3,19 @@
   import { app } from "../lib/app.svelte";
   import type { Allowed, Pc } from "../lib/types";
   import Dialog from "./Dialog.svelte";
+  import MiniScore from "./MiniScore.svelte";
   import PcAllowed from "./PcAllowed.svelte";
-  import PcBadge from "./PcBadge.svelte";
 
   let { pc }: { pc: Pc } = $props();
 
   let open = $state<"edit" | "forget" | null>(null);
   let name = $state("");
   let address = $state("");
-  let managing = $state(false);
   const t = $derived(app.t.pcs);
   const connected = $derived(pc.status.type === "connected" ? pc.status : null);
   const status = $derived(app.pcs?.paused ? "paused" : pc.status.type);
 
+  const match = $derived(app.stateOf(pc.source).match);
   /** What travels between the two PCs, in both directions. */
   const summary = $derived.by(() => {
     const { followGame, shareGame, acceptCommands } = pc.allowed;
@@ -47,36 +47,37 @@
   const allow = (allowed: Allowed) => app.attempt(() => api.allowPc(pc.id, allowed));
 </script>
 
-<article class="card stack">
-  <header>
-    <div class="what">
-      <h2><PcBadge source={pc.source} /></h2>
-      <span class={["soft", { connected: status === "connected" }]}>{t.status[status]}</span>
-      <p class="soft">{summary}</p>
+<header class="head" style:--pc={app.pcColor(pc.source)}>
+  <h2 class="title">{pc.name}</h2>
+  <span class={["status", { connected: status === "connected" }]}>{t.status[status]}</span>
+</header>
+{#if pc.allowed.followGame}
+  <div class="row">
+    {#if match}<div class="score"><MiniScore {match} /></div>{/if}
+    <button class="button main" onclick={() => app.watch(pc.source)}>{t.watch}</button>
+  </div>
+{/if}
+<p class="soft">{summary}</p>
+<section class="card part">
+  <h2>{t.allowed}</h2>
+  <PcAllowed allowed={pc.allowed} onchange={allow} />
+  {#each pc.plugins as plugin (plugin)}
+    <div class="plugin">
+      <span>{t.usesPlugin(app.plugin(plugin)?.details.name ?? plugin)}</span>
+      <button class="button" onclick={() => app.attempt(() => api.allowPlugin(pc.id, plugin, false))}>
+        {t.removePlugin}
+      </button>
     </div>
-    {#if pc.allowed.followGame}
-      <button class="button" onclick={() => app.watch(pc.source)}>{t.watch}</button>
-    {/if}
-    <button class="button" aria-expanded={managing} onclick={() => (managing = !managing)}>
-      {t.manage}
-    </button>
-  </header>
-  {#if managing}
-    <PcAllowed allowed={pc.allowed} onchange={allow} />
-    {#each pc.plugins as plugin (plugin)}
-      <div class="plugin">
-        <span>{t.usesPlugin(app.plugin(plugin)?.details.name ?? plugin)}</span>
-        <button class="button" onclick={() => app.attempt(() => api.allowPlugin(pc.id, plugin, false))}>
-          {t.removePlugin}
-        </button>
-      </div>
-    {/each}
-    <div class="row">
-      <button class="button" onclick={edit}>{t.edit}</button>
-      <button class="button danger" onclick={() => (open = "forget")}>{t.forget}</button>
-    </div>
-  {/if}
-</article>
+  {/each}
+</section>
+<section class="card part">
+  <h2>{t.edit}</h2>
+  <p>{pc.name} · <span class="soft">{pc.address ?? t.addressNone}</span></p>
+  <div class="row">
+    <button class="button" onclick={edit}>{t.change}</button>
+    <button class="button danger" onclick={() => (open = "forget")}>{t.forget}</button>
+  </div>
+</section>
 
 {#if open === "edit"}
   <Dialog title={pc.name} confirm={t.save} onconfirm={save} onclose={() => (open = null)}>
@@ -98,28 +99,27 @@
 {/if}
 
 <style>
-  header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
+  /* The colour of this PC everywhere in the app. */
+  .title::before {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 9px;
+    background: var(--pc);
+    vertical-align: 0.1em;
+    content: "";
   }
 
-  .what {
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
-    min-width: 280px;
+  .status {
+    color: var(--soft);
   }
 
-  .what p {
-    width: 100%;
+  .status.connected {
+    color: var(--good);
   }
 
-  h2 {
-    font: inherit;
+  .score {
+    width: 124px;
   }
 
   .plugin {
@@ -127,9 +127,5 @@
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-  }
-
-  .connected {
-    color: var(--good);
   }
 </style>

@@ -1176,6 +1176,68 @@ async fn each_scene_made_by_the_user_has_its_address() {
     Page::open(&kept).await;
 }
 
+const REMOVER: &str = r#"
+import { connect } from "@bakingcore/sdk";
+const baking = await connect();
+let made = [{ id: "a", title: "A" }, { id: "b", title: "B" }];
+const save = (remove) => baking.pages.setVariants("main", made, { remove });
+baking.handle("test.maker@1/remove", async ({ id }) => {
+  if (id === "b") throw new Error("b is needed");
+  made = made.filter((one) => one.id !== id);
+  await save("test.maker@1/remove");
+});
+baking.handle("test.maker@1/save", ({ remove }) => save(remove).then(() => null, (error) => error.code));
+await save("test.maker@1/remove");
+await baking.ready();
+"#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_app_has_a_plugin_delete_a_scene_of_the_user() {
+    let bench = Bench::new().await;
+    let folder = bench.plugin(
+        "test.maker",
+        json!({
+            "provides": ["maker.json"],
+            "pages": {
+                "main": { "kind": "scene", "title": "Main", "file": "index.html" },
+                "edit": { "kind": "panel", "title": "Edit", "file": "index.html" }
+            }
+        }),
+        REMOVER,
+    );
+    let functions = json!({ "remove": {}, "save": {} });
+    let contract = json!({ "name": "test.maker", "version": "1.0", "functions": functions });
+    fs::write(folder.join("maker.json"), contract.to_string()).unwrap();
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/index.html"), "").unwrap();
+    let id = bench.host.install(&folder).await.unwrap();
+    bench.running(&id).await;
+    let made = || {
+        let plugin = bench.host.plugins().remove(0);
+        let ids = plugin.variants.get("main").into_iter().flatten();
+        let ids: Vec<_> = ids.map(|variant| variant.id.clone()).collect();
+        (ids, plugin.removable.contains("main"))
+    };
+    assert_eq!(made(), (vec!["a".into(), "b".into()], true));
+
+    bench.host.remove_variant(&id, "main", "a").await.unwrap();
+    assert_eq!(made(), (vec!["b".into()], true));
+    let refused = bench.host.remove_variant(&id, "main", "b").await;
+    assert!(refused.unwrap_err().to_string().contains("b is needed"));
+    assert_eq!(made(), (vec!["b".into()], true));
+
+    // The function must be its own, and a list without it cannot be changed here.
+    let mut panel = Page::open(&bench.host.panel_url(&id, "edit").unwrap()).await;
+    let save = "test.maker@1/save";
+    for unknown in ["test.maker@1/other", "test.others@1/remove"] {
+        let answer = panel.call(save, json!({ "remove": unknown })).await;
+        assert_eq!(answer, Ok(json!(code::UNKNOWN_ITEM)));
+    }
+    assert_eq!(panel.call(save, json!({})).await, Ok(Value::Null));
+    assert_eq!(made(), (vec!["b".into()], false));
+    assert!(bench.host.remove_variant(&id, "main", "b").await.is_err());
+}
+
 const PRESSED: &str = r#"
 import { connect } from "@bakingcore/sdk";
 const baking = await connect();

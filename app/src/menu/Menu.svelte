@@ -1,6 +1,6 @@
 <script lang="ts">
-  import Icon from "../components/Icon.svelte";
   import Logo from "../components/Logo.svelte";
+  import Tools from "../components/Tools.svelte";
   import { en } from "../lib/i18n/en";
   import { fr } from "../lib/i18n/fr";
   import type { MenuPanel, MenuView, SceneId } from "../lib/types";
@@ -40,26 +40,29 @@
   /** In the user's language, or else in English. */
   const inLanguage = (text: MenuPanel["title"]) =>
     typeof text === "string" ? text : (text[view?.language ?? "en"] ?? text.en ?? "");
+
+  const tools = $derived(
+    panels.map(({ title, address }) => ({
+      key: address,
+      text: inLanguage(title),
+      current: address === current?.address,
+      open: () => (chosen = address),
+    })),
+  );
 </script>
 
 {#if view}
   <div class="menu">
-    <nav>
-      <div class="brand"><Logo />BakingCore</div>
-      <div class="tools">
-        {#if panels.length > 0}<p class="soft">{t.nav.panels}</p>{/if}
-        {#each panels as { title, address } (address)}
-          <button
-            class="link"
-            aria-current={address === current?.address ? "page" : undefined}
-            onclick={() => (chosen = address)}
-          >
-            <Icon name="panel" /><span>{inLanguage(title)}</span>
-          </button>
-        {/each}
-      </div>
+    <nav class="top">
+      <div class="brand"><Logo /><span>BakingCore</span></div>
+      <Tools {tools} label={t.nav.panels} more={t.nav.more} />
+      <button class="button main" onclick={() => window.close()}>
+        {t.inGame.done}<kbd>{t.menu.escape}</kbd>
+      </button>
+    </nav>
+    <main>
       {#if view.scenes.length > 0}
-        <section class="overlay">
+        <aside>
           <label class="soft" for="scene">{t.menu.overlay}</label>
           <select
             id="scene"
@@ -78,16 +81,8 @@
           <button class="button" disabled={scene < 0} onclick={() => ask({ type: "edit" })}>
             {t.menu.edit}
           </button>
-        </section>
+        </aside>
       {/if}
-    </nav>
-    <main>
-      <header>
-        <h1>{current ? inLanguage(current.title) : ""}</h1>
-        <button class="button main" onclick={() => window.close()}>
-          {t.inGame.done}<kbd>{t.menu.escape}</kbd>
-        </button>
-      </header>
       <div class="panels">
         {#each opened as { title, address } (address)}
           <iframe
@@ -113,137 +108,56 @@
 
   :global(#app) {
     display: grid;
-    grid-template-rows: minmax(0, 860px) auto;
+    grid-template-rows: minmax(0, 720px) auto;
     align-content: center;
     justify-items: center;
-    gap: 16px;
+    gap: 12px;
     padding: 24px;
     background: rgb(11 9 8 / 60%);
   }
 
   .menu {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    width: min(1260px, 100%);
+    display: flex;
+    flex-direction: column;
+    width: min(1060px, 100%);
     overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: 16px;
     background: var(--ground);
   }
 
-  nav {
-    display: flex;
-    flex-direction: column;
-    width: clamp(180px, 22vw, 260px);
-    min-height: 0;
-    padding: 18px 12px 12px;
-    background: var(--side);
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 8px 18px;
-    font: 700 24px/1 var(--title);
-  }
-
-  .tools {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 2px;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  .tools p {
-    padding: 0 12px 4px;
-    font-size: 13px;
-  }
-
-  .link {
-    display: flex;
+  nav .button {
     flex: none;
-    align-items: center;
-    gap: 12px;
-    height: 38px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: var(--soft);
-    font-weight: 500;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .link span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .link:hover {
-    color: var(--text);
-  }
-
-  .link[aria-current] {
-    background: var(--current);
-    color: var(--text);
-  }
-
-  .link[aria-current] :global(svg) {
-    color: var(--accent);
-  }
-
-  .overlay {
-    display: grid;
-    gap: 8px;
-    margin-top: 12px;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--surface);
-    font-size: 14px;
-  }
-
-  .overlay select {
-    min-width: 0;
-    text-overflow: ellipsis;
+    align-self: center;
+    margin: 0 7px;
   }
 
   main {
     display: flex;
-    flex-direction: column;
-    min-width: 0;
+    flex: 1;
     min-height: 0;
   }
 
-  header {
+  aside {
+    --button: var(--ground);
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 12px 16px 12px 24px;
-    border-bottom: 1px solid var(--line);
+    flex: 0 0 190px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px;
+    background: var(--surface);
   }
 
-  h1 {
-    overflow: hidden;
-    font-size: 26px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  label {
+    font-size: 12.5px;
   }
 
   kbd {
     font: inherit;
-    opacity: 0.65;
+    opacity: 0.75;
   }
 
   .panels {
     flex: 1;
-    min-height: 0;
+    min-width: 0;
   }
 
   /* A page that chooses no colour expects black on white. */

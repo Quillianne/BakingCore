@@ -526,6 +526,7 @@ impl Backend {
         let mut scenes = Vec::new();
         let mut wanted = None;
         let (asked, number) = self.menu_panel.borrow().clone();
+        let settings = self.settings();
         if let Ok(host) = &*self.host.read().await {
             for info in host.plugins() {
                 if matches!(info.status, Status::Disabled | Status::Blocked(_)) {
@@ -545,10 +546,14 @@ impl Backend {
                                     number,
                                 });
                             }
-                            panels.push(MenuPanel {
+                            let key = format!("{plugin}/{name}");
+                            let mut order = settings.tool_order.iter();
+                            let place = order.position(|tool| *tool == key);
+                            let panel = MenuPanel {
                                 title: page.title.clone(),
                                 address,
-                            });
+                            };
+                            panels.push((place.unwrap_or(usize::MAX), panel));
                         }
                         continue;
                     }
@@ -571,11 +576,12 @@ impl Backend {
                 }
             }
         }
+        panels.sort_by_key(|(place, _)| *place);
         MenuView {
             language,
-            panels,
+            panels: panels.into_iter().map(|(_, panel)| panel).collect(),
             scenes,
-            scene: self.settings().in_game.scene,
+            scene: settings.in_game.scene,
             wanted,
         }
     }

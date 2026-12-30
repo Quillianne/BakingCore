@@ -54,7 +54,7 @@
     if (!busy) onclose();
   }}
 >
-  <h2 id="dialog-title">{title}</h2>
+  <h2 id="dialog-title" class="title">{title}</h2>
   <div class="body stack">{@render children()}</div>
   <footer>
     <button class="button" disabled={busy} onclick={onclose}>{cancel ?? app.t.common.cancel}</button>
@@ -67,26 +67,26 @@
 
 <style>
   dialog {
-    width: min(520px, calc(100vw - 48px));
+    width: min(440px, calc(100vw - 48px));
     max-height: calc(100vh - 48px);
-    padding: 24px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: var(--surface);
+    --button: var(--surface);
+    padding: 20px 22px;
+    border: 0;
+    background: var(--ground);
     color: inherit;
   }
 
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.6);
+    background: rgb(0 0 0 / 0.7);
   }
 
   .body {
-    margin: 12px 0 24px;
+    margin: 8px 0 18px;
   }
 
   footer {
     display: flex;
     justify-content: flex-end;
-    gap: 10px;
+    gap: 6px;
   }
 </style>

@@ -7,9 +7,11 @@
   let speed = $state(1);
 </script>
 
-<section class="card">
-  <h2>{t.title}</h2>
-  <p class="soft">{t.text}</p>
+<section>
+  <div class="text">
+    <h2>{t.title}</h2>
+    <p class="soft">{t.text}</p>
+  </div>
   <div class="row">
     <label>
       {t.match}
@@ -25,22 +27,34 @@
         {#each [1, 2, 5, 10] as value (value)}<option {value}>× {value}</option>{/each}
       </select>
     </label>
-    <button class="button main" onclick={() => app.simulate({ scenario, speed })}>
-      <Icon name="play" size={16} />{t.start}
+    <button class="button chosen" onclick={() => app.simulate({ scenario, speed })}>
+      <Icon name="play" size={14} />{t.start}
     </button>
   </div>
 </section>
 
 <style>
-  p {
-    max-width: 60ch;
-    margin: 6px 0 16px;
+  section {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 24px;
+  }
+
+  .text {
+    flex: 1;
+    min-width: 260px;
+  }
+
+  .row {
+    align-items: flex-end;
   }
 
   label {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-right: 6px;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 12.5px;
   }
 </style>

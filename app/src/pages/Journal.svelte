@@ -34,7 +34,7 @@
     });
 </script>
 
-<h1>{t.title}</h1>
+<header class="head"><h1>{t.title}</h1></header>
 <p class="soft">{t.intro}</p>
 <div class="row">
   <select aria-label={t.filter} bind:value={source}>
@@ -44,7 +44,7 @@
   </select>
   <label><input type="checkbox" bind:checked={troubleOnly} />{t.troubleOnly}</label>
   <button class="button" disabled={shown.length === 0} onclick={copy}>
-    <Icon name="copy" size={16} />{app.t.common.copy}
+    <Icon name="copy" size={14} />{app.t.common.copy}
   </button>
 </div>
 
@@ -67,6 +67,7 @@
   label {
     display: flex;
     flex: 1;
+    margin-left: 8px;
     align-items: center;
     gap: 8px;
   }
@@ -80,10 +81,11 @@
 
   .entry {
     display: grid;
-    grid-template-columns: auto 72px 1fr;
+    grid-template-columns: auto 62px 1fr;
+    align-items: baseline;
     gap: 12px;
-    padding: 6px 0;
-    font-size: 14px;
+    padding: 5px 0;
+    font-size: 13px;
   }
 
   .entry + .entry {
@@ -94,8 +96,12 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .info .level {
-    color: var(--soft);
+  .level {
+    font-weight: 600;
+  }
+
+  .warning .level {
+    color: var(--accent-text);
   }
 
   .error .level {

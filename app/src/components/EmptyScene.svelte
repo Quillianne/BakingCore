@@ -14,35 +14,10 @@
     app.open({ name: "panel", plugin: plugin.details.id, page: panel, create: page.name });
 </script>
 
-<div class="scene">
+<header class="head"><h2 class="title">{app.inLanguage(page.title)}</h2></header>
+<p class="soft">{t.nothingMade(plugin.details.name)}</p>
+{#if editor !== null}
   <div>
-    <strong>{app.inLanguage(page.title)}</strong>
-    <p class="soft">{t.nothingMade(plugin.details.name)}</p>
+    <button class="button main" onclick={() => open(editor)}>{t.make}</button>
   </div>
-  {#if editor !== null}
-    <button
-      class="button main"
-      onclick={() => open(editor)}
-    >
-      {t.make}
-    </button>
-  {/if}
-</div>
-
-<style>
-  .scene {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  strong {
-    font-weight: 600;
-  }
-
-  p {
-    font-size: 13px;
-  }
-</style>
+{/if}

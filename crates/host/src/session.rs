@@ -431,11 +431,15 @@ impl Client {
                 if role != Role::Logic {
                     return refuse();
                 }
-                let PageVariants { page, variants } = params(input)?;
+                let PageVariants {
+                    page,
+                    variants,
+                    remove,
+                } = params(input)?;
                 let shared = Arc::clone(&self.shared);
                 on_disk(move || {
                     shared
-                        .set_variants(&plugin, &page, &variants)
+                        .set_variants(&plugin, &page, &variants, remove)
                         .map(|()| Value::Null)
                 })
                 .await
@@ -994,6 +998,38 @@ impl Shared {
         };
         let allowed = Duration::from_millis(call.timeout_ms).min(LONGEST_CALL);
         self.invoke(&provider, &contract, invoke, allowed).await
+    }
+
+    /// Has a plugin delete what the user made from one of its scenes.
+    pub(crate) async fn remove_variant(
+        &self,
+        plugin: &Name,
+        page: &str,
+        variant: &str,
+    ) -> Result<(), RpcError> {
+        let key = (plugin.clone(), page.to_owned());
+        let item = self.lock().removers.get(&key).cloned();
+        let item = item.ok_or_else(|| {
+            RpcError::new(
+                code::UNKNOWN_ITEM,
+                format!("{plugin} does not let the app delete a variant of `{page}`"),
+            )
+        })?;
+        let contract = self.provided_by(plugin, &item)?;
+        let invoke = FunctionInvoke {
+            item,
+            input: json!({ "id": variant }),
+            // The user did it from the app, which the plugin sees as itself.
+            caller: Caller {
+                plugin: plugin.clone(),
+                role: Role::Panel,
+                on_behalf_of: None,
+                pc: None,
+            },
+        };
+        self.invoke(plugin, &contract, invoke, CALL_TIMEOUT)
+            .await
+            .map(drop)
     }
 
     /// Has a plugin run a function, once its caller is known to have the right.

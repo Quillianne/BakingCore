@@ -7,7 +7,8 @@ export const en = {
     overlays: "Overlays",
     pcs: "Other PCs",
     panels: "Your tools",
-    journal: "Technical log",
+    more: "More",
+    journal: "Log",
     settings: "Settings",
   },
   tray: { show: "Open BakingCore", quit: "Quit" },
@@ -236,6 +237,7 @@ export const en = {
     seePlugins: "See plugins",
     edit: "Edit",
     copy: "Copy the address",
+    waiting: "Comes to life during a match",
     copied: "Address copied. Paste it in a “Browser” source in OBS.",
     renew: "Replace the address",
     renewTitle: "Replace the address?",
@@ -255,6 +257,10 @@ export const en = {
     removeLink: "Remove",
     removeLinkTitle: (name: string) => `Remove the link ${name}?`,
     removeLinkText: "Its address stops working in OBS. The overlay itself stays.",
+    remove: "Delete",
+    removeTitle: (overlay: string) => `Delete ${overlay}?`,
+    removeText: "It also goes away in OBS, and nothing can bring it back.",
+    removed: "Overlay deleted",
     from: (plugin: string) => `From ${plugin}`,
     nothingMade: (plugin: string) => `You have not made any with ${plugin} yet.`,
     make: "Make an overlay",
@@ -265,7 +271,6 @@ export const en = {
     intro:
       "Follow here the matches played on other PCs, several at once if you want. Each PC runs BakingCore with its own plugins, and only the match travels between them, unless you allow a plugin to ask for more.",
     link: "Link a PC",
-    none: "No PC is linked yet.",
     status: {
       paused: "Stopped",
       connected: "Connected",
@@ -285,7 +290,9 @@ export const en = {
       noGive: "It does not receive yours.",
     },
     watch: "See its match",
-    manage: "Manage",
+    allowed: "Permissions",
+    change: "Edit",
+    withCode: "With a code",
     allow: {
       followGame: "Follow its match here",
       shareGame: "Show it the match played here",
@@ -344,9 +351,9 @@ export const en = {
     hide: "Hide",
     edit: "Edit above the game",
     done: "Back to the game",
-    choose: "Choose an overlay below with “Show on the game”. It appears above Rocket League, and clicks go through it.",
+    choose: "Choose an overlay, then “Show on the game”. It appears above Rocket League, and clicks go through it.",
     chooseMac:
-      "Choose an overlay below with “Show on the game”. Rocket League does not run on macOS, but the overlay covers the screen during a simulated match.",
+      "Choose an overlay, then “Show on the game”. Rocket League does not run on macOS, but the overlay covers the screen during a simulated match.",
     places: {
       noScene: "This overlay is no longer available. Its plugin may be off.",
       starting: "Opening…",
@@ -419,6 +426,12 @@ export const en = {
     source: "Source code",
     report: "Report a problem",
     licence: "Free software, under the GPL-3.0 licence.",
+  },
+  toolOrder: {
+    title: "Order of the tools",
+    intro: "The first ones stay in the menu at the top. Those that do not fit go in “More”.",
+    before: (tool: string) => `Move ${tool} forward`,
+    after: (tool: string) => `Move ${tool} back`,
   },
   accounts: {
     title: "My accounts",

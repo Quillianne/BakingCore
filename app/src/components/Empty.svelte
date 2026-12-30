@@ -4,7 +4,7 @@
   let { title, text, children }: { title: string; text: string; children?: Snippet } = $props();
 </script>
 
-<div class="card">
+<div>
   <h2>{title}</h2>
   <p class="soft">{text}</p>
   {#if children}<div class="row">{@render children()}</div>{/if}
@@ -13,10 +13,10 @@
 <style>
   p {
     max-width: 60ch;
-    margin-top: 6px;
+    margin-top: 2px;
   }
 
   .row {
-    margin-top: 16px;
+    margin-top: 10px;
   }
 </style>

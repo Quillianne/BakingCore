@@ -7,7 +7,8 @@ export const fr: Texts = {
     overlays: "Overlays",
     pcs: "Autres PC",
     panels: "Tes outils",
-    journal: "Journal technique",
+    more: "Plus",
+    journal: "Journal",
     settings: "Réglages",
   },
   tray: { show: "Ouvrir BakingCore", quit: "Quitter" },
@@ -236,6 +237,7 @@ export const fr: Texts = {
     seePlugins: "Voir les plugins",
     edit: "Modifier",
     copy: "Copier l’adresse",
+    waiting: "S’anime pendant un match",
     copied: "Adresse copiée. Colle-la dans une source « Navigateur » d’OBS.",
     renew: "Remplacer l’adresse",
     renewTitle: "Remplacer l’adresse ?",
@@ -255,6 +257,10 @@ export const fr: Texts = {
     removeLink: "Supprimer",
     removeLinkTitle: (name) => `Supprimer le lien ${name} ?`,
     removeLinkText: "Son adresse ne marchera plus dans OBS. L’overlay lui-même reste.",
+    remove: "Supprimer",
+    removeTitle: (overlay) => `Supprimer ${overlay} ?`,
+    removeText: "Il disparaît aussi d’OBS, et rien ne permet de le retrouver.",
+    removed: "Overlay supprimé",
     from: (plugin) => `Fourni par ${plugin}`,
     nothingMade: (plugin) => `Tu n’en as pas encore créé avec ${plugin}.`,
     make: "Créer un overlay",
@@ -265,7 +271,6 @@ export const fr: Texts = {
     intro:
       "Suis ici les matchs joués sur d’autres PC, plusieurs à la fois si tu veux. Chaque PC utilise BakingCore avec ses propres plugins, et seul le match passe de l’un à l’autre, sauf si tu autorises un plugin à demander plus.",
     link: "Relier un PC",
-    none: "Aucun PC n’est relié pour l’instant.",
     status: {
       paused: "Coupé",
       connected: "Connecté",
@@ -285,7 +290,9 @@ export const fr: Texts = {
       noGive: "Il ne reçoit pas le tien.",
     },
     watch: "Voir son match",
-    manage: "Gérer",
+    allowed: "Autorisations",
+    change: "Modifier",
+    withCode: "Avec un code",
     allow: {
       followGame: "Suivre son match ici",
       shareGame: "Lui montrer le match joué ici",
@@ -345,9 +352,9 @@ export const fr: Texts = {
     edit: "Modifier par-dessus le jeu",
     done: "Rendre la main au jeu",
     choose:
-      "Choisis un overlay ci-dessous avec « Afficher sur le jeu ». Il s’affiche par-dessus Rocket League, et les clics le traversent.",
+      "Choisis un overlay, puis « Afficher sur le jeu ». Il s’affiche par-dessus Rocket League, et les clics le traversent.",
     chooseMac:
-      "Choisis un overlay ci-dessous avec « Afficher sur le jeu ». Rocket League ne fonctionne pas sur macOS, mais l’overlay couvre l’écran pendant un match simulé.",
+      "Choisis un overlay, puis « Afficher sur le jeu ». Rocket League ne fonctionne pas sur macOS, mais l’overlay couvre l’écran pendant un match simulé.",
     places: {
       noScene: "Cet overlay n’est plus disponible. Son plugin est peut-être désactivé.",
       starting: "Ouverture…",
@@ -421,6 +428,13 @@ export const fr: Texts = {
     source: "Code source",
     report: "Signaler un problème",
     licence: "Logiciel libre, sous licence GPL-3.0.",
+  },
+  toolOrder: {
+    title: "Ordre des outils",
+    intro:
+      "Les premiers restent dans le menu du haut. Ceux qui n’ont pas la place se rangent dans « Plus ».",
+    before: (tool) => `Avancer ${tool}`,
+    after: (tool) => `Reculer ${tool}`,
   },
   accounts: {
     title: "Mes comptes",

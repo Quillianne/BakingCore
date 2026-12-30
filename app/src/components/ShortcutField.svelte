@@ -69,7 +69,7 @@
 </script>
 
 <button
-  class={["button", { listening }]}
+  class={["button", { chosen: listening }]}
   aria-label={label}
   onclick={listen}
   onkeydown={press}
@@ -86,10 +86,6 @@
 
 <style>
   .button {
-    min-width: 150px;
-  }
-
-  .listening {
-    border-color: var(--accent);
+    min-width: 110px;
   }
 </style>

@@ -1,4 +1,12 @@
+<script lang="ts" module>
+  /** What was looked at last: a linked PC, or one of the two below. */
+  let chosen = $state<string | null>(null);
+  const ACCEPT = "accept";
+  const HERE = "here";
+</script>
+
 <script lang="ts">
+  import Columns from "../components/Columns.svelte";
   import Icon from "../components/Icon.svelte";
   import LinkedPc from "../components/LinkedPc.svelte";
   import LinkPc from "../components/LinkPc.svelte";
@@ -9,6 +17,13 @@
 
   let linking = $state(false);
   const t = $derived(app.t.pcs);
+  const linked = $derived(app.pcs?.linked ?? []);
+  const paused = $derived(app.pcs?.paused ?? false);
+  const shown = $derived.by(() => {
+    if (linked.some(({ id }) => id === chosen) || chosen === HERE || (chosen === ACCEPT && !paused)) return chosen;
+    return linked[0]?.id ?? (paused ? HERE : ACCEPT);
+  });
+  const pc = $derived(linked.find(({ id }) => id === shown));
 
   function rename(name: string) {
     void app.attempt(async () => {
@@ -18,51 +33,75 @@
   }
 </script>
 
-<header class="row">
-  <h1>{t.title}</h1>
-  <button class="button main" disabled={!app.pcs || app.pcs.paused} onclick={() => (linking = true)}>
-    <Icon name="add" size={16} />{t.link}
+{#snippet item(id: string, title: string, text: string)}
+  <button class="item" aria-current={shown === id ? "true" : undefined} onclick={() => (chosen = id)}>
+    <strong>{title}</strong>
+    <span class="soft">{text}</span>
   </button>
-</header>
-<p class="soft">{t.intro}</p>
+{/snippet}
 
-{#if app.pcs}
-  {#each app.pcs.linked as pc (pc.id)}
-    <LinkedPc {pc} />
-  {:else}
-    <section class="card"><p class="soft">{t.none}</p></section>
-  {/each}
-  {#if !app.pcs.paused}<OpenToPcs pcs={app.pcs} />{/if}
-  {#if app.pcs.linked.length > 0 || app.pcs.paused}
-    <section class="card line">
-      <div>
-        <h2>{t.connections}</h2>
-        <p class="soft">{t.connectionsText}</p>
-      </div>
-      <Switch
-        checked={!app.pcs.paused}
-        label={t.connections}
-        onchange={(on) => app.attempt(() => api.pausePcs(!on))}
-      />
-    </section>
+<Columns list>
+  {#snippet column()}
+    <h1 class="unseen">{t.title}</h1>
+    {#if app.pcs}
+      {#each linked as { id, name, status } (id)}
+        {@render item(id, name, t.status[paused ? "paused" : status.type])}
+      {/each}
+      {#if !paused}{@render item(ACCEPT, t.open, t.withCode)}{/if}
+      {@render item(HERE, app.t.game.here, app.pcs.name)}
+    {/if}
+    <div class="link-one">
+      <button class="button main" disabled={!app.pcs || paused} onclick={() => (linking = true)}>
+        <Icon name="add" size={14} />{t.link}
+      </button>
+    </div>
+  {/snippet}
+
+  {#if app.pcs}
+    {#if pc}
+      {#key pc.id}<LinkedPc {pc} />{/key}
+    {:else if shown === ACCEPT}
+      <OpenToPcs pcs={app.pcs} />
+      <p class="soft card">{t.intro}</p>
+    {:else}
+      <header class="head"><h2 class="title">{app.t.game.here}</h2></header>
+      <section class="card part">
+        <h2 id="this-name">{t.thisName}</h2>
+        <div>
+          <input
+            type="text"
+            aria-labelledby="this-name"
+            value={app.pcs.name}
+            onchange={(event) => rename(event.currentTarget.value)}
+          />
+        </div>
+      </section>
+      {#if linked.length > 0 || paused}
+        <section class="card part">
+          <h2>{t.connections}</h2>
+          <div class="line">
+            <p class="soft">{t.connectionsText}</p>
+            <Switch
+              checked={!paused}
+              label={t.connections}
+              onchange={(on) => app.attempt(() => api.pausePcs(!on))}
+            />
+          </div>
+        </section>
+      {/if}
+    {/if}
   {/if}
-  <section class="card">
-    <label class="field">
-      {t.thisName}
-      <input
-        type="text"
-        value={app.pcs.name}
-        onchange={(event) => rename(event.currentTarget.value)}
-      />
-    </label>
-  </section>
-{/if}
+</Columns>
 
 {#if linking}<LinkPc onclose={() => (linking = false)} />{/if}
 
 <style>
-  h1 {
-    flex: 1;
+  .link-one {
+    padding: 10px 16px;
+  }
+
+  input {
+    width: 200px;
   }
 
   .line {

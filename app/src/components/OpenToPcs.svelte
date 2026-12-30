@@ -30,24 +30,22 @@
   );
 </script>
 
-<section class="card stack">
-  <div class="line">
-    <div>
-      <h2>{t.open}</h2>
-      <p class="soft">{t.openText}</p>
-    </div>
-    <select
-      aria-label={t.reach}
-      value={current}
-      onchange={(event) => {
-        chosen = choices[Number(event.currentTarget.value)]?.reach ?? chosen;
-        if (pcs.reach) void app.attempt(() => api.reachFrom(chosen));
-      }}
-    >
-      {#each choices as { text }, index (index)}<option value={index}>{text}</option>{/each}
-    </select>
-  </div>
+{#snippet network()}
+  <select
+    aria-label={t.reach}
+    value={current}
+    onchange={(event) => {
+      chosen = choices[Number(event.currentTarget.value)]?.reach ?? chosen;
+      if (pcs.reach) void app.attempt(() => api.reachFrom(chosen));
+    }}
+  >
+    {#each choices as { text }, index (index)}<option value={index}>{text}</option>{/each}
+  </select>
+{/snippet}
 
+<header class="head"><h2 class="title">{t.open}</h2></header>
+<p class="soft">{t.openText}</p>
+<section class="card stack">
   {#if pcs.code}
     <div>
       <p class="soft">{t.typeThis}</p>
@@ -61,10 +59,11 @@
       <output class="selectable">{pcs.code.code}</output>
       <p class="soft">{t.codeText(time.format(pcs.code.expiresAt))}</p>
     </div>
-    <div>
+    <div class="row">
       <button class="button" onclick={() => app.attempt(() => api.hideCode())}>
         {t.hideCode}
       </button>
+      {@render network()}
     </div>
   {:else}
     <PcAllowed
@@ -72,28 +71,22 @@
       choices={["shareGame", "acceptCommands", "followGame"]}
       onchange={(next) => (allowed = next)}
     />
-    <div>
+    <div class="row">
       <button class="button main" onclick={() => app.attempt(() => api.acceptPc(reach, allowed))}>
         {t.showCode}
       </button>
+      {@render network()}
     </div>
   {/if}
 </section>
 
 <style>
-  .line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-  }
-
   .address {
     font-weight: 600;
   }
 
   output {
-    font: 700 52px/1.1 var(--title);
+    font: 400 34px/1.3 var(--title);
     letter-spacing: 0.04em;
   }
 </style>

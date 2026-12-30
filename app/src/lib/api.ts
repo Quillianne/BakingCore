@@ -51,6 +51,8 @@ export const api = {
     invoke<string>("scene_url", { plugin, page, variant }),
   renewSceneUrl: (plugin: string, page: string, variant: string | null) =>
     invoke<string>("renew_scene_url", { plugin, page, variant }),
+  removeScene: (plugin: string, page: string, variant: string) =>
+    invoke<void>("remove_scene", { plugin, page, variant }),
   addLink: (scene: SceneId, link: LinkView) => invoke<void>("add_link", { scene, link }),
   /** Without an `id`, this is the main link of the scene. */
   changeLink: (scene: SceneId, link: LinkView) => invoke<void>("change_link", { scene, link }),

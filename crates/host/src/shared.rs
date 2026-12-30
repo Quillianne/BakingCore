@@ -83,6 +83,8 @@ pub(crate) struct State {
     pub(crate) proposed_accounts: BTreeMap<Name, Account>,
     /// Those whose keys the app listens to.
     pub(crate) working_shortcuts: BTreeSet<ShortcutId>,
+    /// The functions that delete the variants of a scene, by plugin and page.
+    pub(crate) removers: BTreeMap<(Name, String), ItemId>,
     data: HashMap<ItemId, watch::Sender<Option<Arc<Value>>>>,
 }
 
@@ -240,6 +242,28 @@ impl Shared {
             ));
         }
         Ok(self.resolution.borrow().providers.get(contract).cloned())
+    }
+
+    /// The contract of a function that a plugin provides itself.
+    pub(crate) fn provided_by(
+        &self,
+        plugin: &Name,
+        function: &ItemId,
+    ) -> Result<Arc<LoadedContract>, RpcError> {
+        let resolution = self.resolution.borrow();
+        resolution
+            .providers
+            .get(&function.contract)
+            .filter(|(provider, contract)| {
+                provider == plugin && contract.contract.functions.contains_key(&function.item)
+            })
+            .map(|(_, contract)| Arc::clone(contract))
+            .ok_or_else(|| {
+                RpcError::new(
+                    code::UNKNOWN_ITEM,
+                    format!("{plugin} does not provide the function {function}"),
+                )
+            })
     }
 
     /// The version of a contract that a plugin was made for.

@@ -35,11 +35,7 @@
   }
 
   .warn {
-    color: var(--accent);
-  }
-
-  :global([data-theme="light"]) .warn {
-    color: #8a5a00;
+    color: var(--accent-text);
   }
 
   .bad {

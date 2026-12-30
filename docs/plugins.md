@@ -274,6 +274,17 @@ that stay in the list keep their address, and those that leave it are closed.
 `baking.pages.address("main", "match")` gives the address, and `renewAddress`
 replaces it when it was seen on stream. Panels can call these two as well.
 
+To let the user delete one from the *Overlays* page of the app, name the function that
+does it. It has to be in a contract that your plugin provides:
+
+```js
+await baking.pages.setVariants("main", scenes, { remove: "you.scenes@1/remove" });
+```
+
+The app asks the user to confirm, then calls the function with the `id` of the scene:
+`{ "id": "match" }`. The function deletes it, and calls `setVariants` again without it.
+Without `remove`, only your plugin can delete them.
+
 If the page shows nothing on its own, add `"onlyVariants": true` to it in
 `baking.json`. While the list is empty, the app then offers to open the `editor` of
 the page, if it names one, rather than an address that shows nothing.

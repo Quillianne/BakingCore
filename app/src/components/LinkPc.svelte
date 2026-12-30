@@ -88,8 +88,4 @@
   .row {
     margin-top: 6px;
   }
-
-  [aria-pressed="true"] {
-    border-color: var(--accent);
-  }
 </style>

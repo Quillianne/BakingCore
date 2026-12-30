@@ -1,0 +1,14 @@
+{
+  "id": "test.maker",
+  "name": "Maker",
+  "version": "1.0.0",
+  "api": 2,
+  "author": "Quillianne",
+  "license": "MIT",
+  "provides": ["contract.json"],
+  "logic": { "node": "main.mjs" },
+  "pages": {
+    "panel": { "kind": "panel", "title": "Maker panel", "file": "page.html" },
+    "made": { "kind": "scene", "title": "Made", "file": "page.html", "onlyVariants": true }
+  }
+}

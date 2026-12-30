@@ -77,7 +77,7 @@
 <style>
   h3 {
     margin-bottom: 4px;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
   }
 

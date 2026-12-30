@@ -22,12 +22,11 @@
 <style>
   button {
     flex: none;
-    width: 42px;
-    height: 24px;
+    width: 34px;
+    height: 18px;
     padding: 3px;
     border: 0;
-    border-radius: 12px;
-    background: var(--line);
+    background: var(--off);
     cursor: pointer;
   }
 
@@ -38,10 +37,9 @@
 
   span {
     display: block;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: var(--soft);
+    width: 12px;
+    height: 12px;
+    background: var(--ground);
   }
 
   [aria-checked="true"] {
@@ -49,8 +47,8 @@
   }
 
   [aria-checked="true"] span {
-    margin-left: 18px;
-    background: var(--on-accent);
+    margin-left: 16px;
+    background: var(--ink);
   }
 
   @media (prefers-reduced-motion: no-preference) {

@@ -31,8 +31,8 @@
     "vite": "^8.4.6"
   },
   "dependencies": {
+    "@fontsource/anton": "^6.0.2",
     "@fontsource/barlow": "^6.0.1",
-    "@fontsource/barlow-condensed": "^6.0.1",
     "@tauri-apps/api": "^2.13.0"
   }
 }

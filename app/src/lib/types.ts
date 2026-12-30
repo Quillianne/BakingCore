@@ -81,6 +81,10 @@ links: Array<LinkView>,
  */
 onlyVariants: boolean, 
 /**
+ * The user can delete its variants from the app.
+ */
+removable: boolean, 
+/**
  * The panel where the user edits this scene.
  */
 editor: string | null, };
@@ -441,7 +445,12 @@ gameFolder: string | null,
  * The game that plugins and links follow by default. That of this PC if
  * absent.
  */
-mainGame: string | null, inGame: InGameSettings, };
+mainGame: string | null, 
+/**
+ * The tools of the menu that the user put in order, as `plugin/page`. The
+ * others come after.
+ */
+toolOrder: Array<string>, inGame: InGameSettings, };
 
 export type Language = "system" | "english" | "french";
 

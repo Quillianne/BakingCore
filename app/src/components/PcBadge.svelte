@@ -13,11 +13,6 @@
     align-items: center;
     gap: 7px;
     max-width: 100%;
-    padding: 2px 11px;
-    border-radius: 99px;
-    background: color-mix(in srgb, var(--pc) 18%, transparent);
-    color: var(--pc);
-    font-size: 14px;
     font-weight: 600;
     overflow-wrap: anywhere;
   }
@@ -26,8 +21,7 @@
     flex: none;
     width: 8px;
     height: 8px;
-    border-radius: 50%;
-    background: currentColor;
+    background: var(--pc);
     content: "";
   }
 </style>

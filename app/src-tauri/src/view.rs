@@ -268,6 +268,8 @@ pub struct PageView {
     pub links: Vec<LinkView>,
     /// Without variants, there is nothing to offer.
     pub only_variants: bool,
+    /// The user can delete its variants from the app.
+    pub removable: bool,
     /// The panel where the user edits this scene.
     pub editor: Option<String>,
 }
@@ -476,6 +478,7 @@ impl From<&Manifest> for PluginDetails {
                     variants: Vec::new(),
                     links: Vec::new(),
                     only_variants: page.only_variants,
+                    removable: false,
                     editor: page.editor.clone(),
                 })
                 .collect(),
@@ -496,6 +499,7 @@ impl From<PluginInfo> for PluginView {
                     title: variant.title,
                 })
                 .collect();
+            page.removable = plugin.removable.contains(&page.name);
             let links = plugin.links.extract_if(.., |link| link.page == page.name);
             page.links = links
                 .map(|link| LinkView {

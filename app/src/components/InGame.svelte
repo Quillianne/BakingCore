@@ -8,7 +8,6 @@
   const source = $derived(app.settings.inGame.source);
   const place = $derived(app.inGame.place);
   const mac = $derived(app.system === "macos");
-  const isShown = $derived(place === "shown" || place === "fullScreen");
   const hasScene = $derived(app.settings.inGame.scene !== null);
 
   const text = $derived.by(() => {
@@ -23,32 +22,20 @@
   });
 </script>
 
-<section class="card stack">
-  <div class="line">
-    <div>
-      <h2>{t.title}</h2>
-      {#if app.sceneInGame}<strong>{app.inLanguage(app.sceneInGame.title)}</strong>{/if}
-      <p class="soft" role="status">{text}</p>
-      {#if place === "failed" && app.inGame.reason}
-        <p class="soft selectable">{app.inGame.reason}</p>
-      {/if}
-    </div>
-    {#if hasScene}
-      <div class="row">
-        <button class="button quiet" onclick={() => app.showInGame(null)}>{t.hide}</button>
-        <button
-          class="button main"
-          disabled={!isShown || !app.sceneInGame}
-          onclick={() => app.attempt(() => api.editInGame(!app.inGame.editing))}
-        >
-          {app.inGame.editing ? t.done : t.edit}
-        </button>
-      </div>
+<section class="card part">
+  <h2>{t.title}</h2>
+  <div>
+    <p role="status">{text}</p>
+    {#if place === "failed" && app.inGame.reason}
+      <p class="soft selectable">{app.inGame.reason}</p>
     {/if}
   </div>
+  {#if hasScene && !app.sceneInGame}
+    <div><button class="button" onclick={() => app.showInGame(null)}>{t.hide}</button></div>
+  {/if}
   {#if hasScene && (app.hasOtherPcs || source !== LOCAL)}
     <div class="line">
-      <div>{app.t.overlays.follows}</div>
+      <span>{app.t.overlays.follows}</span>
       <FollowSelect {source} onchange={(source) => app.followInGame(source)} />
     </div>
   {/if}
@@ -80,19 +67,15 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px 20px;
+    gap: 8px 20px;
   }
 
-  .line > :first-child {
+  .line > div:first-child {
     flex: 1;
-    min-width: 260px;
+    min-width: 200px;
   }
 
   .line p {
-    font-size: 14px;
-  }
-
-  strong {
-    font-weight: 600;
+    font-size: 13px;
   }
 </style>

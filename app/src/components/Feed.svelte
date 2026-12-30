@@ -1,18 +1,20 @@
 <script lang="ts">
   import type { GameEvent, PlayerRef } from "../../../sdk/typescript/src/rl.ts";
   import { app } from "../lib/app.svelte";
+  import { teamColors, type TeamColors } from "../lib/teams";
 
   const t = $derived(app.t.events);
   const time = $derived(new Intl.DateTimeFormat(app.locale, { timeStyle: "medium" }));
 
-  function color(player: PlayerRef | null): string | undefined {
-    return app.game.match?.teams.find((team) => team.number === player?.team)?.primaryColor;
+  function colors(player: PlayerRef | null): TeamColors | undefined {
+    const team = app.game.match?.teams.find((team) => team.number === player?.team);
+    return team && teamColors(team);
   }
 
   interface Line {
     title: string;
     text: string;
-    color?: string | undefined;
+    team?: TeamColors | undefined;
   }
 
   function describe(event: GameEvent): Line {
@@ -34,21 +36,21 @@
         return {
           title: t.goal,
           text: parts.filter(Boolean).join(" · "),
-          color: color(scorer),
+          team: colors(scorer),
         };
       }
       case "crossbarHit":
         return {
           title: t.crossbar,
           text: event.data.lastTouch?.name ?? "",
-          color: color(event.data.lastTouch),
+          team: colors(event.data.lastTouch),
         };
       case "statEarned": {
         const { label, stat, player, other } = event.data;
         return {
           title: label || stat,
           text: [player?.name, other?.name].filter(Boolean).join(" → "),
-          color: color(player),
+          team: colors(player),
         };
       }
       case "playerJoined":
@@ -61,7 +63,7 @@
   }
 </script>
 
-<section class="card">
+<section>
   <h2>{app.t.match.feed}</h2>
   {#if app.feed.length === 0}
     <p class="soft">{app.t.match.feedEmpty}</p>
@@ -71,9 +73,9 @@
         {const line = $derived(describe(event))}
         <li>
           <time class="soft">{time.format(event.at)}</time>
-          <span class="mark" style:background={line.color ?? "var(--line)"}></span>
+          <i style:background={line.team?.ground}></i>
           <strong>{line.title}</strong>
-          <span class="soft">{line.text}</span>
+          <span>{line.text}</span>
         </li>
       {/each}
     </ol>
@@ -81,12 +83,8 @@
 </section>
 
 <style>
-  p {
-    margin-top: 6px;
-  }
-
   ol {
-    margin: 10px 0 0;
+    margin: 0;
     padding: 0;
     list-style: none;
   }
@@ -94,22 +92,32 @@
   li {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 6px 0;
+    gap: 9px;
+    min-height: 28px;
+  }
+
+  li + li {
+    border-top: 1px solid var(--line);
   }
 
   time {
-    font-size: 13px;
+    flex: none;
     font-variant-numeric: tabular-nums;
   }
 
-  .mark {
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
+  i {
+    flex: none;
+    width: 8px;
+    height: 8px;
   }
 
   strong {
+    flex: none;
     font-weight: 600;
+  }
+
+  span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 </style>

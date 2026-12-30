@@ -7,7 +7,7 @@
   import PluginStatus from "../components/PluginStatus.svelte";
   import PluginSwitch from "../components/PluginSwitch.svelte";
   import PluginTrouble from "../components/PluginTrouble.svelte";
-  import SceneRow from "../components/SceneRow.svelte";
+  import SceneCard from "../components/SceneCard.svelte";
   import { api } from "../lib/api";
   import { ACCOUNTS, app, isActive, scenesOf } from "../lib/app.svelte";
   import type { PluginView } from "../lib/types";
@@ -40,10 +40,10 @@
 </script>
 
 <button class="button quiet back" onclick={() => app.open({ name: "plugins" })}>
-  <Icon name="back" size={16} />{t.back}
+  <Icon name="back" size={14} />{t.back}
 </button>
 
-<header>
+<header class="head">
   <h1>{details.name}</h1>
   {#if plugin.update}<InstallOffer plugin={id} text={t.updateTo(plugin.update)} main />{/if}
   <PluginStatus status={plugin.status} />
@@ -64,7 +64,7 @@
 {/if}
 
 {#if isActive(plugin) && panels.length > 0}
-  <section class="card stack">
+  <section class="card part">
     <h2>{t.panels}</h2>
     {#each panels as page (page.name)}
       <div class="panel">
@@ -81,15 +81,17 @@
 {/if}
 
 {#if isActive(plugin) && scenes.length > 0}
-  <section class="card stack">
+  <section class="card part">
     <h2>{t.scenes}</h2>
-    {#each scenes as scene (scene.key)}<SceneRow {scene} />{/each}
+    <div class="scenes">
+      {#each scenes as scene (scene.key)}<SceneCard {scene} />{/each}
+    </div>
   </section>
 {/if}
 
 {#if isActive(plugin) && plugin.shortcuts.length > 0}<PluginShortcuts {plugin} />{/if}
 
-<section class="card stack">
+<section class="card part">
   <h2>{t.about}</h2>
   <dl class="selectable">
     <dt>{t.version}</dt>
@@ -138,19 +140,19 @@
 {/if}
 
 <style>
-  .back {
+  .button.back {
     align-self: flex-start;
-    margin-left: -14px;
+    margin-left: calc(var(--side-gap) - 12px);
   }
 
-  header {
-    display: flex;
-    align-items: center;
-    gap: 14px;
+  .head {
+    gap: 10px;
   }
 
-  h1 {
-    flex: 1;
+  .scenes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 18px 16px;
   }
 
   .panel {
@@ -166,7 +168,7 @@
   dl {
     display: grid;
     grid-template-columns: minmax(110px, auto) 1fr;
-    gap: 6px 20px;
+    gap: 3px 16px;
     margin: 0;
   }
 

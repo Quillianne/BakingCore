@@ -30,6 +30,7 @@
     "allow-panel-url",
     "allow-scene-url",
     "allow-renew-scene-url",
+    "allow-remove-scene",
     "allow-add-link",
     "allow-change-link",
     "allow-remove-link",

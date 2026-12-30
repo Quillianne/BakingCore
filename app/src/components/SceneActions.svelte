@@ -6,14 +6,10 @@
   import Icon from "./Icon.svelte";
   import LinkRow from "./LinkRow.svelte";
 
-  interface Props {
-    scene: Scene;
-    /** Says which plugin it comes from. */
-    source?: boolean;
-  }
-  let { scene, source = false }: Props = $props();
+  /** What can be done with a scene, and its links. */
+  let { scene }: { scene: Scene } = $props();
 
-  let open = $state<"renew" | "add" | null>(null);
+  let open = $state<"renew" | "add" | "remove" | null>(null);
   let name = $state("");
   let follows = $state<string | null>(null);
   const t = $derived(app.t.overlays);
@@ -46,6 +42,23 @@
       edit: { page: scene.page, variant: scene.variant },
     });
 
+  async function remove() {
+    const { page, variant } = scene;
+    if (variant === null) return true;
+    const wasInGame = inGame;
+    return await app.attempt(async () => {
+      await api.removeScene(id, page, variant);
+      // Nothing is left to show there.
+      if (wasInGame) await app.showInGame(null);
+      app.say(t.removed);
+    });
+  }
+
+  async function renew() {
+    await copy(api.renewSceneUrl(id, scene.page, scene.variant), t.renewed);
+    app.renewals++;
+  }
+
   // The address is never shown, since the screen may be on stream.
   async function copy(address: Promise<string>, message: string) {
     await app.attempt(async () => {
@@ -55,35 +68,45 @@
   }
 </script>
 
-<div class="scene">
-  <div class="name">
-    <strong>{app.inLanguage(scene.title)}</strong>
-    {#if source}<span class="soft">{t.from(scene.plugin.details.name)}</span>{/if}
-  </div>
+<div class="row">
   {#if editor !== null}
     <button class="button" onclick={() => edit(editor)}>{t.edit}</button>
   {/if}
-  <button
-    class={["button", { chosen: inGame }]}
-    aria-pressed={inGame}
-    onclick={() => app.showInGame(inGame ? null : scene)}
-  >
-    <Icon name="overlays" size={16} />{app.t.inGame.show}
-  </button>
+  {#if !inGame}
+    <button class="button" onclick={() => app.showInGame(scene)}>
+      <Icon name="overlays" size={14} />{app.t.inGame.show}
+    </button>
+  {/if}
   {#if severalLinks}
-    <button class="button" onclick={add}><Icon name="add" size={16} />{t.addLink}</button>
+    <button class="button" onclick={add}><Icon name="add" size={14} />{t.addLink}</button>
   {:else}
-    <button class="button quiet" onclick={() => (open = "renew")}>{t.renew}</button>
     <button
-      class="button"
+      class="button icon"
+      aria-label={t.copy}
+      title={t.copy}
       onclick={() => copy(api.sceneUrl(id, scene.page, scene.variant), t.copied)}
     >
-      <Icon name="copy" size={16} />{t.copy}
+      <Icon name="copy" size={15} />
+    </button>
+    <button
+      class="button icon"
+      aria-label={t.renew}
+      title={t.renew}
+      onclick={() => (open = "renew")}
+    >
+      <Icon name="renew" size={15} />
+    </button>
+  {/if}
+  {#if scene.removable}
+    <button class="button" onclick={() => (open = "remove")}>
+      <Icon name="remove" size={14} />{t.remove}
     </button>
   {/if}
 </div>
 {#if severalLinks}
-  {#each scene.links as link (link.id)}<LinkRow {scene} {link} />{/each}
+  <div class="links">
+    {#each scene.links as link (link.id)}<LinkRow {scene} {link} />{/each}
+  </div>
 {/if}
 
 {#if open === "add"}
@@ -102,11 +125,21 @@
       {t.follows}<FollowSelect source={follows} onchange={(source) => (follows = source)} />
     </div>
   </Dialog>
+{:else if open === "remove"}
+  <Dialog
+    title={t.removeTitle(app.inLanguage(scene.title))}
+    confirm={t.remove}
+    danger
+    onconfirm={remove}
+    onclose={() => (open = null)}
+  >
+    <p>{t.removeText}</p>
+  </Dialog>
 {:else if open === "renew"}
   <Dialog
     title={t.renewTitle}
     confirm={t.renew}
-    onconfirm={() => copy(api.renewSceneUrl(id, scene.page, scene.variant), t.renewed)}
+    onconfirm={renew}
     onclose={() => (open = null)}
   >
     <p>{t.renewText}</p>
@@ -114,31 +147,10 @@
 {/if}
 
 <style>
-  .scene {
+  .links {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .name {
-    display: flex;
-    flex: 1;
+    flex-basis: 100%;
     flex-direction: column;
-    min-width: 160px;
-  }
-
-  strong {
-    font-weight: 600;
-  }
-
-  .chosen {
-    border-color: transparent;
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-
-  .name span {
-    font-size: 13px;
+    gap: 6px;
   }
 </style>
