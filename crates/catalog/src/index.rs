@@ -4,7 +4,10 @@
 //! The index is read by every version of the app, so its fields never change
 //! meaning. Unknown ones are ignored.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::RangeInclusive,
+};
 
 use bakingcore_api::{
     manifest::{Logic, Manifest, Use},
@@ -134,12 +137,12 @@ impl Index {
         })
     }
 
-    /// The newest release that works with this version of the app.
-    pub fn best(&self, plugin: &Name, api: u32, system: &str) -> Option<&Release> {
+    /// The newest release for an app that offers these versions of the plugin API.
+    pub fn best(&self, plugin: &Name, api: RangeInclusive<u32>, system: &str) -> Option<&Release> {
         let releases = &self.plugins.get(plugin)?.releases;
         releases
             .iter()
-            .filter(|release| release.api == api && release.runs_on(system))
+            .filter(|release| api.contains(&release.api) && release.runs_on(system))
             .filter(|release| self.revocation(plugin, &release.version).is_none())
             .max_by(|a, b| a.version.cmp(&b.version))
     }
@@ -260,10 +263,10 @@ mod tests {
         let index = index();
         let id = "t.a".parse().unwrap();
         let best = |api, system| index.best(&id, api, system).unwrap().version.to_string();
-        assert_eq!(best(1, "linux"), "1.10.0");
-        assert_eq!(best(1, "windows"), "1.11.0");
-        assert_eq!(best(2, "linux"), "2.0.0");
-        assert!(index.best(&id, 3, "linux").is_none());
+        assert_eq!(best(1..=1, "linux"), "1.10.0");
+        assert_eq!(best(1..=1, "windows"), "1.11.0");
+        assert_eq!(best(1..=2, "linux"), "2.0.0");
+        assert!(index.best(&id, 3..=3, "linux").is_none());
     }
 
     #[test]

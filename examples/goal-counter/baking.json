@@ -2,7 +2,7 @@
   "id": "example.goal-counter",
   "name": "Goal counter",
   "version": "1.0.0",
-  "api": 1,
+  "api": 2,
   "description": "Counts the goals of the session and shares the total with other plugins.",
   "author": "Quillianne",
   "license": "MIT",

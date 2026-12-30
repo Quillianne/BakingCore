@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bakingcore_api::{
-    manifest::{API_VERSION, Use},
+    manifest::{API_VERSIONS, Use},
     names::{ContractId, ContractVersion, Name},
 };
 use bakingcore_catalog::index::{Index, Provided, Release};
@@ -107,7 +107,7 @@ pub(crate) fn update<'a>(
 }
 
 pub(crate) fn best<'a>(index: &'a Index, plugin: &Name) -> Option<&'a Release> {
-    index.best(plugin, API_VERSION, std::env::consts::OS)
+    index.best(plugin, API_VERSIONS, std::env::consts::OS)
 }
 
 pub(crate) fn plan(

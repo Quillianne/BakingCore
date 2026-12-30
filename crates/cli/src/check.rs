@@ -8,7 +8,10 @@ use std::{
 };
 
 use anyhow::Context;
-use bakingcore_api::{manifest::Manifest, names::InnerPath};
+use bakingcore_api::{
+    manifest::{Contract, Manifest},
+    names::InnerPath,
+};
 use bakingcore_catalog::{archive::Archive, compatibility::breaks};
 use bakingcore_host::Package;
 use clap::Args;
@@ -90,6 +93,7 @@ pub fn examine(folder: &Path, previous: Option<&Archive>) -> Report {
         }
     }
     presentation(folder, &package.manifest, &mut report);
+    remote(&package, &mut report);
     match source_files(folder) {
         Some(files) => {
             compiled(folder, &files, &package.manifest, &mut report);
@@ -143,6 +147,15 @@ fn presentation(folder: &Path, manifest: &Manifest, report: &mut Report) {
         report.mistake(format!(
             "the catalogue only takes versions such as 1.2.0, not {version}"
         ));
+    }
+}
+
+/// Apps that only know version 1 of the plugin API refuse these contracts.
+fn remote(package: &Package, report: &mut Report) {
+    let contracts = package.contracts.iter().map(|loaded| &loaded.contract);
+    let is_remote = |contract: &Contract| contract.functions.values().any(|f| f.remote);
+    if package.manifest.api < 2 && contracts.into_iter().any(is_remote) {
+        report.mistake("`remote` functions need `\"api\": 2`");
     }
 }
 
@@ -410,6 +423,18 @@ mod tests {
         source.manifest(json!({}));
         fs::remove_file(source.0.path().join("LICENSE")).unwrap();
         source.refused("licence");
+    }
+
+    #[test]
+    fn remote_functions_need_an_app_that_knows_them() {
+        let source = Source::new();
+        let functions = json!({ "list": { "remote": true } });
+        let contract = json!({ "name": "t.a", "version": "1.0", "functions": functions });
+        source.write("a.json", contract.to_string().as_bytes());
+        source.manifest(json!({ "provides": ["a.json"] }));
+        source.refused("remote");
+        source.manifest(json!({ "provides": ["a.json"], "api": 2 }));
+        assert_eq!(source.mistakes(None), [""; 0]);
     }
 
     #[test]
