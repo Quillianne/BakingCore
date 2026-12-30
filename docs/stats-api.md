@@ -13,6 +13,7 @@ as a spectator, both through TCP and from an older version of the game.
 | Car fields that are zero or `false` are left out, including `Boost`. | An absent field of a visible car means zero. |
 | As a player, your own car has these fields and an opponent's does not. | Marks a car without them as `hidden`. |
 | `GoalScored` comes again at the end of the goal replay, with no scorer and no speed. | Sends `goalScored` once, then `goalReplayed`. |
+| After the end of a match, the game shows goals again behind the final screens. A player saw the overlay follow them. | Keeps the final phase, score, players and clock. No event starts or ends these replays, and what happens in them has `inReplay`. |
 | `CrossbarHit` comes about 20 times in a row while the ball touches the crossbar. A player saw 24, and [chumstats](https://github.com/brendanwelsh/chumstats) measured about 20 in 0.2 seconds. | Sends `crossbarHit` once, with the force of the first. Another one needs half a second without any. |
 | Car speeds fit km/h: supersonic cars are between 72 and 83. | Passes the value on. |
 
@@ -24,6 +25,8 @@ as a spectator, both through TCP and from an older version of the game.
   told us so, but the reference keeps these fields for spectators, and the capture
   as a player is a 1v1. BakingCore passes on what comes, and the simulator sends
   them;
+- whether `bReplay` is there during the replays shown after a match, as it is for the
+  replay of a goal. BakingCore relies on it, or on `GoalReplayStart`;
 - the commands, and whether TCP expects something after each one;
 - whether several programs can connect at once;
 - the encoding of player names with accents;

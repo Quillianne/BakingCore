@@ -39,6 +39,11 @@ pub struct Tracker {
     left_replay: Option<(SavedReplay, u64)>,
     /// A round has begun in the current match.
     played: bool,
+    /// The game said that the current match is over. What it shows behind the
+    /// final screens, such as replays of the goals, does not count any more.
+    over: bool,
+    /// One of these replays was announced by an event.
+    background_replay: bool,
     /// The match that just ended: its identifier, and when it was left.
     closed: Option<(Option<String>, u64)>,
     lost_at: Option<u64>,
@@ -166,14 +171,16 @@ impl Tracker {
                 self.leave(at, LeaveReason::Left);
             }
             Message::CountdownBegin(data) => {
-                if self.enter(&data.match_guid, Ongoing, at) {
+                if self.enter(&data.match_guid, Ongoing, at) && !self.in_background_replay() {
+                    // Another game may begin without a word about a new match.
+                    self.over = false;
                     self.end_goal_replay(at);
                     self.set_phase(Phase::Countdown);
                     self.emit(at, EventKind::CountdownStarted);
                 }
             }
             Message::RoundStarted(data) => {
-                if self.enter(&data.match_guid, Ongoing, at) {
+                if self.enter(&data.match_guid, Ongoing, at) && !self.over {
                     // A match has a countdown between a replay and this.
                     if self.replay.current && !self.in_saved_replay() {
                         self.deduce_saved_replay(at);
@@ -184,7 +191,7 @@ impl Tracker {
                 }
             }
             Message::ClockUpdatedSeconds(data) => {
-                if self.enter(&data.match_guid, Ongoing, at) {
+                if self.enter(&data.match_guid, Ongoing, at) && !self.over {
                     let clock = Clock {
                         seconds: data.time_seconds,
                         overtime: data.overtime,
@@ -203,37 +210,46 @@ impl Tracker {
                 }
             }
             Message::GoalReplayStart(data) => {
-                if self.enter(&data.match_guid, Ongoing, at) {
+                if !self.enter(&data.match_guid, Ongoing, at) {
+                    return;
+                }
+                if self.over {
+                    self.background_replay = true;
+                } else {
                     self.clues.goal = true;
                     self.replay.confirmed = self.replay.current;
                     self.start_goal_replay(at);
                 }
             }
             Message::GoalReplayWillEnd(data) => {
-                if self.enter(&data.match_guid, Ongoing, at) {
+                if self.enter(&data.match_guid, Ongoing, at) && !self.over {
                     self.emit(at, EventKind::GoalReplayEnding);
                 }
             }
             Message::GoalReplayEnd(data) => {
                 if self.enter(&data.match_guid, Ongoing, at) {
+                    self.background_replay = false;
                     self.end_goal_replay(at);
                 }
             }
             Message::MatchEnded(data) => {
-                if self.enter(&data.match_guid, Ongoing, at) {
+                if self.enter(&data.match_guid, Ongoing, at) && !self.in_background_replay() {
                     let winner = team(data.winner_team_num);
                     self.end_goal_replay(at);
                     self.set_phase(Phase::Ended);
                     if let Some(current) = &mut self.state.current {
                         current.winner = winner;
                     }
-                    self.emit(at, EventKind::MatchEnded { winner });
+                    self.over = !self.in_saved_replay();
+                    // It counts even if the replay of the last goal is still there.
+                    self.emit_with(at, !self.over, EventKind::MatchEnded { winner });
                 }
             }
             Message::PodiumStart(data) => {
                 if self.enter(&data.match_guid, Ongoing, at) {
                     self.set_phase(Phase::Podium);
-                    self.emit(at, EventKind::PodiumStarted);
+                    self.over = !self.in_saved_replay();
+                    self.emit_with(at, !self.over, EventKind::PodiumStarted);
                 }
             }
             Message::BallHit(data) => {
@@ -338,6 +354,8 @@ impl Tracker {
 
         self.closed = None;
         self.played = false;
+        self.over = false;
+        self.background_replay = false;
         self.replay = ReplayFlag::default();
         self.clues = Clues::default();
         self.state.current = Some(Match {
@@ -379,9 +397,36 @@ impl Tracker {
 
     fn update(&mut self, update: &wire::UpdateState, at: u64) {
         let game = &update.game;
+        let current = self.state.current.as_ref();
+        if game.has_winner
+            && current.is_some_and(|m| m.phase == Phase::Waiting && m.joined_in_progress)
+        {
+            // The connection was made after the end.
+            self.set_phase(Phase::Ended);
+            self.over = true;
+        }
+        if self.over && game.replay {
+            self.replay.current = true;
+            // The score, the players and the clock are those of the replay.
+            // They are only better than nothing.
+            if self
+                .state
+                .current
+                .as_ref()
+                .is_some_and(|m| m.teams.is_empty())
+            {
+                self.show(update);
+            }
+            return;
+        }
         self.look_for_saved_replay(game, at);
         self.follow_replay_flag(game.replay, at);
+        self.show(update);
+    }
 
+    /// Copies what a state says to the current match.
+    fn show(&mut self, update: &wire::UpdateState) {
+        let game = &update.game;
         let Some(current) = &mut self.state.current else {
             return;
         };
@@ -559,7 +604,9 @@ impl Tracker {
             self.emit_with(at, true, EventKind::GoalReplayed(goal));
         } else {
             self.clues.goal = true;
-            self.set_phase(Phase::Goal);
+            if !self.over {
+                self.set_phase(Phase::Goal);
+            }
             self.emit(at, EventKind::GoalScored(goal));
         }
     }
@@ -599,7 +646,14 @@ impl Tracker {
     }
 
     fn in_replay(&self) -> bool {
-        self.phase() == Some(Phase::GoalReplay) || self.in_saved_replay()
+        self.phase() == Some(Phase::GoalReplay)
+            || self.in_saved_replay()
+            || self.in_background_replay()
+    }
+
+    /// Whether the game shows a replay behind the screens of the end.
+    fn in_background_replay(&self) -> bool {
+        self.over && (self.replay.current || self.background_replay)
     }
 
     fn emit(&mut self, at: u64, kind: EventKind) {

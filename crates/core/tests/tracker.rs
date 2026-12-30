@@ -240,6 +240,119 @@ fn follows_a_match_from_start_to_finish() {
     assert_eq!(game.tracker.state().current, None);
 }
 
+/// Behind the final score, the game shows the goals again.
+#[test]
+fn replays_shown_after_the_end_change_nothing() {
+    // With or without the events that frame a replay.
+    for framed in [true, false] {
+        let mut game = Game::new(Some("A"));
+        game.state(as_player(), false);
+        game.send("MatchEnded", json!({ "WinnerTeamNum": 0 }));
+        game.state(as_player(), false);
+        let end = game.current().clone();
+
+        for _ in 0..2 {
+            if framed {
+                assert_eq!(game.send("GoalReplayStart", json!({})), []);
+            }
+            for clock in [250, 249, 248, 247] {
+                assert_eq!(game.second_of_replay(clock), []);
+            }
+            game.send("RoundStarted", json!({}));
+            game.send("ClockUpdatedSeconds", json!({ "TimeSeconds": 246 }));
+            game.send("StatfeedEvent", json!({ "EventName": "Goal" }));
+            game.send("GoalScored", goal(Some("Me")));
+            if framed {
+                game.send("GoalReplayWillEnd", json!({}));
+                game.send("GoalReplayEnd", json!({}));
+            }
+            assert_eq!(game.current(), &end, "framed: {framed}");
+        }
+        assert_eq!(
+            game.send("PodiumStart", json!({})),
+            [EventKind::PodiumStarted]
+        );
+        game.second_of_replay(250);
+        assert_eq!(game.current().phase, Phase::Podium);
+
+        // The next match is followed as usual.
+        game.guid = Some("B");
+        game.send("MatchCreated", json!({}));
+        game.send("CountdownBegin", json!({}));
+        game.send("RoundStarted", json!({}));
+        assert_eq!(game.current().phase, Phase::Playing);
+    }
+}
+
+#[test]
+fn what_happens_in_a_replay_after_the_end_is_marked() {
+    let mut game = Game::new(Some("A"));
+    game.state(as_player(), false);
+    game.send("MatchEnded", json!({ "WinnerTeamNum": 0 }));
+    let stat = RawMessage::new(
+        "StatfeedEvent",
+        json!({ "MatchGuid": "A", "EventName": "MVP" }),
+    );
+    let stat = Message::decode(&stat).unwrap();
+    for replay in [false, true] {
+        if replay {
+            game.second_of_replay(250);
+        }
+        game.tracker.apply(&stat, game.now);
+        assert_eq!(game.tracker.take_events()[0].in_replay, replay);
+    }
+    assert!(matches!(
+        game.send("GoalScored", goal(Some("Me")))[..],
+        [EventKind::GoalReplayed(_)]
+    ));
+}
+
+#[test]
+fn the_end_counts_during_the_replay_of_the_last_goal() {
+    let mut game = Game::new(Some("A"));
+    game.state(as_player(), false);
+    game.send("GoalScored", goal(Some("Me")));
+    game.state(as_player(), true);
+    let end = RawMessage::new(
+        "MatchEnded",
+        json!({ "MatchGuid": "A", "WinnerTeamNum": 0 }),
+    );
+    game.tracker
+        .apply(&Message::decode(&end).unwrap(), game.now);
+    let events = game.tracker.take_events();
+    let end = events.last().unwrap();
+    assert_eq!(end.kind, EventKind::MatchEnded { winner: Some(0) });
+    assert!(!end.in_replay);
+}
+
+#[test]
+fn a_connection_made_after_the_end_finds_a_match_that_is_over() {
+    let mut game = Game::new(Some("A"));
+    for _ in 0..4 {
+        game.send(
+            "UpdateState",
+            json!({ "Game": {
+                "Teams": [{ "Name": "Blue", "TeamNum": 0, "Score": 1 }],
+                "bReplay": true, "bHasWinner": true, "Winner": "Blue"
+            } }),
+        );
+        assert_eq!(game.current().phase, Phase::Ended);
+        assert_eq!(game.current().winner, Some(0));
+    }
+}
+
+#[test]
+fn another_game_may_begin_after_the_end_without_a_new_match() {
+    let mut game = Game::new(None);
+    game.state(as_player(), false);
+    game.send("MatchEnded", json!({ "WinnerTeamNum": 0 }));
+    game.second_of_replay(250);
+    game.state(as_player(), false);
+    game.send("CountdownBegin", json!({}));
+    game.send("RoundStarted", json!({}));
+    assert_eq!(game.current().phase, Phase::Playing);
+}
+
 #[test]
 fn a_cancelled_match_has_no_winner() {
     let mut game = Game::new(None);
