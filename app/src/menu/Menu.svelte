@@ -113,7 +113,7 @@
 
   :global(#app) {
     display: grid;
-    grid-template-rows: minmax(0, 860px) auto;
+    grid-template-rows: minmax(0, 720px) auto;
     align-content: center;
     justify-items: center;
     gap: 16px;
@@ -124,13 +124,13 @@
   .menu {
     display: grid;
     grid-template-columns: auto 1fr;
-    width: min(1260px, 100%);
+    width: min(1060px, 100%);
     overflow: hidden;
     background: var(--ground);
   }
 
   nav {
-    width: clamp(180px, 22vw, 260px);
+    width: 184px;
   }
 
   .tools {
@@ -138,20 +138,20 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    padding: 16px 0;
+    padding: 6px 0;
     overflow-y: auto;
   }
 
   .tools p {
-    padding: 0 20px 4px;
-    font-size: 14px;
+    padding: 0 16px 3px;
+    font-size: 12.5px;
   }
 
   .overlay {
     display: grid;
-    gap: 8px;
-    padding: 16px 20px 20px;
-    font-size: 15px;
+    gap: 6px;
+    padding: 12px 16px 16px;
+    font-size: 13px;
   }
 
   .overlay select {
@@ -169,14 +169,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    min-height: 76px;
-    padding: 0 16px 0 24px;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 9px 0 24px;
   }
 
   h1 {
     overflow: hidden;
-    font-size: 34px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
