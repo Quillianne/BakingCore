@@ -123,7 +123,7 @@ test("opens the page that edits a scene", async () => {
   await app.click("nav button", "Overlays");
   await app.click(".scene button", "Modifier");
   await until(async () => (await edited()) === "scene");
-  await app.enter("iframe");
+  await app.enter("iframe:not([hidden])");
   await until(() => app.run(`return Boolean(window.baking)`));
   await app.run(`window.kept = true`);
   await app.enter(null);
@@ -131,7 +131,7 @@ test("opens the page that edits a scene", async () => {
   // Coming back from the menu keeps the page as it was.
   await app.click("nav button", "Plugins");
   await app.click(".tools button", "Panneau de test");
-  await app.enter("iframe");
+  await app.enter("iframe:not([hidden])");
   assert.equal(await app.run(`return window.kept`), true);
   await app.enter(null);
 });
@@ -141,7 +141,7 @@ test("asks before an account is the user's", async () => {
     app.run(`return document.querySelector(args[0])?.textContent ?? ""`, selector);
   const propose = async (name) => {
     await app.click(".tools button", "Panneau de test");
-    await app.enter("iframe");
+    await app.enter("iframe:not([hidden])");
     await until(() => app.run(`return Boolean(window.baking)`));
     await app.run(
       `await baking.call("baking.accounts@1/propose", { id: "PS4|123", name: args[0] })`,
@@ -220,8 +220,8 @@ test("listens to the shortcuts of plugins", async () => {
   // Only Linux has a simple way to press the keys of the system.
   if (process.platform !== "linux") return;
   await app.click(".tools button", "Panneau de test");
-  await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
-  await app.enter("iframe");
+  await until(() => app.run(`return Boolean(document.querySelector("iframe:not([hidden])"))`));
+  await app.enter("iframe:not([hidden])");
   await until(() => app.run(`return window.pings === 0`));
   await until(async () => {
     execFileSync("xdotool", ["key", "ctrl+alt+k"]);
@@ -239,8 +239,8 @@ test("opens the links of plugins in the browser", async () => {
   await once(site, "listening");
   try {
     await app.click(".tools button", "Panneau de test");
-    await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
-    await app.enter("iframe");
+    await until(() => app.run(`return Boolean(document.querySelector("iframe:not([hidden])"))`));
+    await app.enter("iframe:not([hidden])");
     const address = `http://127.0.0.1:${site.address().port}/page?code=1&other=2`;
     await app.run(`document.querySelector("a").href = args[0]`, address);
     await app.press("a");
@@ -255,8 +255,8 @@ test("opens the links of plugins in the browser", async () => {
 
 test("the page of a plugin cannot reach the app", async () => {
   await app.click(".tools button", "Panneau de test");
-  await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
-  await app.enter("iframe");
+  await until(() => app.run(`return Boolean(document.querySelector("iframe:not([hidden])"))`));
+  await app.enter("iframe:not([hidden])");
   await until(() => app.run(`return Boolean(window.baking)`));
 
   const page = await app.run(`
