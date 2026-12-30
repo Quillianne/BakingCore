@@ -424,7 +424,7 @@ export const en = {
     intro:
       "The game accounts you play with, on this PC or on a console. Plugins count the matches of all of them as yours, even if you change your name.",
     empty: "No account yet. Yours is added as soon as you play a match on this PC.",
-    howTo: "To add a console account, open one of its replays with the Replays plugin, click on your name, then on “That’s me”.",
+    howTo: "A console account is added from a plugin that offers it.",
     unnamed: (end: string) => `Account ending in ${end}`,
     remove: "Not me",
     removeLabel: (name: string) => `${name} is not me`,

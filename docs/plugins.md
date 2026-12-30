@@ -73,7 +73,7 @@ This example uses the SDK of this repository. A plugin of yours takes
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Unique name with at least one dot, such as `author.plugin` |
+| `id` | Unique name with at least one dot, such as `author.plugin`. `baking.core` is taken by the app |
 | `name`, `description`, `author` | Shown to users. `description` is optional. The catalogue also shows `README.md` and its pictures, see [its rules](https://github.com/Quillianne/baking-catalog#propose-a-plugin) |
 | `version` | Version of the plugin, such as `1.2.0` |
 | `api` | Version of the plugin API: `2`, or `1` to also run on the first betas |
