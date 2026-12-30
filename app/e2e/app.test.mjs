@@ -2,10 +2,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { cpSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { install, openApp, until } from "./driver.mjs";
+import { dataFolder, install, openApp, until } from "./driver.mjs";
 
 let app;
 
@@ -377,4 +378,46 @@ test("the page of a plugin cannot reach the app", async () => {
   assert.equal(plugins.length, 1);
   await app.click("nav button", "Plugins");
   assert.equal(await title(), "Plugins");
+});
+
+/** Opens the app again with a plugin whose scenes can be deleted. */
+async function openWithMaker() {
+  await app.close();
+  install("test.maker", join(import.meta.dirname, "maker"));
+  const sdk = join(import.meta.dirname, "../../crates/host/assets/sdk.js");
+  cpSync(sdk, join(dataFolder, "plugins/test.maker/sdk.js"));
+  app = await openApp();
+  await until(isReady);
+}
+
+test("deletes an overlay once the user agrees", async () => {
+  await openWithMaker();
+  await app.click("nav button", "Overlays");
+  const list = () => app.run(`return document.querySelector("aside").textContent`);
+  await until(async () => (await list()).includes("Unwanted"));
+  await app.click("aside .item", "Unwanted");
+  await until(() =>
+    app.run(`return document.querySelector(".scene").textContent.includes("Supprimer")`),
+  );
+  await app.click(".scene button", "Supprimer");
+  await app.click("dialog button", "Annuler");
+  assert.match(await list(), /Unwanted/);
+
+  await app.click(".scene button", "Supprimer");
+  await app.click("dialog button", "Supprimer");
+  await until(async () => !(await list()).includes("Unwanted"));
+  assert.match(await list(), /Kept/);
+  await until(() => app.run(`return !document.querySelector("dialog")`));
+});
+
+test("puts the tools of the menu in order", async () => {
+  const tools = () =>
+    app.run(`return [...document.querySelectorAll(".tools button")].map((e) => e.textContent)`);
+  const [first, second, ...others] = await tools();
+  await app.click("nav > button:last-of-type");
+  await app.click("#tools li:first-child button:last-child");
+  await until(async () => (await tools())[0] === second);
+  assert.deepEqual(await tools(), [second, first, ...others]);
+  const overview = await app.run(`return window.__TAURI_INTERNALS__.invoke("overview")`);
+  assert.equal(overview.settings.toolOrder.length, 2 + others.length);
 });
