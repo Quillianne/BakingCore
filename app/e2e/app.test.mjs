@@ -113,6 +113,19 @@ test("offers to make a scene rather than an empty one", async () => {
   assert.equal(await app.run(current), "Overlays");
 });
 
+test("goes back to the overlays from an editor", async () => {
+  await app.click("nav button", "Overlays");
+  await app.click(".scene button", "Créer un overlay");
+  await app.click(".bar button", "Overlays");
+  await until(async () => (await isReady()) && (await title()) === "Overlays");
+  assert.equal(await app.run(`return document.querySelector(".panels").hidden`), true);
+
+  // A panel of the menu is not a part of the overlays.
+  await app.click(".tools button", "Panneau de test");
+  await until(() => app.run(`return Boolean(document.querySelector("iframe:not([hidden])"))`));
+  assert.equal(await app.run(`return document.querySelector(".bar") === null`), true);
+});
+
 test("opens the page that edits a scene", async () => {
   const address = () => app.run(`return document.querySelector("iframe:not([hidden])")?.src ?? ""`);
   const edited = async () => new URL((await address()) || "none:").searchParams.get("edit");

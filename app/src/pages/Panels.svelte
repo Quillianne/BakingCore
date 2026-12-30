@@ -1,5 +1,6 @@
 <script lang="ts">
   import Empty from "../components/Empty.svelte";
+  import Icon from "../components/Icon.svelte";
   import { api } from "../lib/api";
   import { app, type Text, type View } from "../lib/app.svelte";
 
@@ -54,6 +55,13 @@
 </script>
 
 <div class="panels" hidden={!wanted}>
+  {#if app.inEditor}
+    <div class="bar">
+      <button class="button quiet" onclick={() => app.open({ name: "overlays" })}>
+        <Icon name="back" size={16} />{app.t.nav.overlays}
+      </button>
+    </div>
+  {/if}
   {#each opened as { key, title, url } (key)}
     {#await url then src}
       <!--
@@ -89,13 +97,27 @@
 
 <style>
   .panels:not([hidden]) {
+    display: flex;
+    flex-direction: column;
     height: 100%;
+  }
+
+  .bar {
+    flex: none;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .bar .button {
+    min-height: 30px;
+    padding: 0 10px 0 6px;
   }
 
   /* A page that chooses no colour expects black on white. */
   iframe {
+    flex: 1;
     width: 100%;
-    height: 100%;
+    min-height: 0;
     border: 0;
     background: white;
   }
