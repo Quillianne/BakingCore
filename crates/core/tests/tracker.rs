@@ -412,6 +412,44 @@ fn notices_a_new_match_without_a_goodbye() {
     );
 }
 
+/// The order seen in a capture of the game: the players leave just after the
+/// match is over, and nothing says which match it was.
+#[test]
+fn players_who_leave_after_the_end_begin_no_match() {
+    let mut game = Game::new(Some("A"));
+    game.state(as_player(), false);
+    game.send("MatchDestroyed", json!({}));
+
+    game.guid = None;
+    let gone = json!({ "PlayerName": "Me", "PrimaryId": "Epic|1|0" });
+    assert_eq!(game.send("PlayerLeft", gone.clone()), []);
+    assert_eq!(game.tracker.state().current, None);
+
+    game.now += 60_000;
+    assert_eq!(game.send("PlayerLeft", gone), []);
+    assert_eq!(game.tracker.state().current, None);
+}
+
+/// An online match counts before all its players are there.
+#[test]
+fn a_match_that_waits_for_its_players_counts() {
+    let mut game = Game::new(Some("A"));
+    game.state(as_player(), false);
+    game.send("MatchDestroyed", json!({}));
+
+    game.guid = Some("B");
+    assert_eq!(
+        game.send("MatchCreated", json!({})),
+        [EventKind::MatchStarted]
+    );
+    game.send(
+        "PlayerJoined",
+        json!({ "PlayerName": "Me", "PrimaryId": "Epic|1|0" }),
+    );
+    assert_eq!(game.current().key, "B");
+    assert_eq!(game.current().phase, Phase::Waiting);
+}
+
 #[test]
 fn keeps_an_online_match_through_a_short_cut() {
     let mut game = Game::new(Some("A"));

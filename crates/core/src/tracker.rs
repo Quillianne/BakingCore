@@ -309,7 +309,9 @@ impl Tracker {
                     self.emit(at, joined);
                 }
             }
-            Message::PlayerLeft(data) => {
+            // Players also leave just after the match, and this message may not say
+            // which match it was. It never begins one.
+            Message::PlayerLeft(data) if self.state.current.is_some() => {
                 if self.enter(&data.match_guid, Ongoing, at) {
                     let left = EventKind::PlayerLeft {
                         name: data.player_name.clone(),
@@ -318,7 +320,7 @@ impl Tracker {
                     self.emit(at, left);
                 }
             }
-            Message::Unknown(_) => {}
+            Message::PlayerLeft(_) | Message::Unknown(_) => {}
         }
     }
 
