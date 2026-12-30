@@ -402,13 +402,13 @@ impl Tracker {
                 frame: game.frame,
                 seconds: game.elapsed,
             });
-        if game.has_winner {
-            current.winner = current
-                .teams
-                .iter()
-                .find(|team| team.name == game.winner)
-                .map(|team| team.number)
-                .or(current.winner);
+        // The end of the match gives the number of the team, which this must not
+        // replace. Two teams may also have the same name, or none.
+        if game.has_winner && current.winner.is_none() {
+            let mut named = current.teams.iter().filter(|team| team.name == game.winner);
+            if let (Some(team), None) = (named.next(), named.next()) {
+                current.winner = Some(team.number);
+            }
         }
 
         // A replay may show every car, whoever is watching.

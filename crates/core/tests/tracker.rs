@@ -239,6 +239,32 @@ fn a_cancelled_match_has_no_winner() {
 }
 
 #[test]
+fn a_name_only_tells_the_winner_when_one_team_has_it() {
+    let end = |names: [&str; 2], winner: &str| {
+        json!({ "Game": {
+            "Teams": [
+                { "Name": names[0], "TeamNum": 0, "Score": 0 },
+                { "Name": names[1], "TeamNum": 1, "Score": 1 }
+            ],
+            "bHasWinner": true, "Winner": winner
+        } })
+    };
+    for (names, winner, expected) in [
+        (["Blue", "Orange"], "Orange", Some(1)),
+        (["Team", "Team"], "Team", None),
+        (["", ""], "", None),
+    ] {
+        let mut game = Game::new(Some("A"));
+        game.state(as_player(), false);
+        game.send("UpdateState", end(names, winner));
+        assert_eq!(game.current().winner, expected, "{names:?}");
+        game.send("MatchEnded", json!({ "WinnerTeamNum": 1 }));
+        game.send("UpdateState", end(names, winner));
+        assert_eq!(game.current().winner, Some(1), "{names:?}");
+    }
+}
+
+#[test]
 fn notices_a_new_match_without_a_goodbye() {
     let mut game = Game::new(Some("A"));
     game.state(as_player(), false);
