@@ -55,7 +55,7 @@
   <div class="menu">
     <nav class="top">
       <div class="brand"><Logo /><span>BakingCore</span></div>
-      <Tools {tools} label={t.nav.panels} />
+      <Tools {tools} label={t.nav.panels} more={t.nav.more} />
       <button class="button main" onclick={() => window.close()}>
         {t.inGame.done}<kbd>{t.menu.escape}</kbd>
       </button>

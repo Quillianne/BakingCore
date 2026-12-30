@@ -7,6 +7,7 @@ export const en = {
     overlays: "Overlays",
     pcs: "Other PCs",
     panels: "Your tools",
+    more: "More",
     journal: "Log",
     settings: "Settings",
   },

@@ -1,36 +1,54 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+
   interface Tool {
     key: string;
     text: string;
     current: boolean;
     open: () => void;
   }
-  let { tools, label }: { tools: Tool[]; label: string } = $props();
+  /** `more` names the list of those that do not fit. */
+  let { tools, label, more }: { tools: Tool[]; label: string; more: string } = $props();
 
-  /** What there is, and what the tools ask for side by side. */
+  /** The widest that the list of the others gets. */
+  const REST = 130;
+
   let room = $state(0);
-  let needed = $state(0);
-  const fits = $derived(needed <= room);
-  const current = $derived(tools.find((tool) => tool.current));
+  /** What each tool asks for, side by side. */
+  let widths = $state<number[]>([]);
+  const count = $derived.by(() => {
+    const ends: number[] = [];
+    for (const index of tools.keys()) ends.push((ends.at(-1) ?? 0) + (widths[index] ?? 0));
+    if ((ends.at(-1) ?? 0) <= room) return tools.length;
+    return ends.filter((end) => end + REST <= room).length;
+  });
+  const rest = $derived(tools.slice(count));
+  const current = $derived(rest.find((tool) => tool.current));
 </script>
 
-<div class="tools" bind:clientWidth={room}>
-  <!-- Always there, so that its width is known. -->
-  <div class={["tabs", { hidden: !fits }]} inert={!fits} bind:offsetWidth={needed}>
-    {#each tools as { key, text, current, open } (key)}
-      <button class="link" aria-current={current ? "page" : undefined} onclick={open}>{text}</button>
+<div class="tools" role="group" aria-label={label} bind:clientWidth={room}>
+  <!-- All of them, so that their widths are known. -->
+  <div class="measure" aria-hidden="true">
+    {#each tools as { key, text }, index (key)}
+      <span class="link" bind:offsetWidth={widths[index]}>{text}</span>
     {/each}
   </div>
-  {#if !fits}
-    <select
-      class={{ current }}
-      aria-label={label}
-      value={current?.key ?? ""}
-      onchange={(event) => tools.find(({ key }) => key === event.currentTarget.value)?.open()}
-    >
-      <option value="" disabled hidden>{label}</option>
-      {#each tools as { key, text } (key)}<option value={key}>{text}</option>{/each}
-    </select>
+  {#each tools.slice(0, count) as { key, text, current, open } (key)}
+    <button class="link" aria-current={current ? "page" : undefined} onclick={open}>{text}</button>
+  {/each}
+  {#if rest.length > 0}
+    <!-- The list lies over the word, since it would be as wide as its longest line. -->
+    <div class={["link", "more", { current }]} style:max-width="{REST}px">
+      <span>{current?.text ?? more}</span><Icon name="down" size={12} />
+      <select
+        aria-label={more}
+        value={current?.key ?? ""}
+        onchange={(event) => rest.find(({ key }) => key === event.currentTarget.value)?.open()}
+      >
+        <option value="" disabled hidden>{more}</option>
+        {#each rest as { key, text } (key)}<option value={key}>{text}</option>{/each}
+      </select>
+    </div>
   {/if}
 </div>
 
@@ -39,33 +57,49 @@
     position: relative;
     display: flex;
     flex: 1;
-    align-items: center;
+    align-items: stretch;
     min-width: 0;
     overflow: hidden;
   }
 
-  .tabs {
-    display: flex;
-    flex: none;
-    align-self: stretch;
-    width: max-content;
-  }
-
-  .hidden {
+  .measure {
     position: absolute;
+    display: flex;
+    width: max-content;
     visibility: hidden;
   }
 
-  .link:not(:hover, [aria-current]) {
+  .link:not(:hover, [aria-current], .current) {
     color: var(--soft);
   }
 
-  select {
+  .more {
+    position: relative;
+    flex: 0 1 auto;
     min-width: 0;
-    background-color: transparent;
+    gap: 6px;
   }
 
-  select.current {
-    background-color: var(--ground);
+  .more.current {
+    background: var(--ground);
+  }
+
+  .more:has(:focus-visible) {
+    outline: 2px solid var(--accent-text);
+    outline-offset: -2px;
+  }
+
+  .more span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .more select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
   }
 </style>

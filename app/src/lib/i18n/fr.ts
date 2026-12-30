@@ -7,6 +7,7 @@ export const fr: Texts = {
     overlays: "Overlays",
     pcs: "Autres PC",
     panels: "Tes outils",
+    more: "Plus",
     journal: "Journal",
     settings: "Réglages",
   },

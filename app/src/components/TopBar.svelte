@@ -53,7 +53,7 @@
       {t.nav[name]}
     </button>
   {/each}
-  <Tools {tools} label={t.nav.panels} />
+  <Tools {tools} label={t.nav.panels} more={t.nav.more} />
 
   <div class="game">
     {#if app.hasOtherPcs}
