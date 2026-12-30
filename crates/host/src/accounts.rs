@@ -11,6 +11,7 @@ use bakingcore::{
     model::{GameState, Perspective, SourceId},
 };
 use bakingcore_api::{
+    manifest::CORE_NAME,
     names::{ItemId, Name},
     rpc::{Role, RpcError, code, params},
 };
@@ -27,9 +28,8 @@ use crate::{
 const STEAM_LENGTH: usize = 17;
 const LEARN_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// The name that BakingCore goes by, as the provider of its own contracts. No
-/// plugin can provide them too.
-pub(crate) static CORE: LazyLock<Name> = LazyLock::new(|| constant("baking.core"));
+/// Provides the contracts of BakingCore itself. No plugin can provide them too.
+pub(crate) static CORE: LazyLock<Name> = LazyLock::new(|| constant(CORE_NAME));
 pub(crate) static CONTRACT: LazyLock<Arc<LoadedContract>> = LazyLock::new(|| {
     let text = include_str!("../assets/accounts.json");
     let contract = LoadedContract::built_in(text);
@@ -248,7 +248,7 @@ mod tests {
     fn the_constants_are_valid() {
         assert_eq!(CONTRACT.contract.id(), LIST.contract);
         assert!(CONTRACT.data.contains_key(&LIST.item));
-        assert_eq!(CORE.as_str(), "baking.core");
+        assert_eq!(CORE.as_str(), CORE_NAME);
     }
 
     #[test]
