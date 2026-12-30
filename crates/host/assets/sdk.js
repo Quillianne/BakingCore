@@ -254,6 +254,18 @@ export class Baking {
         delete: async (key) => (await this.request("storage.delete", { key })),
         keys: async (prefix = "") => (await this.request("storage.keys", { prefix })),
     };
+    /**
+     * Texts that only this plugin can read, such as the key of an account. Only for
+     * its process. Rejects with the code 3 when the system keeps no secrets.
+     */
+    secrets = {
+        /** Gives `null` when there is nothing, or when the files come from another PC. */
+        get: async (key) => (await this.request("secrets.get", { key })),
+        set: async (key, value) => {
+            await this.request("secrets.set", { key, value });
+        },
+        delete: async (key) => (await this.request("secrets.delete", { key })),
+    };
     /** Writes to the app's log. */
     log = {
         debug: (message) => this.#log("debug", message),

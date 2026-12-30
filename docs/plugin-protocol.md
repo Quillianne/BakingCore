@@ -56,6 +56,9 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 | `storage.set` | `key`, `value` | `null` |
 | `storage.delete` | `key` | Whether it existed |
 | `storage.keys` | `prefix?` | List of keys |
+| `secrets.get` | `key` | The text, or `null` |
+| `secrets.set` | `key`, `value`: a text | `null` |
+| `secrets.delete` | `key` | Whether it existed |
 | `pages.open` | `page` | `null` |
 | `pages.setVariants` | `page`, `variants` | `null` |
 | `pages.address` | `page`, `variant?` | Full address of the scene |

@@ -437,6 +437,21 @@ export class Baking {
       (await this.request("storage.keys", { prefix })) as string[],
   };
 
+  /**
+   * Texts that only this plugin can read, such as the key of an account. Only for
+   * its process. Rejects with the code 3 when the system keeps no secrets.
+   */
+  readonly secrets = {
+    /** Gives `null` when there is nothing, or when the files come from another PC. */
+    get: async (key: string): Promise<string | null> =>
+      (await this.request("secrets.get", { key })) as string | null,
+    set: async (key: string, value: string): Promise<void> => {
+      await this.request("secrets.set", { key, value });
+    },
+    delete: async (key: string): Promise<boolean> =>
+      (await this.request("secrets.delete", { key })) as boolean,
+  };
+
   /** Writes to the app's log. */
   readonly log = {
     debug: (message: string): void => this.#log("debug", message),
