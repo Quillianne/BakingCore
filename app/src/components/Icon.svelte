@@ -3,7 +3,6 @@
     match: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5 4 3-1.5 4.5h-5L8 11l4-3Z",
     plugins: "M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0V8Zm6 10v3",
     overlays: "M3 5h18v12H3V5Zm5 16h8M6 14h5",
-    panel: "M4 4h16v16H4V4Zm0 5h16M9 9v11",
     pcs: "M3 5h11v8H3V5Zm5.5 8v4M5 17h7M17 9h4v10h-6v-3",
     journal: "M6 3h12v18H6V3Zm3 5h6M9 12h6M9 16h3",
     settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",

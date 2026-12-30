@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Icon from "../components/Icon.svelte";
   import Logo from "../components/Logo.svelte";
   import { en } from "../lib/i18n/en";
   import { fr } from "../lib/i18n/fr";
@@ -44,7 +43,7 @@
 
 {#if view}
   <div class="menu">
-    <nav>
+    <nav class="side">
       <div class="brand"><Logo />BakingCore</div>
       <div class="tools">
         {#if panels.length > 0}<p class="soft">{t.nav.panels}</p>{/if}
@@ -54,7 +53,8 @@
             aria-current={address === current?.address ? "page" : undefined}
             onclick={() => (chosen = address)}
           >
-            <Icon name="panel" /><span>{inLanguage(title)}</span>
+            <i class="initial" aria-hidden="true">{inLanguage(title)[0]}</i>
+            <span>{inLanguage(title)}</span>
           </button>
         {/each}
       </div>
@@ -126,91 +126,36 @@
     grid-template-columns: auto 1fr;
     width: min(1260px, 100%);
     overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: 16px;
     background: var(--ground);
   }
 
   nav {
-    display: flex;
-    flex-direction: column;
     width: clamp(180px, 22vw, 260px);
-    min-height: 0;
-    padding: 18px 12px 12px;
-    background: var(--side);
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 8px 18px;
-    font: 700 24px/1 var(--title);
   }
 
   .tools {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 2px;
     min-height: 0;
+    padding: 16px 0;
     overflow-y: auto;
   }
 
   .tools p {
-    padding: 0 12px 4px;
-    font-size: 13px;
-  }
-
-  .link {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 12px;
-    height: 38px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: var(--soft);
-    font-weight: 500;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .link span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .link:hover {
-    color: var(--text);
-  }
-
-  .link[aria-current] {
-    background: var(--current);
-    color: var(--text);
-  }
-
-  .link[aria-current] :global(svg) {
-    color: var(--accent);
+    padding: 0 20px 4px;
+    font-size: 14px;
   }
 
   .overlay {
     display: grid;
     gap: 8px;
-    margin-top: 12px;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--surface);
-    font-size: 14px;
+    padding: 16px 20px 20px;
+    font-size: 15px;
   }
 
   .overlay select {
     min-width: 0;
-    text-overflow: ellipsis;
   }
 
   main {
@@ -225,20 +170,20 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 12px 16px 12px 24px;
-    border-bottom: 1px solid var(--line);
+    min-height: 76px;
+    padding: 0 16px 0 24px;
   }
 
   h1 {
     overflow: hidden;
-    font-size: 26px;
+    font-size: 34px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   kbd {
     font: inherit;
-    opacity: 0.65;
+    opacity: 0.75;
   }
 
   .panels {
