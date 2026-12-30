@@ -658,7 +658,11 @@ fn convert_player(player: &wire::Player, everything_shown: bool) -> Player {
             supersonic: player.supersonic.unwrap_or_default(),
             demolished: player.demolished.unwrap_or_default(),
             demolished_by: player.attacker.as_ref().and_then(player_ref),
-            item: player.pickup_class.clone().filter(|item| !item.is_empty()),
+            // The game writes `None` for a player who holds nothing.
+            item: player
+                .pickup_class
+                .clone()
+                .filter(|item| !item.is_empty() && item != "None"),
         })
     };
 

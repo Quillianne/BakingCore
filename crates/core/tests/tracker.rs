@@ -197,6 +197,18 @@ fn explains_why_a_car_is_missing() {
 }
 
 #[test]
+fn a_player_without_an_item_has_none() {
+    let mut game = Game::new(None);
+    let mut players = as_player();
+    for (sent, expected) in [("Boot", Some("Boot")), ("None", None), ("", None)] {
+        players[0]["PickupClass"] = sent.into();
+        game.state(players.clone(), false);
+        let car = game.current().players[0].car.value().unwrap();
+        assert_eq!(car.item.as_deref(), expected, "{sent:?}");
+    }
+}
+
+#[test]
 fn follows_a_match_from_start_to_finish() {
     let mut game = Game::new(Some("A"));
     assert_eq!(
