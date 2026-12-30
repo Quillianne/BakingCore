@@ -50,10 +50,10 @@
 
 <style>
   .update {
+    --button: var(--ground);
     gap: 12px;
-    padding: 14px 16px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+    padding: 16px 18px;
+    background: var(--surface);
   }
 
   progress {

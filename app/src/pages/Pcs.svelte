@@ -18,7 +18,7 @@
   }
 </script>
 
-<header class="row">
+<header class="head">
   <h1>{t.title}</h1>
   <button class="button main" disabled={!app.pcs || app.pcs.paused} onclick={() => (linking = true)}>
     <Icon name="add" size={16} />{t.link}
@@ -27,11 +27,13 @@
 <p class="soft">{t.intro}</p>
 
 {#if app.pcs}
-  {#each app.pcs.linked as pc (pc.id)}
-    <LinkedPc {pc} />
+  {#if app.pcs.linked.length > 0}
+    <div class="band pcs">
+      {#each app.pcs.linked as pc (pc.id)}<LinkedPc {pc} />{/each}
+    </div>
   {:else}
-    <section class="card"><p class="soft">{t.none}</p></section>
-  {/each}
+    <p class="band none">{t.none}</p>
+  {/if}
   {#if !app.pcs.paused}<OpenToPcs pcs={app.pcs} />{/if}
   {#if app.pcs.linked.length > 0 || app.pcs.paused}
     <section class="card line">
@@ -47,8 +49,8 @@
     </section>
   {/if}
   <section class="card">
-    <label class="field">
-      {t.thisName}
+    <label class="line">
+      <span>{t.thisName}</span>
       <input
         type="text"
         value={app.pcs.name}
@@ -61,8 +63,24 @@
 {#if linking}<LinkPc onclose={() => (linking = false)} />{/if}
 
 <style>
-  h1 {
-    flex: 1;
+  .pcs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+    gap: 4px;
+    background: var(--ground);
+  }
+
+  .none {
+    padding: 28px var(--side-gap);
+  }
+
+  .line span {
+    font: 400 24px/1.2 var(--title);
+    text-transform: uppercase;
+  }
+
+  .line input {
+    width: 260px;
   }
 
   .line {

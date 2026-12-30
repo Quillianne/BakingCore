@@ -26,12 +26,8 @@ after(() => app?.close());
 
 test("changes language and theme at once", async () => {
   await app.click("nav > button:last-of-type");
-  await app.run(`
-    for (const [index, value] of [[0, "french"], [1, "dark"]]) {
-      const select = document.querySelectorAll("main select")[index];
-      select.value = value;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    }`);
+  await app.click("main button", "Français");
+  await app.click("main button", "Sombre");
   await until(async () => (await title()) === "Réglages");
   await until(() => app.run(`return matchMedia("(prefers-color-scheme: dark)").matches`));
 });

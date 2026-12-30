@@ -3,8 +3,8 @@
   import { app } from "../lib/app.svelte";
   import type { Allowed, Pc } from "../lib/types";
   import Dialog from "./Dialog.svelte";
+  import MiniScore from "./MiniScore.svelte";
   import PcAllowed from "./PcAllowed.svelte";
-  import PcBadge from "./PcBadge.svelte";
 
   let { pc }: { pc: Pc } = $props();
 
@@ -16,6 +16,7 @@
   const connected = $derived(pc.status.type === "connected" ? pc.status : null);
   const status = $derived(app.pcs?.paused ? "paused" : pc.status.type);
 
+  const match = $derived(app.stateOf(pc.source).match);
   /** What travels between the two PCs, in both directions. */
   const summary = $derived.by(() => {
     const { followGame, shareGame, acceptCommands } = pc.allowed;
@@ -47,20 +48,21 @@
   const allow = (allowed: Allowed) => app.attempt(() => api.allowPc(pc.id, allowed));
 </script>
 
-<article class="card stack">
+<article class="stack" style:--pc={app.pcColor(pc.source)}>
   <header>
-    <div class="what">
-      <h2><PcBadge source={pc.source} /></h2>
-      <span class={["soft", { connected: status === "connected" }]}>{t.status[status]}</span>
-      <p class="soft">{summary}</p>
-    </div>
+    <h2>{pc.name}</h2>
+    <span class={["status", { connected: status === "connected" }]}>{t.status[status]}</span>
+  </header>
+  {#if match}<div class="score"><MiniScore {match} /></div>{/if}
+  <p>{summary}</p>
+  <div class="row">
     {#if pc.allowed.followGame}
-      <button class="button" onclick={() => app.watch(pc.source)}>{t.watch}</button>
+      <button class="button chosen" onclick={() => app.watch(pc.source)}>{t.watch}</button>
     {/if}
     <button class="button" aria-expanded={managing} onclick={() => (managing = !managing)}>
       {t.manage}
     </button>
-  </header>
+  </div>
   {#if managing}
     <PcAllowed allowed={pc.allowed} onchange={allow} />
     {#each pc.plugins as plugin (plugin)}
@@ -98,28 +100,45 @@
 {/if}
 
 <style>
+  article {
+    padding: 24px var(--side-gap);
+    background: var(--surface);
+  }
+
   header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-  }
-
-  .what {
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
-    min-width: 280px;
-  }
-
-  .what p {
-    width: 100%;
+    justify-content: space-between;
+    gap: 4px 16px;
   }
 
   h2 {
-    font: inherit;
+    font-size: 34px;
+  }
+
+  /* The colour of this PC everywhere in the app. */
+  h2::before {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 12px;
+    background: var(--pc);
+    vertical-align: 0.1em;
+    content: "";
+  }
+
+  .status {
+    color: var(--soft);
+    font-weight: 600;
+  }
+
+  .status.connected {
+    color: var(--good);
+  }
+
+  .score {
+    width: 240px;
   }
 
   .plugin {
@@ -127,9 +146,5 @@
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-  }
-
-  .connected {
-    color: var(--good);
   }
 </style>

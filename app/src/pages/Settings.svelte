@@ -1,10 +1,10 @@
 <script lang="ts">
   import Accounts from "../components/Accounts.svelte";
   import AppUpdate from "../components/AppUpdate.svelte";
+  import Choice from "../components/Choice.svelte";
   import Switch from "../components/Switch.svelte";
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
-  import type { Language, Theme } from "../lib/types";
 
   const t = $derived(app.t.settings);
 
@@ -17,35 +17,39 @@
   }
 </script>
 
-<h1>{t.title}</h1>
+<header class="head"><h1>{t.title}</h1></header>
 
-<section class="card stack">
+<section class="card part">
   <h2>{t.appearance}</h2>
-  <label class="line">
-    {t.language}
-    <select
-      value={app.settings.language}
-      onchange={(event) => app.change({ language: event.currentTarget.value as Language })}
-    >
-      <option value="system">{t.system}</option>
-      <option value="english">English</option>
-      <option value="french">Français</option>
-    </select>
-  </label>
-  <label class="line">
+  <div class="line">
     {t.theme}
-    <select
+    <Choice
+      label={t.theme}
       value={app.settings.theme}
-      onchange={(event) => app.change({ theme: event.currentTarget.value as Theme })}
-    >
-      <option value="system">{t.system}</option>
-      <option value="dark">{t.dark}</option>
-      <option value="light">{t.light}</option>
-    </select>
-  </label>
+      choices={[
+        ["system", t.system],
+        ["dark", t.dark],
+        ["light", t.light],
+      ]}
+      onchange={(theme) => app.change({ theme })}
+    />
+  </div>
+  <div class="line">
+    {t.language}
+    <Choice
+      label={t.language}
+      value={app.settings.language}
+      choices={[
+        ["system", t.system],
+        ["english", "English"],
+        ["french", "Français"],
+      ]}
+      onchange={(language) => app.change({ language })}
+    />
+  </div>
 </section>
 
-<section class="card stack">
+<section class="card part">
   <h2>{t.behaviour}</h2>
   <div class="line">
     <div>
@@ -60,7 +64,7 @@
   </div>
 </section>
 
-<section class="card stack">
+<section class="card part">
   <h2>{t.game}</h2>
   {#each app.installations ?? [] as game (game.folder)}
     <div class="line">
@@ -99,7 +103,7 @@
 
 <Accounts />
 
-<section class="card stack">
+<section class="card part">
   <h2>{t.about}</h2>
   <p>BakingCore · {t.version(app.version)}<br /><span class="soft">{t.licence}</span></p>
   <AppUpdate />
@@ -116,13 +120,19 @@
 <style>
   .line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 20px;
+    gap: 8px 20px;
+  }
+
+  .line > div:first-child:not(:only-child) {
+    flex: 1;
+    min-width: 240px;
   }
 
   .line p {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .path {

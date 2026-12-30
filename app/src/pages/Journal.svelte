@@ -34,7 +34,7 @@
     });
 </script>
 
-<h1>{t.title}</h1>
+<header class="head"><h1>{t.title}</h1></header>
 <p class="soft">{t.intro}</p>
 <div class="row">
   <select aria-label={t.filter} bind:value={source}>
@@ -67,23 +67,25 @@
   label {
     display: flex;
     flex: 1;
+    margin-left: 8px;
     align-items: center;
     gap: 8px;
   }
 
   input {
-    width: 16px;
-    height: 16px;
+    width: 20px;
+    height: 20px;
     margin: 0;
     accent-color: var(--accent);
   }
 
   .entry {
     display: grid;
-    grid-template-columns: auto 72px 1fr;
-    gap: 12px;
-    padding: 6px 0;
-    font-size: 14px;
+    grid-template-columns: auto 92px 1fr;
+    align-items: baseline;
+    gap: 16px;
+    padding: 8px 0;
+    font-size: 15px;
   }
 
   .entry + .entry {
@@ -94,12 +96,19 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .info .level {
-    color: var(--soft);
+  .level {
+    padding: 2px 8px;
+    background: var(--surface);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .warning .level {
+    background: var(--warn-ground);
   }
 
   .error .level {
-    color: var(--bad);
+    background: var(--bad-ground);
   }
 
   .text {

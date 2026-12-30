@@ -93,7 +93,7 @@
   }
 
   output {
-    font: 700 52px/1.1 var(--title);
+    font: 400 64px/1.2 var(--title);
     letter-spacing: 0.04em;
   }
 </style>
