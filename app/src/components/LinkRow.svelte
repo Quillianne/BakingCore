@@ -99,11 +99,15 @@
 <style>
   .address {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     padding-top: 6px;
     border-top: 1px solid var(--line);
+  }
+
+  /* A long name of PC is cut rather than the line. */
+  .address > :global(select) {
+    min-width: 0;
   }
 
   /* The same square as next to the name of the PC. */
@@ -117,7 +121,7 @@
 
   .name {
     flex: 1;
-    min-width: 100px;
+    min-width: 90px;
     font-weight: 600;
   }
 
