@@ -416,7 +416,7 @@ export const fr: Texts = {
     intro:
       "Les comptes avec lesquels tu joues, sur ce PC ou sur console. Pour les plugins, les matchs de tous ces comptes sont les tiens, même si tu changes de pseudo.",
     empty: "Aucun compte pour l’instant. Le tien s’ajoute dès que tu joues un match sur ce PC.",
-    howTo: "Pour ajouter un compte de console, ouvre un de ses replays avec le plugin Replays, clique sur ton nom, puis sur « C’est moi ».",
+    howTo: "Un compte de console s’ajoute depuis un plugin qui le permet.",
     unnamed: (end) => `Compte qui finit par ${end}`,
     remove: "Ce n’est pas moi",
     removeLabel: (name) => `${name} n’est pas moi`,

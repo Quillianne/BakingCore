@@ -11,6 +11,9 @@ use crate::text::Text;
 
 /// File at the root of every plugin.
 pub const MANIFEST_FILE: &str = "baking.json";
+/// The name that BakingCore goes by among the plugins, as the provider of its own
+/// contracts. No plugin can take it.
+pub const CORE_NAME: &str = "baking.core";
 /// The newest version of the plugin API that this version of BakingCore offers.
 ///
 /// Raised when plugins can use something that older apps refuse or do not have:
@@ -206,6 +209,8 @@ pub enum InvalidManifest {
     Item(String),
     #[error("`{0}` cannot be empty")]
     Empty(&'static str),
+    #[error("`{CORE_NAME}` is the name of BakingCore itself")]
+    Reserved,
     #[error("the editor of the page `{0}` must be a panel, and only a scene can have one")]
     Editor(String),
     #[error("the page `{0}` is not a scene, so it cannot have variants")]
@@ -221,6 +226,9 @@ impl Manifest {
     pub fn validate(&self) -> Result<(), InvalidManifest> {
         if !API_VERSIONS.contains(&self.api) {
             return Err(InvalidManifest::Api(self.api));
+        }
+        if self.id.as_str() == CORE_NAME {
+            return Err(InvalidManifest::Reserved);
         }
         for (field, value) in [
             ("name", &self.name),
@@ -371,6 +379,13 @@ mod tests {
                 .validate()
                 .is_err()
         );
+    }
+
+    #[test]
+    fn nobody_takes_the_name_of_the_app() {
+        let check = |id: &str| manifest(json!({ "id": id })).unwrap().validate();
+        assert_eq!(check("baking.core"), Err(InvalidManifest::Reserved));
+        assert_eq!(check("baking.cores"), Ok(()));
     }
 
     #[test]
