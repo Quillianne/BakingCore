@@ -21,12 +21,15 @@ use bakingcore_api::{
 };
 use bakingcore_catalog::archive::Archive;
 use bakingcore_host::{
-    Block, Host, HostError, HostOptions, PackageFile, SceneLink, ShortcutId, Status,
+    Block, Host, HostError, HostOptions, KeyStore, PackageFile, SceneLink, ShortcutId, Status,
 };
 use bakingcore_simulator::{Options, Program, Scenario, Simulator};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use tokio::{net::TcpStream, time::timeout};
+use tokio::{
+    net::TcpStream,
+    time::{sleep, timeout},
+};
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{Message, client::IntoClientRequest},
@@ -113,6 +116,7 @@ async fn start(core: &Core, folder: &Path) -> Host {
     let options = HostOptions {
         port: 0,
         catalog: None,
+        key_store: KeyStore::Given([7; 32]),
         ..HostOptions::new(folder.join("data"))
     };
     Host::start(core.clone(), options).await.unwrap()
@@ -552,6 +556,64 @@ async fn a_plugin_that_crashes_is_restarted_then_left_alone() {
         .await;
     assert!(matches!(status, Status::Failed { reason } if reason.contains('3')));
     assert_eq!(bench.host.status(&counter), Some(Status::Running));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_keeps_a_secret_that_its_pages_and_files_do_not_show() {
+    let bench = Bench::new().await;
+    let script = r#"
+import { connect } from "@bakingcore/sdk";
+const baking = await connect();
+const before = await baking.secrets.get("token");
+await baking.secrets.set("token", "very private");
+await baking.secrets.set("other", "gone soon");
+await baking.secrets.delete("other");
+await baking.storage.set("seen", [before, await baking.secrets.get("token"), await baking.secrets.get("other")]);
+await baking.ready();
+"#;
+    let pages = json!({
+        "web": "web",
+        "pages": { "settings": { "kind": "panel", "title": "Settings", "file": "settings.html" } },
+    });
+    let folder = bench.plugin("test.account", pages, script);
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/settings.html"), "").unwrap();
+    let plugin = bench.host.install(&folder).await.unwrap();
+    bench.running(&plugin).await;
+
+    let mut panel = Page::open(&bench.host.panel_url(&plugin, "settings").unwrap()).await;
+    let key = json!({ "key": "token" });
+    let refused = panel.request("secrets.get", key).await.unwrap_err();
+    assert_eq!(refused.code, code::FORBIDDEN);
+    let seen = panel.request("storage.get", json!({ "key": "seen" })).await;
+    assert_eq!(seen.unwrap(), json!([null, "very private", null]));
+
+    // Still there after a new start, and never readable in the files.
+    bench.host.stop().await;
+    for file in fs::read_dir(bench.folder.path().join("data/storage")).unwrap() {
+        let content = fs::read(file.unwrap().path()).unwrap();
+        let text = String::from_utf8_lossy(&content);
+        // Once, in what the plugin itself chose to store above.
+        assert!(
+            !text
+                .replace("[null,\"very private\",null]", "")
+                .contains("very private")
+        );
+    }
+    let host = start(&bench.core, bench.folder.path()).await;
+    let mut panel = Page::open(&host.panel_url(&plugin, "settings").unwrap()).await;
+    let after = async {
+        let wanted = json!(["very private", "very private", null]);
+        while panel
+            .request("storage.get", json!({ "key": "seen" }))
+            .await
+            .unwrap()
+            != wanted
+        {
+            sleep(Duration::from_millis(50)).await;
+        }
+    };
+    timeout(PATIENCE, after).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

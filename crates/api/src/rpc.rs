@@ -379,6 +379,17 @@ shapes! {
         prefix: String,
     }
 
+    /// `secrets.get` and `secrets.delete`
+    SecretKey {
+        key: String,
+    }
+
+    /// `secrets.set`
+    SecretSet {
+        key: String,
+        value: String,
+    }
+
     /// `pages.setVariants`: the scenes that the user made from a single page.
     /// Each has its own address, and those that stay in the list keep theirs.
     PageVariants {

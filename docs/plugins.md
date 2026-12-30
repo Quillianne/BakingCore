@@ -119,6 +119,13 @@ The types in [`rl.ts`](../sdk/typescript/src/rl.ts) describe the state and the
 events. `baking.storage` keeps values between two launches, and the folder named
 by the `BAKING_DATA` environment variable is there for files.
 
+`baking.secrets` keeps what gives access to an account, such as a key: a text that
+is locked in the file, with a key that the system of the user keeps. Nobody can read
+it from a copy of the files. The calls fail with the code `3` when the system
+keeps no secrets, as on some Linux desktops: tell the user, and never write the
+secret elsewhere. `get` gives `null` when the files come from another PC. Apps up to
+0.2.0-beta.4 do not have this, and answer with the code `-32601`.
+
 [`echo.rs`](../sdk/rust/examples/echo.rs) shows the same thing in Rust. For
 another language, see [the protocol](plugin-protocol.md).
 
@@ -242,6 +249,7 @@ rights:
 | Call functions | yes | yes | only those marked `"scene": true` |
 | Send commands to the game | yes | yes | no |
 | Use the storage | yes | yes | no |
+| Keep secrets | yes | no | no |
 | Publish values, answer calls and suggest PCs | yes | no | no |
 | Show a panel, propose the plugin to another PC | yes | yes | no |
 | Hear its shortcuts | yes | yes | yes |

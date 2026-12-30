@@ -428,6 +428,10 @@ impl Storage {
             "CREATE TABLE IF NOT EXISTS entries (
                  key TEXT PRIMARY KEY,
                  value TEXT NOT NULL
+             ) STRICT, WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS secrets (
+                 key TEXT PRIMARY KEY,
+                 locked BLOB NOT NULL
              ) STRICT, WITHOUT ROWID;",
         )?;
         let file = Arc::new(Mutex::new(file));
@@ -473,6 +477,30 @@ impl Storage {
         )?;
         let rows = query.query_map([prefix], |row| row.get(0))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// As it is in the file: see `Secrets` to open it.
+    pub(crate) fn secret(&self, plugin: &Name, key: &str) -> Result<Option<Vec<u8>>> {
+        let file = self.file(plugin)?;
+        let query = "SELECT locked FROM secrets WHERE key = ?1";
+        let locked = lock(&file).query_row(query, [key], |row| row.get(0));
+        Ok(locked.optional()?)
+    }
+
+    pub(crate) fn set_secret(&self, plugin: &Name, key: &str, locked: &[u8]) -> Result<()> {
+        let file = self.file(plugin)?;
+        lock(&file).execute(
+            "INSERT INTO secrets (key, locked) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET locked = ?2",
+            params![key, locked],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn delete_secret(&self, plugin: &Name, key: &str) -> Result<bool> {
+        let file = self.file(plugin)?;
+        let deleted = lock(&file).execute("DELETE FROM secrets WHERE key = ?1", [key])?;
+        Ok(deleted > 0)
     }
 
     /// Deletes everything a plugin saved.

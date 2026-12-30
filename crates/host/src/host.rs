@@ -34,6 +34,7 @@ use crate::{
     plan::{Installed, Links, Plan, PlanError, best, plan, update},
     process::Supervisor,
     resolve::{Block, resolve},
+    secrets::{KeyStore, Secrets},
     server,
     shared::{Plugin, Shared, Status},
     shortcuts::ShortcutId,
@@ -56,6 +57,8 @@ pub struct HostOptions {
     pub node: PathBuf,
     /// Where to install plugins from. Without it, they only come from files.
     pub catalog: Option<CatalogSource>,
+    /// What locks the secrets of plugins.
+    pub key_store: KeyStore,
 }
 
 impl HostOptions {
@@ -65,6 +68,7 @@ impl HostOptions {
             port: DEFAULT_PORT,
             node: "node".into(),
             catalog: Some(CatalogSource::official()),
+            key_store: KeyStore::System,
         }
     }
 }
@@ -177,6 +181,7 @@ impl Host {
             core,
             registry,
             Catalog::open(options.catalog, &options.data_folder)?,
+            Secrets::new(options.key_store),
             options.data_folder,
             options.node,
             port,
