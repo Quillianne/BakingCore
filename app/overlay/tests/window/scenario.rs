@@ -32,6 +32,10 @@ const RED: [u8; 3] = [255, 0, 0];
 const GREEN: [u8; 3] = [0, 255, 0];
 const YELLOW: [u8; 3] = [255, 255, 0];
 
+/// Said instead of opening a browser.
+const OPENED: &str = "opened ";
+const LINK: &str = "https://example.com/activate?code=1";
+
 /// Who has the mouse and the keyboard.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Hand {
@@ -54,7 +58,8 @@ fn page(color: &str, script: &str) -> String {
 /// its right. It is opaque around them, unlike the scene.
 const MENU: &str = "<!doctype html><body style='margin:0;overflow:hidden;background:#000'>\
     <div style='position:fixed;left:100px;top:100px;width:200px;height:200px'></div>\
-    <iframe style='position:fixed;left:350px;top:100px;width:200px;height:200px;border:0'></iframe>\
+    <iframe style='position:fixed;left:350px;top:100px;width:200px;height:200px;border:0' \
+     sandbox='allow-scripts allow-same-origin allow-popups'></iframe>\
     <p style='position:fixed;left:100px;top:350px;width:200px;height:50px;margin:0;background:red'></p>\
     <script src='menu.js'></script>";
 /// Scripts written in the page are refused.
@@ -90,6 +95,7 @@ pub fn main() {
             menu: Menu {
                 address: "baking://localhost/menu.html".into(),
                 file: Box::new(menu_file),
+                open: Box::new(|address| println!("{OPENED}{address}")),
             },
         }),
         // `cargo test` gives arguments of its own.
@@ -145,6 +151,10 @@ fn test() {
     step("says which scene was chosen in the menu");
     desktop.click(x + 200, y + 375);
     overlay.wait_for_choice("other");
+
+    step("opens a link of a panel in the browser");
+    desktop.click(x + 450, y + 280);
+    overlay.wait_for_link(LINK);
 
     step("closes the menu with the shortcut, then with Escape");
     desktop.press_shortcut();
@@ -300,14 +310,26 @@ impl Overlay {
         self.wait_for_news(&News::Chosen(Some(scene.into())), PATIENCE);
     }
 
+    fn wait_for_link(&self, address: &str) {
+        self.wait_for_line(&format!("{OPENED}{address}"), PATIENCE, |line| {
+            line.strip_prefix(OPENED) == Some(address)
+        });
+    }
+
     fn wait_for_news(&self, wanted: &News, patience: Duration) {
+        self.wait_for_line(&format!("{wanted:?}"), patience, |line| {
+            serde_json::from_str::<News>(line).unwrap() == *wanted
+        });
+    }
+
+    fn wait_for_line(&self, name: &str, patience: Duration, is_wanted: impl Fn(&str) -> bool) {
         loop {
             let line = self
                 .news
                 .recv_timeout(patience)
-                .unwrap_or_else(|_| panic!("the window never said {wanted:?}"));
+                .unwrap_or_else(|_| panic!("the window never said {name}"));
             println!("  {line}");
-            if serde_json::from_str::<News>(&line).unwrap() == *wanted {
+            if is_wanted(&line) {
                 return;
             }
         }
@@ -494,9 +516,13 @@ fn answer(mut stream: TcpStream) -> Option<String> {
             "rgb(0,255,0)",
             "onclick = (event) => event.target.tagName === 'DIV' ? fetch('/clicked') : window.close()",
         ),
-        "/panel" => "<!doctype html><body style='background:rgb(0,255,0)'>\
+        // The same link as in plugins, at the bottom.
+        "/panel" => format!(
+            "<!doctype html><body style='background:rgb(0,255,0)'>\
+             <a href='{LINK}' target='_blank' rel='noreferrer' \
+             onclick='event.stopPropagation()' style='position:fixed;left:0;top:150px;width:200px;height:50px'></a>\
              <script>onclick = () => fetch('/panel-clicked')</script>"
-            .into(),
+        ),
         _ => String::new(),
     };
     let length = body.len();

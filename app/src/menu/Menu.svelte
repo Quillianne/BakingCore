@@ -94,7 +94,7 @@
             src={address}
             title={inLanguage(title)}
             hidden={address !== current?.address}
-            sandbox="allow-scripts allow-same-origin allow-forms allow-modals"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
           ></iframe>
         {:else}
           <p class="empty soft">{t.menu.empty}</p>

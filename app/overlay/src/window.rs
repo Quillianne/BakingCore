@@ -42,6 +42,9 @@ pub struct Menu {
     pub address: String,
     /// Gives a file by its path, without a slash at the start.
     pub file: Files,
+    /// Opens a link of a panel in the browser. Done by this process because it has
+    /// the keyboard: the browser would stay behind the game otherwise.
+    pub open: Box<dyn Fn(&str) + Send + Sync>,
 }
 
 pub type Files = Box<dyn Fn(&str) -> Option<File> + Send + Sync>;

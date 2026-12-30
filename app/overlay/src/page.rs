@@ -101,6 +101,7 @@ impl Page {
         menu: &Arc<Menu>,
     ) -> wry::Result<Self> {
         let files = Arc::clone(menu);
+        let links = Arc::clone(menu);
         let own = [
             origin(&menu.address),
             format!("{FILES}://localhost/"),
@@ -120,6 +121,15 @@ impl Page {
             })
             .with_custom_protocol(FILES.into(), move |_, request| {
                 answer((files.file)(request.uri().path().trim_start_matches('/')))
+            })
+            // Links of panels open in the browser, never in a window of ours.
+            .with_new_window_req_handler(move |url, _| {
+                if is_of_the_web(&url) {
+                    let links = Arc::clone(&links);
+                    // The system can take a while, and the web view waits here.
+                    std::thread::spawn(move || (links.open)(&url));
+                }
+                NewWindowResponse::Deny
             })
             .with_navigation_handler(move |url| {
                 is_of_the_app(url.clone()) || own.iter().any(|own| url.starts_with(own))
@@ -192,6 +202,11 @@ fn is_of_the_app(url: String) -> bool {
     url.starts_with("http://127.0.0.1:") || url.starts_with("about:")
 }
 
+/// Other addresses could start programs.
+fn is_of_the_web(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://")
+}
+
 /// The part of an address that says who gives the page.
 fn origin(address: &str) -> String {
     let host = address.find("://").map_or(0, |start| start + 3);
@@ -253,6 +268,13 @@ mod tests {
             "baking://localhost/"
         );
         assert_eq!(origin("http://localhost:1420"), "http://localhost:1420/");
+    }
+
+    #[test]
+    fn only_opens_pages_of_the_web() {
+        assert!(is_of_the_web("https://example.com/a?b=c"));
+        assert!(!is_of_the_web("file:///etc/passwd"));
+        assert!(!is_of_the_web("steam://run/1"));
     }
 
     #[test]

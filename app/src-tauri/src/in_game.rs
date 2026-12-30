@@ -28,6 +28,7 @@ use tokio::{
 
 use crate::{
     backend::Backend,
+    open,
     problem::{Code, Problem},
 };
 
@@ -227,6 +228,11 @@ fn menu(context: Context<Wry>) -> Menu {
     Menu {
         address,
         file: Box::new(file),
+        open: Box::new(|address| {
+            if let Err(error) = open::url(address) {
+                eprintln!("the browser cannot be opened: {error}");
+            }
+        }),
     }
 }
 
