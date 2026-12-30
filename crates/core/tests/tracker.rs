@@ -433,6 +433,37 @@ fn goes_back_to_the_match_after_a_mistake() {
     ));
 }
 
+/// While the ball touches the crossbar, the game sends the hit again and again.
+#[test]
+fn a_ball_that_rolls_on_the_crossbar_hits_it_once() {
+    let mut game = Game::new(Some("A"));
+    game.state(as_player(), false);
+    let hit = |force: f64| {
+        json!({
+            "BallLocation": { "X": 0, "Y": 5120, "Z": 642 },
+            "BallSpeed": 90.0,
+            "ImpactForce": force,
+            "BallLastTouch": { "Player": { "Name": "Me", "Shortcut": 1, "TeamNum": 0 }, "Speed": 90.0 }
+        })
+    };
+    // The first one has the force of the impact.
+    assert!(matches!(
+        game.send("CrossbarHit", hit(40.0))[..],
+        [EventKind::CrossbarHit { impact_force, .. }] if impact_force == 40.0
+    ));
+    // Longer than the quiet that ends a contact, but never quiet.
+    for _ in 0..100 {
+        assert_eq!(game.send("CrossbarHit", hit(1.0)), []);
+        game.state(as_player(), false);
+    }
+
+    game.now += 500;
+    assert!(matches!(
+        game.send("CrossbarHit", hit(30.0))[..],
+        [EventKind::CrossbarHit { .. }]
+    ));
+}
+
 /// Plugins read this JSON, so its shape is part of the contract.
 #[test]
 fn writes_the_public_shape() {
