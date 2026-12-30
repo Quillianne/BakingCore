@@ -18,7 +18,11 @@
     view?.scenes.findIndex(({ id }) => view?.scene && isSame(id, view.scene)) ?? -1,
   );
 
-  follow((next) => (view = next));
+  follow((next) => {
+    const { wanted } = next;
+    if (wanted && wanted.number !== view?.wanted?.number) chosen = wanted.address;
+    view = next;
+  });
 
   $effect(() => {
     document.documentElement.lang = view?.language ?? "en";

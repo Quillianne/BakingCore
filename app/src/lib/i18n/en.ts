@@ -249,7 +249,7 @@ export const en = {
   pcs: {
     title: "Other PCs",
     intro:
-      "Follow here the matches played on other PCs, several at once if you want. Each PC runs BakingCore with its own plugins, and only the match travels between them.",
+      "Follow here the matches played on other PCs, several at once if you want. Each PC runs BakingCore with its own plugins, and only the match travels between them, unless you allow a plugin to ask for more.",
     link: "Link a PC",
     none: "No PC is linked yet.",
     status: {
@@ -276,7 +276,8 @@ export const en = {
       followGame: "Follow its match here",
       shareGame: "Show it the match played here",
       acceptCommands: "Let it control the game here",
-      acceptCommandsText: "Camera, pause and replays. It sees the list of those saved here. Only allow this for a PC you trust.",
+      acceptCommandsText:
+        "Camera, pause and replays, and the plugins of this PC that offer it. Only allow this for a PC you trust.",
     },
     name: "Name",
     address: "Address",
@@ -309,6 +310,18 @@ export const en = {
     showCode: "Show a code",
     hideCode: "Hide the code",
     codeText: (time: string) => `Type it on the other PC before ${time}. It works once.`,
+    usesPlugin: (plugin: string) => `It can use ${plugin} here`,
+    removePlugin: "Remove",
+    proposal: {
+      title: (pc: string, plugin: string) => `${pc} asks for ${plugin}`,
+      text: (pc: string) => `${pc} will be able to use this plugin here. You can take this back on the Other PCs page.`,
+      install: "Install and allow",
+      update: "Update and allow",
+      allow: "Allow",
+      refuse: "Refuse",
+      later: "Later",
+      notFound: "The catalogue does not have this plugin. Install it from its file first, on the Plugins page.",
+    },
     thisName: "Name of this PC",
   },
   inGame: {

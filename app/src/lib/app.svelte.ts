@@ -377,6 +377,9 @@ class App {
       case "downloaded":
         this.say(news.data ? this.t.panel.downloaded : this.t.panel.notDownloaded);
         break;
+      case "openPanel":
+        this.open({ name: "panel", ...news.data });
+        break;
       case "journal": {
         const last = this.journal.at(-1)?.number ?? 0;
         const added = news.data.filter((entry) => entry.number > last);

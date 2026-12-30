@@ -18,13 +18,13 @@ use tokio::sync::{RwLock, broadcast, watch};
 
 use crate::{
     game::{self, Installation},
-    in_game::{InGame, MenuPanel, MenuScene, MenuView, Place, SceneId},
+    in_game::{InGame, MenuPanel, MenuScene, MenuView, Place, SceneId, WantedPanel},
     journal::Journal,
     pcs::{self, Pcs},
     problem::{Code, Problem},
     settings::Settings,
     update::UpdateView,
-    view::{CatalogView, GameView, Overview, PluginView, Simulation},
+    view::{CatalogView, GameView, Overview, PanelId, PluginView, Simulation},
 };
 
 pub struct Backend {
@@ -49,6 +49,10 @@ pub struct Backend {
     pub free_shortcut: watch::Sender<String>,
     /// What the user asks this window from elsewhere.
     pub in_game_orders: broadcast::Sender<Order>,
+    /// The panels that plugins want to show, for [`Self::place_panel`].
+    pub wanted_panels: broadcast::Sender<PanelId>,
+    /// The last one for the menu above the game, and how many there were.
+    menu_panel: watch::Sender<(Option<PanelId>, u32)>,
     /// Turns true when the app closes, so that nobody waits for a download.
     closing: watch::Sender<bool>,
     options: HostOptions,
@@ -92,6 +96,8 @@ impl Backend {
             in_game_shortcut: watch::Sender::new(settings.in_game.shortcut.clone()),
             free_shortcut: watch::Sender::new(settings.in_game.shortcut.clone()),
             in_game_orders: broadcast::Sender::new(8),
+            wanted_panels: broadcast::Sender::new(8),
+            menu_panel: watch::Sender::default(),
             closing: watch::Sender::default(),
             options,
             language: Mutex::new("en".into()),
@@ -135,6 +141,13 @@ impl Backend {
                     forward(host.changes(), &self.plugin_changes);
                     // Plugins can suggest PCs.
                     forward(host.changes(), &self.pc_changes);
+                    let mut openings = host.openings();
+                    let wanted = self.wanted_panels.clone();
+                    tokio::spawn(async move {
+                        while let Ok((plugin, page)) = openings.recv().await {
+                            let _ = wanted.send(PanelId { plugin, page });
+                        }
+                    });
                 }
                 Err(problem) => tracing::error!(detail = problem.detail, "plugins cannot start"),
             }
@@ -184,6 +197,20 @@ impl Backend {
         settings.write(&settings_file(&self.options))?;
         *self.lock_settings() = settings;
         Ok(())
+    }
+
+    /// Shows a panel in the menu above the game if it is open. If not, gives it
+    /// back for the main window.
+    pub fn place_panel(&self, panel: PanelId) -> Option<PanelId> {
+        if !self.in_game.borrow().menu {
+            return Some(panel);
+        }
+        self.menu_panel.send_modify(|(wanted, number)| {
+            *wanted = Some(panel);
+            *number += 1;
+        });
+        self.in_game_choice();
+        None
     }
 
     /// Runs an action on the host, provided it started.
@@ -481,6 +508,8 @@ impl Backend {
         let language = self.language();
         let mut panels = Vec::new();
         let mut scenes = Vec::new();
+        let mut wanted = None;
+        let (asked, number) = self.menu_panel.borrow().clone();
         if let Ok(host) = &*self.host.read().await {
             for info in host.plugins() {
                 if matches!(info.status, Status::Disabled | Status::Blocked(_)) {
@@ -490,9 +519,19 @@ impl Backend {
                 for (name, page) in &info.manifest.pages {
                     if page.kind == PageKind::Panel {
                         if let Ok(address) = host.panel_url(plugin, name) {
+                            let address = with_query(&address, &format!("language={language}"));
+                            let is_asked = asked.as_ref().is_some_and(|asked| {
+                                asked.plugin == *plugin && asked.page == *name
+                            });
+                            if is_asked {
+                                wanted = Some(WantedPanel {
+                                    address: address.clone(),
+                                    number,
+                                });
+                            }
                             panels.push(MenuPanel {
                                 title: page.title.clone(),
-                                address: with_query(&address, &format!("language={language}")),
+                                address,
                             });
                         }
                         continue;
@@ -521,6 +560,7 @@ impl Backend {
             panels,
             scenes,
             scene: self.settings().in_game.scene,
+            wanted,
         }
     }
 

@@ -21,7 +21,11 @@ use bakingcore_catalog::{
 };
 use semver::Version;
 use serde_json::Value;
-use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
+use tokio::{
+    net::TcpListener,
+    sync::{broadcast, watch},
+    task::JoinHandle,
+};
 
 use crate::{
     catalog::{Catalog, CatalogError, CatalogSource},
@@ -152,6 +156,8 @@ pub struct Host {
     server: JoinHandle<()>,
     /// Looks at the catalogue from time to time.
     refresher: JoinHandle<()>,
+    /// Answers the plugins of other PCs.
+    answerer: JoinHandle<()>,
 }
 
 impl Host {
@@ -184,10 +190,13 @@ impl Host {
         load_installed(&shared)?;
         apply(&shared).await;
         let refresher = tokio::spawn(refresh_regularly(Arc::clone(&shared)));
+        let calls = shared.core.serve_plugins();
+        let answerer = tokio::spawn(Arc::clone(&shared).answer_pcs(calls));
         Ok(Self {
             shared,
             server,
             refresher,
+            answerer,
         })
     }
 
@@ -256,6 +265,11 @@ impl Host {
         suggested
             .flat_map(|(plugin, pcs)| pcs.iter().map(|pc| (plugin.clone(), pc.clone())))
             .collect()
+    }
+
+    /// The panels that plugins want to show, by their plugin and their name.
+    pub fn openings(&self) -> broadcast::Receiver<(Name, String)> {
+        self.shared.openings.subscribe()
     }
 
     /// Wakes up each time [`plugins`](Self::plugins) or
@@ -574,6 +588,7 @@ impl Host {
     pub async fn stop(self) {
         // Or it could start a plugin again.
         self.refresher.abort();
+        self.answerer.abort();
         let _operation = self.shared.operation.lock().await;
         let supervisors: Vec<_> = {
             let mut state = self.shared.lock();
@@ -689,6 +704,7 @@ impl Host {
 impl Drop for Host {
     fn drop(&mut self) {
         self.refresher.abort();
+        self.answerer.abort();
         self.server.abort();
         // Supervisors hold what is shared, so they have to go first.
         for plugin in self.shared.lock().plugins.values_mut() {

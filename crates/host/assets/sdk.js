@@ -24,6 +24,10 @@ export const ErrorCode = {
     Failed: 6,
     /** The game is not connected. */
     NoGame: 7,
+    /** The user of the other PC does not let this one use the plugin. */
+    RefusedThere: 8,
+    /** The other PC does not have the plugin, or has too old a version. */
+    MissingThere: 9,
 };
 export class BakingError extends Error {
     code;
@@ -162,19 +166,6 @@ export class Baking {
             },
         }),
     };
-    /**
-     * The replays saved on the PC of the game, which may not be this one. Another
-     * PC only shows them if it accepts commands. Only for the plugin's process.
-     */
-    replays = {
-        /** The most recent first. */
-        list: async (source) => (await this.request("replays.list", { source })),
-        /**
-         * The beginning of the file, in base64: its size and a checksum, then the
-         * header with the name of the replay, its score and its goals.
-         */
-        header: async (name, source) => (await this.request("replays.header", { name, source })),
-    };
     /** Publishes a value of a contract that this plugin provides. */
     async publish(item, value) {
         await this.request("data.publish", { item, value });
@@ -193,8 +184,17 @@ export class Baking {
     }
     /** Calls a function of another plugin. */
     async call(item, input, options = {}) {
-        const { timeoutMs, for: plugin } = options;
-        return (await this.request("functions.call", { item, input, timeoutMs, for: plugin }));
+        const { timeoutMs, for: plugin, source } = options;
+        const params = { item, input, timeoutMs, for: plugin, source };
+        return (await this.request("functions.call", params));
+    }
+    /**
+     * Asks the user of the PC of a game to install this plugin there, or its newer
+     * version, and to let this PC use it. Ends once they can see it, before they
+     * choose. Fails with `ErrorCode.RefusedThere` if they already refused.
+     */
+    async propose(source) {
+        await this.request("pcs.propose", { source });
     }
     /** Answers calls to a function of a contract that this plugin provides. */
     handle(item, handler) {
@@ -221,8 +221,16 @@ export class Baking {
                 listener(params.shortcuts);
         }),
     };
-    /** The addresses of this plugin's scenes. */
+    /** The pages of this plugin. */
     pages = {
+        /**
+         * Shows one of its panels, if the user is looking at the app or at the menu
+         * above the game. Meant for what they just asked, maybe from the page of
+         * another plugin that called this one.
+         */
+        open: async (page) => {
+            await this.request("pages.open", { page });
+        },
         /**
          * Replaces the list of scenes that the user made from a page. The app keeps
          * it and offers each one for OBS. Those that stay in the list keep their

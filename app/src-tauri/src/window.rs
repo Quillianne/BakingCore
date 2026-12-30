@@ -150,6 +150,7 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
     let mut installations = backend.installations.subscribe();
     let mut in_game = backend.in_game.subscribe();
     let mut choices = backend.in_game_choices.subscribe();
+    let mut panels = backend.wanted_panels.subscribe();
     let mut journal = backend.journal.changes();
     let mut last_entry = 0;
     let hidden = || {
@@ -189,6 +190,11 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
                 News::InGame(in_game.borrow_and_update().clone())
             }
             Ok(()) = choices.changed() => News::InGameSettings(backend.settings().in_game),
+            Ok(panel) = panels.recv() => match backend.place_panel(panel) {
+                // Nothing moves behind the back of the user.
+                Some(panel) if !hidden() => News::OpenPanel(panel),
+                _ => continue,
+            },
             Ok(()) = journal.changed() => {
                 journal.borrow_and_update();
                 let entries = backend.journal.after(last_entry);

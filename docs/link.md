@@ -2,7 +2,8 @@
 
 A PC can follow the Rocket League of others: a streaming PC and a gaming PC, or a
 caster and the players of a match, in the same house or far apart. BakingCore runs
-on each PC. A PC only shares its game, and each one runs its own plugins.
+on each PC. A PC only shares its game, and each one runs its own plugins, which can ask
+each other for something if the user allows it.
 
 In the app, this is the *Other PCs* page. `baking link` does the same from a
 terminal, as shown here.
@@ -34,7 +35,7 @@ other. Give both `--share` and `--follow` for both directions.
 | `link list` | Paired PCs, and the networks of this one |
 | `link find` | PCs of the local network that wait for connections |
 | `link set <pc> --share no` | Stop sharing, without undoing the pairing |
-| `link set <pc> --commands yes` | Let a PC pause the game, move the camera, list and open its replays, etc. |
+| `link set <pc> --commands yes` | Let a PC pause the game, move the camera, open its replays and use its plugins |
 | `link set <pc> --address <address>` | Reach a PC elsewhere |
 | `link send <pc> pause` | Send a command to the game of another PC |
 | `link forget <pc>` | Undo the pairing |
@@ -77,13 +78,15 @@ cargo run -- link join 127.0.0.1 --data two --follow --websocket-port 5201 --tcp
 - Every event, in order, while the two PCs are connected.
 - The commands for the game, if the PC that runs it accepts them. A replay can only
   be opened by its name, never by a path.
-- To choose one, the list of the saved replays, for a PC whose commands are accepted:
-  the name and the date of each `.replay` file in the folders of the game. The PC can
-  then ask for the header of one of them, which has its title, score, players and
-  goals. It cannot name another folder, and the rest of the file never leaves.
+- Calls to the plugins of the PC that runs the game, with their answers. Only the
+  functions that a contract opens to other PCs can be called, and only by a PC
+  whose commands are accepted, or for a plugin that the user allowed it.
+- The name of a plugin that one PC proposes to the other. If the user accepts, their
+  own PC downloads it from the catalogue: nothing to run ever travels.
 
-Nothing else does: no other file, not the functions, the data or the storage of plugins, not the
-raw messages of the game, and not the games that a PC follows on others.
+Nothing else does: no file, not the data or the storage of plugins, not the raw
+messages of the game, and not the games that a PC follows on others. A plugin can put
+what it reads on its own PC in its answers, which is why the user decides.
 
 ## Security
 

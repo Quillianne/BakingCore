@@ -1,7 +1,7 @@
 //! The part of the link that the app drives.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     net::SocketAddr,
     path::Path,
     pin::Pin,
@@ -10,6 +10,7 @@ use std::{
 };
 
 use bakingcore::{Core, Feed, FollowError, model::SourceId};
+use bakingcore_api::names::Name;
 use serde::{Deserialize, Serialize};
 use tokio::{
     sync::{Notify, mpsc, oneshot, watch},
@@ -35,8 +36,9 @@ use crate::{
 pub struct Permissions {
     /// The other PC receives the state and the events of the game running here.
     pub share_game: bool,
-    /// The other PC can also send commands to that game, and see the list of its
-    /// saved replays to open one. Has no effect without `share_game`.
+    /// The other PC can also send commands to that game, and use the functions
+    /// that the plugins of this PC open to others. Has no effect without
+    /// `share_game`.
     pub accept_commands: bool,
     /// The game of the other PC becomes a source here.
     pub follow_game: bool,
@@ -53,6 +55,11 @@ pub struct Peer {
     /// Where this PC reaches it. Without one, it is up to the other to connect.
     pub address: Option<String>,
     pub permissions: Permissions,
+    /// The plugins of this PC that it can use, besides those that it can use
+    /// because it sends commands.
+    pub plugins: BTreeSet<Name>,
+    /// Those that it asks this PC to install, until the user chooses.
+    pub proposed: BTreeSet<Name>,
     pub status: PeerStatus,
 }
 
@@ -189,6 +196,10 @@ pub(crate) struct Live {
     pub(crate) feed: Option<Feed>,
     pub(crate) session: Option<Session>,
     pub(crate) problem: Option<Problem>,
+    /// Plugins that it asks to install here.
+    pub(crate) proposed: BTreeSet<Name>,
+    /// Those that the user refused, until the app closes.
+    pub(crate) refused: BTreeSet<Name>,
 }
 
 /// The connection in use with another PC.
@@ -202,8 +213,8 @@ pub(crate) struct Session {
     pub(crate) ready: bool,
     pub(crate) shares_game: bool,
     pub(crate) accepts_commands: bool,
-    /// `None` when its version is too old to know.
-    pub(crate) shows_replays: Option<bool>,
+    /// Its version lets plugins call those of the other PC.
+    pub(crate) takes_calls: bool,
 }
 
 /// A code shown at the moment.
@@ -462,6 +473,8 @@ impl Link {
                     source: saved.id.source(),
                     address: saved.address.clone(),
                     permissions: saved.permissions,
+                    plugins: saved.plugins.clone(),
+                    proposed: live.map(|live| live.proposed.clone()).unwrap_or_default(),
                     status,
                 }
             })
@@ -476,6 +489,33 @@ impl Link {
     ) -> Result<(), LinkError> {
         self.edit_peer(peer, |saved| saved.permissions = permissions)?;
         self.shared.update_feed(peer);
+        self.shared.changed();
+        Ok(())
+    }
+
+    /// Lets a PC use a plugin of this one, or no longer. Answers its proposal, if
+    /// it made one.
+    pub fn allow_plugin(
+        &self,
+        peer: &PeerId,
+        plugin: &Name,
+        allowed: bool,
+    ) -> Result<(), LinkError> {
+        self.edit_peer(peer, |saved| {
+            if allowed {
+                saved.plugins.insert(plugin.clone());
+            } else {
+                saved.plugins.remove(plugin);
+            }
+        })?;
+        if let Some(live) = self.shared.lock().peers.get_mut(peer) {
+            let answered = live.proposed.remove(plugin);
+            if allowed {
+                live.refused.remove(plugin);
+            } else if answered {
+                live.refused.insert(plugin.clone());
+            }
+        }
         self.shared.changed();
         Ok(())
     }
@@ -600,6 +640,7 @@ impl Shared {
                 renamed: false,
                 address,
                 permissions,
+                plugins: BTreeSet::new(),
             }),
         })?;
         self.bring_to_life(id);
@@ -639,6 +680,8 @@ impl Shared {
                     feed: None,
                     session: None,
                     problem: None,
+                    proposed: BTreeSet::new(),
+                    refused: BTreeSet::new(),
                 };
                 state.peers.insert(id.clone(), live);
                 Some(number)
@@ -714,7 +757,7 @@ impl Shared {
             ready: false,
             shares_game: false,
             accepts_commands: false,
-            shows_replays: None,
+            takes_calls: false,
         });
         let new_name = (!known.renamed && !name.is_empty() && known.name != name).then_some(name);
         drop(state);

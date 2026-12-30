@@ -6,21 +6,27 @@
   interface Props {
     title: string;
     confirm: string;
+    /** Instead of "Cancel". */
+    cancel?: string;
     danger?: boolean;
     disabled?: boolean;
     children: Snippet;
     /** The dialog stays open if this gives `false`. */
     onconfirm: () => Promise<unknown>;
     onclose: () => void;
+    /** After a success, instead of `onclose`. */
+    onconfirmed?: () => void;
   }
   let {
     title,
     confirm,
+    cancel,
     danger = false,
     disabled = false,
     children,
     onconfirm,
     onclose,
+    onconfirmed = onclose,
   }: Props = $props();
 
   let busy = $state(false);
@@ -36,7 +42,7 @@
     app.dismiss();
     const done = await onconfirm();
     busy = false;
-    if (done !== false) onclose();
+    if (done !== false) onconfirmed();
   }
 </script>
 
@@ -51,7 +57,7 @@
   <h2 id="dialog-title">{title}</h2>
   <div class="body stack">{@render children()}</div>
   <footer>
-    <button class="button" disabled={busy} onclick={onclose}>{app.t.common.cancel}</button>
+    <button class="button" disabled={busy} onclick={onclose}>{cancel ?? app.t.common.cancel}</button>
     <button class={["button", danger ? "danger" : "main"]} disabled={busy || disabled} onclick={accept}>
       {confirm}
     </button>

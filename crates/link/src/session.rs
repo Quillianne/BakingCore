@@ -11,14 +11,19 @@ use std::{
 };
 
 use bakingcore::{
-    CommandError, CommandRequest, Feed, ReplayError, ReplayRequest, Sources, SubscribeOptions,
-    Subscription, Update, model::SourceId,
+    CommandError, CommandRequest, Feed, PcRequest, RemoteCall, RemoteCaller, Sources,
+    SubscribeOptions, Subscription, Update, model::SourceId,
 };
-use bakingcore_api::{command::Command, rpc::SavedReplay};
-use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+use bakingcore_api::{
+    command::Command,
+    names::Name,
+    rpc::{RpcError, code},
+};
+use serde_json::Value;
 use tokio::{
     io::{AsyncRead, AsyncWrite, BufReader, split},
     sync::mpsc,
+    task::JoinSet,
     time::{Instant, interval_at},
 };
 
@@ -27,7 +32,7 @@ use crate::{
     identity::Channel,
     link::{Problem, Registered},
     store::clean,
-    wire::{self, CommandProblem, Packet, Refusal, ReplayProblem},
+    wire::{self, CommandProblem, LONGEST, Packet, Refusal},
 };
 
 const PING_EVERY: Duration = Duration::from_secs(5);
@@ -37,8 +42,12 @@ const MOST_STATES_PER_SECOND: u32 = 60;
 /// here and stays the latest, rather than queue behind outdated ones.
 const STATES_ON_THE_WAY: u32 = 4;
 const COMMANDS_ON_THE_WAY: usize = 16;
-/// Few, so that the match goes through between two headers.
-const REPLAYS_ON_THE_WAY: usize = 4;
+/// Few, so that the match goes through between two large answers.
+const CALLS_ON_THE_WAY: usize = 8;
+/// What a packet holds besides the value.
+const ENVELOPE: usize = 1024;
+/// More would hide the ones that matter.
+const MOST_PROPOSED: usize = 8;
 
 /// What the reading side leaves to the writing side.
 enum Turn {
@@ -46,9 +55,7 @@ enum Turn {
     Follow(Option<u32>),
     StateRead,
     Answered(u64, Option<CommandProblem>),
-    Listed(u64, Vec<SavedReplay>),
-    Read(u64, String),
-    NoReplay(u64, ReplayProblem),
+    Outcome(u64, Result<Value, RpcError>),
 }
 
 /// Stays until the connection ends.
@@ -56,14 +63,14 @@ pub(crate) async fn run(channel: Channel, registered: Registered) -> Result<(), 
     let (reader, writer) = split(channel.stream);
     let (turns, queue) = mpsc::channel(64);
     let (orders, to_execute) = mpsc::channel(COMMANDS_ON_THE_WAY);
-    let (questions, to_look_up) = mpsc::channel(REPLAYS_ON_THE_WAY);
+    let (calls, to_answer) = mpsc::channel(CALLS_ON_THE_WAY);
     let stream = AtomicU32::new(0);
     let incoming = Incoming {
         registered: &registered,
         stream: &stream,
         turns: turns.clone(),
         orders,
-        questions,
+        calls,
     };
     let outgoing = Outgoing {
         registered: &registered,
@@ -74,8 +81,8 @@ pub(crate) async fn run(channel: Channel, registered: Registered) -> Result<(), 
         unread: 0,
         commands: None,
         waiting: HashMap::new(),
-        replays: None,
-        replays_waiting: HashMap::new(),
+        requests: None,
+        requests_waiting: HashMap::new(),
         last_number: 0,
     };
     let lost = |error: io::Error| Problem::Lost(error.to_string());
@@ -86,15 +93,9 @@ pub(crate) async fn run(channel: Channel, registered: Registered) -> Result<(), 
         },
         outcome = outgoing.run(queue) => outcome.map_err(lost),
         () = execute(&registered, to_execute, turns.clone()) => Ok(()),
-        () = look_up(&registered, to_look_up, turns) => Ok(()),
+        () = answer(&registered, to_answer, turns) => Ok(()),
         () = registered.close.notified() => Ok(()),
     }
-}
-
-/// What the other PC wants to know of the replays saved here.
-enum Question {
-    List,
-    Header(String),
 }
 
 struct Incoming<'a> {
@@ -103,7 +104,7 @@ struct Incoming<'a> {
     stream: &'a AtomicU32,
     turns: mpsc::Sender<Turn>,
     orders: mpsc::Sender<(u64, String, Command)>,
-    questions: mpsc::Sender<(u64, Question)>,
+    calls: mpsc::Sender<(u64, RemoteCall)>,
 }
 
 impl Incoming<'_> {
@@ -125,14 +126,14 @@ impl Incoming<'_> {
                 Packet::Offer {
                     shares_game,
                     accepts_commands,
-                    shows_replays,
+                    takes_calls,
                 } => {
                     self.registered.with(|live, _| {
                         if let Some(session) = &mut live.session {
                             session.ready = true;
                             session.shares_game = shares_game;
                             session.accepts_commands = accepts_commands;
-                            session.shows_replays = shows_replays;
+                            session.takes_calls = takes_calls;
                         }
                     });
                     // The writing side then asks for the game, if wanted.
@@ -147,17 +148,23 @@ impl Incoming<'_> {
                     let _ = self.orders.send((id, origin, command)).await;
                     continue;
                 }
-                Packet::ListReplays { id } => {
-                    let _ = self.questions.send((id, Question::List)).await;
-                    continue;
-                }
-                Packet::ReadReplay { id, name } => {
-                    let _ = self.questions.send((id, Question::Header(name))).await;
-                    continue;
-                }
-                Packet::Replays { id, replays } => Turn::Listed(id, replays),
-                Packet::ReplayHeader { id, header } => Turn::Read(id, header),
-                Packet::NoReplay { id, problem } => Turn::NoReplay(id, problem),
+                // Without waiting, or a slow plugin would hold up the match.
+                Packet::Call { id, call } => match self.calls.try_send((id, call)) {
+                    Ok(()) => continue,
+                    Err(_) => {
+                        let error = RpcError::new(code::UNAVAILABLE, "the other PC is busy");
+                        Turn::Say(Packet::Failure { id, error })
+                    }
+                },
+                Packet::Propose { id, plugin } => Turn::Say(match self.propose(plugin) {
+                    Ok(()) => Packet::Result {
+                        id,
+                        value: Value::Null,
+                    },
+                    Err(error) => Packet::Failure { id, error },
+                }),
+                Packet::Result { id, value } => Turn::Outcome(id, Ok(value)),
+                Packet::Failure { id, error } => Turn::Outcome(id, Err(error)),
                 Packet::Follow { stream } => Turn::Follow(stream),
                 Packet::StateRead => Turn::StateRead,
                 Packet::CommandAnswer { id, problem } => Turn::Answered(id, problem),
@@ -170,6 +177,26 @@ impl Incoming<'_> {
             };
             let _ = self.turns.send(turn).await;
         }
+    }
+
+    /// Keeps what the other PC proposes until the user chooses.
+    fn propose(&self, plugin: Name) -> Result<(), RpcError> {
+        let kept = self.registered.with(|live, saved| {
+            let refused = |reason| Err(RpcError::new(code::REFUSED_THERE, reason));
+            if !saved.permissions.share_game {
+                return refused("this PC does not share its game");
+            }
+            if live.refused.contains(&plugin) {
+                return refused("the user of the other PC refused");
+            }
+            if live.proposed.len() >= MOST_PROPOSED && !live.proposed.contains(&plugin) {
+                return refused("too many proposals are waiting");
+            }
+            live.proposed.insert(plugin);
+            Ok(())
+        });
+        self.registered.shared.changed();
+        kept.unwrap_or_else(|| Err(RpcError::new(code::NO_GAME, "the connection ends")))
     }
 
     fn feed(&self, stream: u32, action: impl FnOnce(&mut Feed)) {
@@ -199,10 +226,9 @@ struct Outgoing<'a, W> {
     /// Commands for the game of the other PC. Present while it is followed.
     commands: Option<mpsc::Receiver<CommandRequest>>,
     waiting: HashMap<u64, CommandRequest>,
-    /// Questions about the replays of the other PC. Present while its game is
-    /// followed.
-    replays: Option<mpsc::Receiver<ReplayRequest>>,
-    replays_waiting: HashMap<u64, ReplayRequest>,
+    /// Questions to the other PC. Present while its game is followed.
+    requests: Option<mpsc::Receiver<PcRequest>>,
+    requests_waiting: HashMap<u64, PcRequest>,
     /// Numbers the requests to follow, the commands and the questions.
     last_number: u32,
 }
@@ -224,9 +250,9 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
             // Whatever happens next, except a change, leaves the rest as it is.
             loop {
                 let can_send = self.waiting.len() < COMMANDS_ON_THE_WAY;
-                self.replays_waiting
+                self.requests_waiting
                     .retain(|_, request| !request.is_abandoned());
-                let can_ask = self.replays_waiting.len() < REPLAYS_ON_THE_WAY;
+                let can_ask = self.requests_waiting.len() < CALLS_ON_THE_WAY;
                 tokio::select! {
                     _ = changes.changed() => break,
                     Some(turn) = queue.recv() => self.take(turn).await?,
@@ -234,7 +260,7 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
                         Some((stream, update)) => self.send_update(stream, update).await?,
                         None => return Ok(()),
                     },
-                    request = next_request(&mut self.replays), if can_ask => match request {
+                    request = next_request(&mut self.requests), if can_ask => match request {
                         Some(request) => self.ask(request).await?,
                         None => {
                             self.stop_following();
@@ -284,7 +310,7 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
                 packets.push(Packet::Offer {
                     shares_game: offer.0,
                     accepts_commands: offer.1,
-                    shows_replays: Some(offer.1),
+                    takes_calls: true,
                 });
             }
             if !chosen.share_game {
@@ -296,7 +322,7 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
                 Some(feed) if shared && chosen.follow_game => {
                     if self.commands.is_none() {
                         self.commands = Some(feed.connect());
-                        self.replays = Some(feed.replay_requests());
+                        self.requests = Some(feed.pc_requests());
                         self.last_number += 1;
                         self.stream.store(self.last_number, Ordering::Relaxed);
                         packets.push(Packet::Follow {
@@ -320,10 +346,10 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
     fn stop_following(&mut self) {
         self.stream.store(0, Ordering::Relaxed);
         self.commands = None;
-        self.replays = None;
+        self.requests = None;
         // Those who wait learn that the game is not connected.
         self.waiting.clear();
-        self.replays_waiting.clear();
+        self.requests_waiting.clear();
     }
 
     async fn take(&mut self, turn: Turn) -> io::Result<()> {
@@ -353,23 +379,11 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
                     request.answer(problem.map_or(Ok(()), |problem| Err(problem.into())));
                 }
             }
-            Turn::Listed(id, replays) => {
-                if let Some(ReplayRequest::List(answer)) = self.replays_waiting.remove(&id) {
-                    answer.give(Ok(replays));
-                }
-            }
-            Turn::Read(id, header) => {
-                if let Some(ReplayRequest::Header { answer, .. }) = self.replays_waiting.remove(&id)
-                {
-                    let header = BASE64.decode(header);
-                    answer.give(header.map_err(|_| ReplayError::Unreadable));
-                }
-            }
-            Turn::NoReplay(id, problem) => {
-                if let Some(request) = self.replays_waiting.remove(&id) {
-                    request.fail(problem.into());
-                }
-            }
+            Turn::Outcome(id, outcome) => match self.requests_waiting.remove(&id) {
+                Some(PcRequest::Call(_, answer)) => answer.give(outcome),
+                Some(PcRequest::Propose(_, answer)) => answer.give(outcome.map(|_| ())),
+                None => {}
+            },
         }
         Ok(())
     }
@@ -416,34 +430,45 @@ impl<W: AsyncWrite + Unpin> Outgoing<'_, W> {
         self.say(&packet).await
     }
 
-    async fn ask(&mut self, request: ReplayRequest) -> io::Result<()> {
-        let shown = self.registered.with(|live, _| {
+    async fn ask(&mut self, request: PcRequest) -> io::Result<()> {
+        let able = self.registered.with(|live, _| {
             let session = live.session.as_ref();
-            session.and_then(|session| session.shows_replays)
+            session.is_some_and(|session| session.takes_calls)
         });
-        match shown.flatten() {
-            Some(true) => {}
-            Some(false) => {
-                request.fail(ReplayError::Refused);
-                return Ok(());
-            }
-            None => {
-                request.fail(ReplayError::Outdated);
-                return Ok(());
-            }
+        if able != Some(true) {
+            request.fail(RpcError::new(
+                code::MISSING_THERE,
+                "the other PC needs a newer BakingCore",
+            ));
+            return Ok(());
         }
         self.last_number += 1;
         let id = u64::from(self.last_number);
         let packet = match &request {
-            ReplayRequest::List(_) => Packet::ListReplays { id },
-            ReplayRequest::Header { name, .. } => Packet::ReadReplay {
+            PcRequest::Call(call, _) => Packet::Call {
                 id,
-                name: name.clone(),
+                call: call.clone(),
+            },
+            PcRequest::Propose(plugin, _) => Packet::Propose {
+                id,
+                plugin: plugin.clone(),
             },
         };
-        self.replays_waiting.insert(id, request);
+        if is_too_long(&packet) {
+            request.fail(RpcError::new(
+                code::INVALID_PARAMS,
+                "this is too long for another PC",
+            ));
+            return Ok(());
+        }
+        self.requests_waiting.insert(id, request);
         self.say(&packet).await
     }
+}
+
+fn is_too_long(packet: &Packet) -> bool {
+    let bytes = serde_json::to_vec(packet);
+    bytes.is_ok_and(|bytes| bytes.len() > LONGEST - ENVELOPE)
 }
 
 /// Never ends when there is nothing to follow. `None` when the core stopped.
@@ -494,41 +519,55 @@ fn commander(registered: &Registered) -> Option<String> {
     allowed.flatten()
 }
 
-/// Tells the other PC which replays it can open here. Apart from the commands,
-/// which do not wait for the disk.
-async fn look_up(
+/// Gives the calls of the other PC to the plugins of this one. They may last, so
+/// they do not wait for each other, nor do the commands.
+async fn answer(
     registered: &Registered,
-    mut questions: mpsc::Receiver<(u64, Question)>,
+    mut calls: mpsc::Receiver<(u64, RemoteCall)>,
     turns: mpsc::Sender<Turn>,
 ) {
-    let core = &registered.shared.core;
-    let local = SourceId::local();
-    while let Some((id, question)) = questions.recv().await {
-        let answer = if commander(registered).is_none() {
-            Err(ReplayError::Refused)
-        } else {
-            match question {
-                Question::List => core
-                    .replays(&local)
-                    .await
-                    .map(|replays| Packet::Replays { id, replays }),
-                Question::Header(name) => {
-                    let header = core.replay_header(&local, &name).await;
-                    header.map(|header| Packet::ReplayHeader {
-                        id,
-                        header: BASE64.encode(header),
+    let mut running = JoinSet::new();
+    loop {
+        tokio::select! {
+            Some((id, call)) = calls.recv(), if running.len() < CALLS_ON_THE_WAY => {
+                // Read at each call, since the user can change their mind.
+                let caller = registered.with(|_, saved| {
+                    let chosen = saved.permissions;
+                    chosen.share_game.then(|| RemoteCaller {
+                        pc: saved.name.clone(),
+                        trusted: chosen.accept_commands,
+                        plugins: saved.plugins.clone(),
                     })
+                });
+                let core = registered.shared.core.clone();
+                running.spawn(async move {
+                    let outcome = match caller.flatten() {
+                        Some(caller) => core.receive_call(call, caller).await,
+                        None => Err(RpcError::new(
+                            code::REFUSED_THERE,
+                            "the other PC does not share its game",
+                        )),
+                    };
+                    let packet = match outcome {
+                        Ok(value) => Packet::Result { id, value },
+                        Err(error) => Packet::Failure { id, error },
+                    };
+                    if is_too_long(&packet) {
+                        let error = RpcError::new(code::FAILED, "the answer is too long for another PC");
+                        return Packet::Failure { id, error };
+                    }
+                    packet
+                });
+            }
+            Some(answer) = running.join_next() => {
+                if let Ok(packet) = answer {
+                    let _ = turns.send(Turn::Say(packet)).await;
                 }
             }
-        };
-        let answer = answer.unwrap_or_else(|error| Packet::NoReplay {
-            id,
-            problem: error.into(),
-        });
-        let _ = turns.send(Turn::Say(answer)).await;
+            // The reading side is gone, which ends the connection anyway.
+            else => std::future::pending().await,
+        }
     }
-    // The reading side is gone, which ends the connection anyway.
-    std::future::pending().await
 }
 
 /// Whether another PC may send this command. A replay is chosen by its name:

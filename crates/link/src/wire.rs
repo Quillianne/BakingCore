@@ -1,17 +1,18 @@
 //! What two PCs say to each other, inside the encrypted connection.
 //!
-//! Each packet is JSON, after its length on four bytes. A plugin has no way to
-//! send one: there is no packet for functions or storage. The only files are the
-//! replays of the game, of which a packet holds the list or the header of one.
+//! Each packet is JSON, after its length on four bytes. Nothing else than what is
+//! listed here travels: plugins reach the other PC only through functions that
+//! their contracts open to it, and never its files or its storage.
 
 use std::{io, time::Duration};
 
 use bakingcore::{
-    CommandError, ReplayError,
+    CommandError, RemoteCall,
     model::{GameEvent, GameState},
 };
-use bakingcore_api::{command::Command, rpc::SavedReplay};
+use bakingcore_api::{command::Command, names::Name, rpc::RpcError};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     time::timeout,
@@ -20,7 +21,7 @@ use tokio::{
 /// Changes when two versions can no longer understand each other.
 pub(crate) const PROTOCOL: u32 = 1;
 /// A state holds about 10 kB.
-const LONGEST: usize = 1024 * 1024;
+pub(crate) const LONGEST: usize = 1024 * 1024;
 /// Until it is known who is there.
 pub(crate) const LONGEST_GREETING: usize = 4096;
 pub(crate) const SILENCE: Duration = Duration::from_secs(15);
@@ -78,35 +79,6 @@ impl From<CommandProblem> for CommandError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum ReplayProblem {
-    Refused,
-    NotFound,
-    #[serde(other)]
-    Unreadable,
-}
-
-impl From<ReplayError> for ReplayProblem {
-    fn from(error: ReplayError) -> Self {
-        match error {
-            ReplayError::Refused => Self::Refused,
-            ReplayError::NotFound => Self::NotFound,
-            _ => Self::Unreadable,
-        }
-    }
-}
-
-impl From<ReplayProblem> for ReplayError {
-    fn from(problem: ReplayProblem) -> Self {
-        match problem {
-            ReplayProblem::Refused => Self::Refused,
-            ReplayProblem::NotFound => Self::NotFound,
-            ReplayProblem::Unreadable => Self::Unreadable,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -137,10 +109,10 @@ pub(crate) enum Packet {
     Offer {
         shares_game: bool,
         accepts_commands: bool,
-        /// It can list its replays and open them. Absent from versions that
-        /// know nothing of this.
+        /// Its plugins can be called, with the permission of its user. Absent
+        /// from versions that know nothing of this.
         #[serde(default)]
-        shows_replays: Option<bool>,
+        takes_calls: bool,
     },
     /// Asks for the game, beginning with its state. Nothing if absent. The
     /// number comes back with each packet, to tell apart those of an earlier
@@ -175,28 +147,24 @@ pub(crate) enum Packet {
         problem: Option<CommandProblem>,
     },
 
-    /// Asks for the replays that the game saved.
-    ListReplays {
+    /// Calls a function of a plugin.
+    Call {
         id: u64,
+        call: RemoteCall,
     },
-    Replays {
+    /// Asks the user to install a plugin, and to let the sender use it.
+    Propose {
         id: u64,
-        replays: Vec<SavedReplay>,
+        plugin: Name,
     },
-    /// Asks for the header of one of them.
-    ReadReplay {
+    /// The answer to either. A proposal is answered before the user chooses.
+    Result {
         id: u64,
-        name: String,
+        value: Value,
     },
-    ReplayHeader {
+    Failure {
         id: u64,
-        /// In base64.
-        header: String,
-    },
-    /// The answer when there is none to either question.
-    NoReplay {
-        id: u64,
-        problem: ReplayProblem,
+        error: RpcError,
     },
 
     /// Shows that the sender is still there.
@@ -291,16 +259,13 @@ mod tests {
                 command: Command::SetGameSpeed { speed: 0.5 },
             },
             Packet::Follow { stream: None },
-            Packet::Replays {
+            Packet::Propose {
                 id: 2,
-                replays: vec![SavedReplay {
-                    name: "a".into(),
-                    saved_at: 1_800_000_000_000,
-                }],
+                plugin: "t.a".parse().unwrap(),
             },
-            Packet::NoReplay {
+            Packet::Result {
                 id: 3,
-                problem: ReplayProblem::NotFound,
+                value: Value::Null,
             },
             Packet::Ping,
         ];
@@ -334,7 +299,7 @@ mod tests {
         let offer = Packet::Offer {
             shares_game: true,
             accepts_commands: true,
-            shows_replays: None,
+            takes_calls: false,
         };
         assert_eq!(old, offer);
         let refused = decode(br#"{"type":"refused","reason":"new"}"#);

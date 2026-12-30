@@ -84,6 +84,17 @@ pub enum News {
     Installations(Vec<Installation>),
     /// A page saved a file in the downloads folder, or failed to.
     Downloaded(bool),
+    /// A plugin wants to show one of its panels.
+    OpenPanel(PanelId),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PanelId {
+    #[cfg_attr(test, ts(type = "string"))]
+    pub plugin: Name,
+    pub page: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

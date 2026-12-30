@@ -7,9 +7,10 @@ use std::{
 };
 
 use bakingcore::{
-    CommandError, Core, GameAddress, ReplayError, Sources, SubscribeOptions, Subscription, Update,
+    CommandError, Core, GameAddress, RemoteCall, Sources, SubscribeOptions, Subscription, Update,
     model::{EventKind, GameEvent, GameState, SourceId},
 };
+use bakingcore_api::rpc::{Role, code};
 use bakingcore_link::{
     Link, LinkError, ListenStatus, Listening, Network, PairError, Peer, PeerId, PeerStatus,
     Permissions, Problem,
@@ -17,6 +18,7 @@ use bakingcore_link::{
 use bakingcore_protocol::Command;
 use bakingcore_simulator::{Options, Program, Scenario, Simulator, View};
 use futures_util::future::join_all;
+use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -363,68 +365,79 @@ async fn commands_need_a_permission() {
 }
 
 #[tokio::test]
-async fn shows_its_replays_to_a_pc_that_may_open_them() {
+async fn plugins_reach_a_pc_that_lets_them() {
     let game = Pc::waiting("Gaming").await;
     let caster = Pc::new("Caster");
-    let demos = game.folder.path().join("demos");
-    std::fs::create_dir(&demos).unwrap();
-    let header = [
-        &27i32.to_le_bytes()[..],
-        &[0; 4],
-        b"TAGame.Replay_Soccar_TA 3-2",
-    ]
-    .concat();
-    let whole = [&header[..], b"the match itself"].concat();
-    // More at once than may be on the way.
-    let names: Vec<_> = (0..20).map(|number| format!("Final {number}")).collect();
-    for name in &names {
-        std::fs::write(demos.join(format!("{name}.replay")), &whole).unwrap();
-    }
-    std::fs::write(demos.join("notes.txt"), "private").unwrap();
-    std::fs::write(game.folder.path().join("outside.replay"), &whole).unwrap();
-    game.core.set_replay_folders(vec![demos]);
-    caster.core.set_replay_folders(Vec::new());
+    // Stands for the host. Answers what it was given, and who asks.
+    let mut calls = game.core.serve_plugins();
+    tokio::spawn(async move {
+        while let Some(incoming) = calls.recv().await {
+            let caller = incoming.caller;
+            let may = caller.may_use(&"test.a".parse().unwrap());
+            let output = match incoming.call.input.as_u64() {
+                Some(size) => "x".repeat(size as usize).into(),
+                None => json!([incoming.call.input, caller.pc, may]),
+            };
+            incoming.answer.give(Ok(output));
+        }
+    });
 
     let id = caster.pair_with(&game, SHARE, FOLLOW).await;
     let source = id.source();
-    let list = async || caster.core.replays(&source).await;
-    let read = async |name: &str| caster.core.replay_header(&source, name).await;
-    assert_eq!(list().await, Err(ReplayError::Refused));
-    assert_eq!(read("Final 1").await, Err(ReplayError::Refused));
-
-    let accepts = |wanted| {
-        let status = caster.peer(&id).status;
-        matches!(status, PeerStatus::Connected { accepts_commands, .. } if accepts_commands == wanted)
+    let call = async |input: Value| {
+        let call = RemoteCall {
+            item: "test.a@1/look".parse().unwrap(),
+            version: "1.0".to_owned().try_into().unwrap(),
+            input,
+            timeout_ms: 5000,
+            plugin: "test.a".parse().unwrap(),
+            role: Role::Logic,
+        };
+        caster.core.call_pc(&source, call).await
     };
-    game.link.set_permissions(caster.link.id(), OBEY).unwrap();
-    caster.until(|_| accepts(true)).await;
-    let mut found: Vec<_> = list().await.unwrap().into_iter().map(|r| r.name).collect();
-    found.sort();
-    let mut expected = names.clone();
-    expected.sort();
-    assert_eq!(found, expected);
-    for outcome in join_all(names.iter().map(|name| read(name))).await {
-        assert_eq!(outcome.as_ref(), Ok(&header));
+    caster.until_connected(&id).await;
+    // More at once than may be on the way.
+    let answers = join_all((0..30).map(|number| call(json!([number])))).await;
+    for (number, answer) in answers.into_iter().enumerate() {
+        assert_eq!(answer, Ok(json!([[number], "Caster", false])));
     }
-    for name in ["notes", "../outside", "nothing"] {
-        assert_eq!(read(name).await, Err(ReplayError::NotFound));
-    }
-    // The other way, nothing was allowed.
-    let back = game.core.replays(&caster.link.id().source()).await;
-    assert_eq!(back, Err(ReplayError::UnknownSource));
+    // What is too long ends the call, not the connection.
+    let long = call(json!(2 * 1024 * 1024)).await;
+    assert_eq!(long.unwrap_err().code, code::FAILED);
+    let long = call("x".repeat(2 * 1024 * 1024).into()).await;
+    assert_eq!(long.unwrap_err().code, code::INVALID_PARAMS);
 
-    game.link.set_permissions(caster.link.id(), SHARE).unwrap();
-    caster.until(|_| accepts(false)).await;
-    assert_eq!(list().await, Err(ReplayError::Refused));
-    game.link
-        .set_permissions(caster.link.id(), NOTHING)
-        .unwrap();
-    let mut answer = list().await;
-    while answer == Err(ReplayError::Refused) {
+    // The user is asked, and their answer lasts.
+    let caster_id = caster.link.id();
+    let plugin = || "test.a".parse().unwrap();
+    caster.core.propose(&source, plugin()).await.unwrap();
+    assert!(game.peer(caster_id).proposed.contains(&plugin()));
+    game.link.allow_plugin(caster_id, &plugin(), true).unwrap();
+    assert!(game.peer(caster_id).proposed.is_empty());
+    assert_eq!(call(json!([])).await, Ok(json!([[], "Caster", true])));
+    game.link.allow_plugin(caster_id, &plugin(), false).unwrap();
+    assert_eq!(call(json!([])).await, Ok(json!([[], "Caster", false])));
+
+    // A refusal ends the matter.
+    caster.core.propose(&source, plugin()).await.unwrap();
+    game.link.allow_plugin(caster_id, &plugin(), false).unwrap();
+    let again = caster.core.propose(&source, plugin()).await;
+    assert_eq!(again.unwrap_err().code, code::REFUSED_THERE);
+    assert!(game.peer(caster_id).proposed.is_empty());
+
+    // Commands open the plugins too.
+    game.link.set_permissions(caster_id, OBEY).unwrap();
+    assert_eq!(call(json!([])).await, Ok(json!([[], "Caster", true])));
+    game.link.set_permissions(caster_id, NOTHING).unwrap();
+    let mut answer = call(json!([])).await;
+    while answer
+        .as_ref()
+        .is_err_and(|e| e.code == code::REFUSED_THERE)
+    {
         sleep(Duration::from_millis(20)).await;
-        answer = list().await;
+        answer = call(json!([])).await;
     }
-    assert_eq!(answer, Err(ReplayError::NotConnected));
+    assert_eq!(answer.unwrap_err().code, code::NO_GAME);
 }
 
 #[tokio::test]

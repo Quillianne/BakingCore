@@ -117,6 +117,10 @@ pub mod code {
     pub const FAILED: i64 = 6;
     /// The game is not connected.
     pub const NO_GAME: i64 = 7;
+    /// The user of the other PC does not let this one use the plugin.
+    pub const REFUSED_THERE: i64 = 8;
+    /// The other PC does not have the plugin, or has too old a version.
+    pub const MISSING_THERE: i64 = 9;
 }
 
 impl RpcError {
@@ -233,30 +237,6 @@ shapes! {
         sources: Vec<SourceInfo>,
     }
 
-    /// `replays.list`: those that the game saved on its PC. Gives a list of
-    /// [`SavedReplay`], the most recent first.
-    ReplaysList {
-        /// The active game if absent.
-        #[serde(default)]
-        source: Option<SourceId>,
-    }
-
-    /// `replays.header`: the beginning of the file, in base64. It has the name
-    /// of the replay, its score and its goals.
-    ReplaysHeader {
-        #[serde(default)]
-        source: Option<SourceId>,
-        name: String,
-    }
-
-    SavedReplay {
-        /// Name of the file without its extension, which the game takes as the
-        /// `FileName` of `LoadReplay`.
-        name: String,
-        /// Milliseconds since the Unix epoch.
-        saved_at: u64,
-    }
-
     /// `pcs.suggest`. Replaces what this plugin suggested before.
     PcsSuggest {
         pcs: Vec<SuggestedPc>,
@@ -268,6 +248,12 @@ shapes! {
         /// Name on the network or IP address, with a port if it is not the usual
         /// one.
         address: String,
+    }
+
+    /// `pcs.propose`: asks the user of the PC of a game to install this plugin
+    /// there, and to let this PC use it. They choose later.
+    PcsPropose {
+        source: SourceId,
     }
 
     /// `data.publish`
@@ -304,6 +290,10 @@ shapes! {
         /// and its own manifest must mention the contract.
         #[serde(default, rename = "for", skip_serializing_if = "Option::is_none")]
         on_behalf_of: Option<Name>,
+        /// Calls the plugin of the PC where this game runs, rather than the one
+        /// of this PC. `active` is the active game.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<SourceId>,
     }
 
     /// `functions.invoke`, a request from BakingCore to the provider.
@@ -320,6 +310,9 @@ shapes! {
         /// The plugin whose element made the call, if any.
         #[serde(default, rename = "for", skip_serializing_if = "Option::is_none")]
         on_behalf_of: Option<Name>,
+        /// Name of the PC that the call comes from, if it is another one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pc: Option<String>,
     }
 
     /// `extensions.subscribe`
@@ -405,6 +398,12 @@ shapes! {
         page: String,
         #[serde(default)]
         variant: Option<String>,
+    }
+
+    /// `pages.open`: shows a panel of the plugin to the user, if they are looking
+    /// at the app or at the menu above the game.
+    PageOpen {
+        page: String,
     }
 
     /// `log`

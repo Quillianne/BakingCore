@@ -249,7 +249,7 @@ export const fr: Texts = {
   pcs: {
     title: "Autres PC",
     intro:
-      "Suis ici les matchs joués sur d’autres PC, plusieurs à la fois si tu veux. Chaque PC utilise BakingCore avec ses propres plugins, et seul le match passe de l’un à l’autre.",
+      "Suis ici les matchs joués sur d’autres PC, plusieurs à la fois si tu veux. Chaque PC utilise BakingCore avec ses propres plugins, et seul le match passe de l’un à l’autre, sauf si tu autorises un plugin à demander plus.",
     link: "Relier un PC",
     none: "Aucun PC n’est relié pour l’instant.",
     status: {
@@ -277,7 +277,7 @@ export const fr: Texts = {
       shareGame: "Lui montrer le match joué ici",
       acceptCommands: "Le laisser contrôler le jeu d’ici",
       acceptCommandsText:
-        "Caméra, pause et replays. Il voit la liste de ceux enregistrés ici. À autoriser seulement pour un PC de confiance.",
+        "Caméra, pause et replays, et les plugins de ce PC qui le prévoient. À autoriser seulement pour un PC de confiance.",
     },
     name: "Nom",
     address: "Adresse",
@@ -310,6 +310,18 @@ export const fr: Texts = {
     showCode: "Afficher un code",
     hideCode: "Masquer le code",
     codeText: (time) => `Saisis-le sur l’autre PC avant ${time}. Il sert une seule fois.`,
+    usesPlugin: (plugin) => `Il peut utiliser ${plugin} ici`,
+    removePlugin: "Retirer",
+    proposal: {
+      title: (pc, plugin) => `${pc} demande ${plugin}`,
+      text: (pc) => `${pc} pourra se servir de ce plugin ici. Tu peux revenir dessus dans la page Autres PC.`,
+      install: "Installer et autoriser",
+      update: "Mettre à jour et autoriser",
+      allow: "Autoriser",
+      refuse: "Refuser",
+      later: "Plus tard",
+      notFound: "Le catalogue n’a pas ce plugin. Installe-le d’abord depuis son fichier, dans la page Plugins.",
+    },
     thisName: "Nom de ce PC",
   },
   inGame: {
