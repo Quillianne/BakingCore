@@ -39,6 +39,7 @@ use tokio::{
 };
 
 use crate::{
+    accounts,
     package::{LoadedContract, mismatch},
     secrets::SecretError,
     shared::{Identity, Opened, Shared, Status},
@@ -673,6 +674,15 @@ impl Client {
             on_behalf_of.as_ref(),
             &item.contract,
         )?;
+        let is_own = provider
+            .as_ref()
+            .is_some_and(|(provider, _)| *provider == *accounts::CORE);
+        if is_own && self.session.identity.role == Role::Scene {
+            return Err(RpcError::new(
+                code::FORBIDDEN,
+                format!("{item} is not open to scenes"),
+            ));
+        }
         if provider.is_some_and(|(_, contract)| !contract.data.contains_key(&item.item)) {
             return Err(no_such_item(&item));
         }
@@ -901,6 +911,9 @@ impl Shared {
         let (provider, contract) = self
             .provider(&caller.plugin, call.on_behalf_of.as_ref(), &item.contract)?
             .ok_or_else(|| unavailable(&item, "no active plugin provides it"))?;
+        if provider == *accounts::CORE {
+            return self.call_accounts(&caller.plugin, caller.role, &item, call.input);
+        }
         let invoke = FunctionInvoke {
             item,
             input: call.input,

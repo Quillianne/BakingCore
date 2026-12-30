@@ -25,12 +25,12 @@ inGame: InGame, simulation: Simulation | null,
 /**
  * Matches that can be simulated.
  */
-scenarios: Array<string>, plugins: Array<PluginView>, catalog: CatalogView, journal: Array<Entry>, update: UpdateView, };
+scenarios: Array<string>, plugins: Array<PluginView>, catalog: CatalogView, accounts: AccountsView, journal: Array<Entry>, update: UpdateView, };
 
 /**
  * What changes afterwards.
  */
-export type News = { "type": "game", "data": GameView } | { "type": "event", "data": EventView } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "inGameSettings", "data": InGameSettings } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "installations", "data": Array<Installation> } | { "type": "downloaded", "data": boolean } | { "type": "linkFailed" } | { "type": "openPanel", "data": PanelId };
+export type News = { "type": "game", "data": GameView } | { "type": "event", "data": EventView } | { "type": "plugins", "data": Array<PluginView> } | { "type": "catalog", "data": CatalogView } | { "type": "accounts", "data": AccountsView } | { "type": "sources", "data": Array<SourceInfo> } | { "type": "pcs", "data": Pcs | null } | { "type": "nearby", "data": Array<NearbyPc> } | { "type": "inGame", "data": InGame } | { "type": "inGameSettings", "data": InGameSettings } | { "type": "journal", "data": Array<Entry> } | { "type": "update", "data": UpdateView } | { "type": "installations", "data": Array<Installation> } | { "type": "downloaded", "data": boolean } | { "type": "linkFailed" } | { "type": "openPanel", "data": PanelId };
 
 /**
  * The state of one of the games.
@@ -145,6 +145,31 @@ open: boolean,
  * What works on this computer. Absent if it was never read.
  */
 offers: Array<OfferView> | null, };
+
+/**
+ * The game accounts that the user plays with.
+ */
+export type AccountsView = { mine: Array<AccountView>, 
+/**
+ * The user said that these are of someone else.
+ */
+removed: Array<AccountView>, 
+/**
+ * What plugins ask the user to confirm.
+ */
+proposed: Array<AccountProposalView>, };
+
+export type AccountView = { 
+/**
+ * `Platform|Uid`, as the game writes it.
+ */
+id: string, 
+/**
+ * Absent until it is known.
+ */
+name: string | null, };
+
+export type AccountProposalView = { plugin: string, account: AccountView, };
 
 export type OfferView = { details: PluginDetails, 
 /**

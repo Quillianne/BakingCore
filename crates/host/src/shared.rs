@@ -16,6 +16,7 @@ use serde_json::Value;
 use tokio::sync::{broadcast, watch};
 
 use crate::{
+    accounts::Account,
     catalog::Catalog,
     package::{LoadedContract, Package},
     process::Supervisor,
@@ -50,6 +51,8 @@ pub(crate) struct Shared {
     pub(crate) catalog: Catalog,
     pub(crate) storage: Storage,
     pub(crate) secrets: Secrets,
+    /// Those of the simulator count too, to try plugins.
+    pub(crate) simulated_accounts: bool,
     pub(crate) data_folder: PathBuf,
     pub(crate) node: PathBuf,
     pub(crate) port: u16,
@@ -76,6 +79,8 @@ pub(crate) struct State {
     tokens: HashMap<String, Identity>,
     /// Other PCs that plugins found, until their process ends.
     pub(crate) suggested_pcs: BTreeMap<Name, Vec<SuggestedPc>>,
+    /// The last account that each plugin asked the user about.
+    pub(crate) proposed_accounts: BTreeMap<Name, Account>,
     /// Those whose keys the app listens to.
     pub(crate) working_shortcuts: BTreeSet<ShortcutId>,
     data: HashMap<ItemId, watch::Sender<Option<Arc<Value>>>>,
@@ -131,6 +136,7 @@ impl Shared {
             catalog,
             storage: Storage::new(data_folder.join("storage")),
             secrets,
+            simulated_accounts: false,
             data_folder,
             node,
             port,

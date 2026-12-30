@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from "../lib/api";
-  import { app, LOCAL } from "../lib/app.svelte";
+  import { app } from "../lib/app.svelte";
   import type { PlanView } from "../lib/types";
   import Dialog from "./Dialog.svelte";
   import PluginAccess from "./PluginAccess.svelte";
@@ -9,10 +9,6 @@
    * Another PC asks for a plugin. One choice installs it and lets that PC use it.
    * Never during a match, since the dialog covers the app.
    */
-  const playing = $derived.by(() => {
-    const { match } = app.stateOf(LOCAL);
-    return match !== null && !match.savedReplay && !["ended", "podium"].includes(match.phase);
-  });
   /** Those to install from a file first, which the dialog would prevent. */
   let postponed = $state.raw<string[]>([]);
   const waiting = $derived(
@@ -46,7 +42,7 @@
 
   $effect(() => {
     if (!key) ready = false;
-    if (key && !playing && !app.inDialog && waiting[0]) void look(waiting[0]);
+    if (key && !app.isPlaying && !app.inDialog && waiting[0]) void look(waiting[0]);
   });
 
   async function accept({ pc, plugin }: (typeof waiting)[number]) {
@@ -65,7 +61,7 @@
       : (postponed = [...postponed, plugin]);
 </script>
 
-{#if waiting[0] && ready && !playing}
+{#if waiting[0] && ready && !app.isPlaying}
   {const { pc, plugin } = $derived(waiting[0])}
   {const first = $derived(plan?.install[0])}
   {const name = $derived(first?.details.name ?? installed?.details.name ?? plugin)}

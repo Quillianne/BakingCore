@@ -6,7 +6,9 @@ use bakingcore::model::{GameEvent, GameState, SourceId, SourceInfo};
 use bakingcore_api::manifest::{Manifest, PageKind, Use};
 use bakingcore_api::names::Name;
 use bakingcore_api::text::Text;
-use bakingcore_host::{Block, Host, Offer, Plan, PluginInfo, SceneLink, Status, index::Release};
+use bakingcore_host::{
+    Account, Accounts, Block, Host, Offer, Plan, PluginInfo, SceneLink, Status, index::Release,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -41,6 +43,7 @@ pub struct Overview {
     pub scenarios: Vec<String>,
     pub plugins: Vec<PluginView>,
     pub catalog: CatalogView,
+    pub accounts: AccountsView,
     pub journal: Vec<Entry>,
     pub update: UpdateView,
 }
@@ -72,6 +75,7 @@ pub enum News {
     Event(EventView),
     Plugins(Vec<PluginView>),
     Catalog(CatalogView),
+    Accounts(AccountsView),
     Sources(Vec<SourceInfo>),
     Pcs(Option<Pcs>),
     /// PCs found on the network during a search.
@@ -125,6 +129,59 @@ pub struct OfferView {
     pub details: PluginDetails,
     /// Where its source code is.
     pub repository: String,
+}
+
+/// The game accounts that the user plays with.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AccountsView {
+    pub mine: Vec<AccountView>,
+    /// The user said that these are of someone else.
+    pub removed: Vec<AccountView>,
+    /// What plugins ask the user to confirm.
+    pub proposed: Vec<AccountProposalView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AccountView {
+    /// `Platform|Uid`, as the game writes it.
+    pub id: String,
+    /// Absent until it is known.
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AccountProposalView {
+    pub plugin: String,
+    pub account: AccountView,
+}
+
+impl From<Account> for AccountView {
+    fn from(Account { id, name }: Account) -> Self {
+        Self { id, name }
+    }
+}
+
+impl From<Accounts> for AccountsView {
+    fn from(accounts: Accounts) -> Self {
+        let views = |list: Vec<Account>| list.into_iter().map(AccountView::from).collect();
+        let proposed = accounts.proposed.into_iter();
+        Self {
+            mine: views(accounts.mine),
+            removed: views(accounts.removed),
+            proposed: proposed
+                .map(|proposal| AccountProposalView {
+                    plugin: proposal.plugin.to_string(),
+                    account: proposal.account.into(),
+                })
+                .collect(),
+        }
+    }
 }
 
 /// What installing or updating a plugin will do.

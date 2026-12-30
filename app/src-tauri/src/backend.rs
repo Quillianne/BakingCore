@@ -24,7 +24,7 @@ use crate::{
     problem::{Code, Problem},
     settings::Settings,
     update::UpdateView,
-    view::{CatalogView, GameView, Overview, PanelId, PluginView, Simulation},
+    view::{AccountsView, CatalogView, GameView, Overview, PanelId, PluginView, Simulation},
 };
 
 pub struct Backend {
@@ -180,6 +180,7 @@ impl Backend {
             scenarios: BUILT_IN.map(String::from).into(),
             plugins: self.plugins().await,
             catalog: self.catalog().await,
+            accounts: self.accounts().await,
             journal: self.journal.after(0),
             update: self.update.borrow().clone(),
         }
@@ -236,6 +237,14 @@ impl Backend {
             Ok(host) => host.into(),
             Err(_) => CatalogView::default(),
         }
+    }
+
+    pub async fn accounts(&self) -> AccountsView {
+        let accounts = self.host(async |host| host.accounts()).await;
+        accounts.map(AccountsView::from).unwrap_or_else(|problem| {
+            tracing::error!(detail = problem.detail, "the accounts cannot be read");
+            AccountsView::default()
+        })
     }
 
     pub async fn refresh_catalog(&self) -> Result<(), Problem> {

@@ -21,7 +21,8 @@ use bakingcore_api::{
 };
 use bakingcore_catalog::archive::Archive;
 use bakingcore_host::{
-    Block, Host, HostError, HostOptions, KeyStore, PackageFile, SceneLink, ShortcutId, Status,
+    Account, Block, Host, HostError, HostOptions, KeyStore, PackageFile, SceneLink, ShortcutId,
+    Status,
 };
 use bakingcore_simulator::{Options, Program, Scenario, Simulator};
 use futures_util::{SinkExt, StreamExt};
@@ -614,6 +615,131 @@ await baking.ready();
         }
     };
     timeout(PATIENCE, after).await.unwrap();
+}
+
+/// Reads and changes the accounts of the user.
+async fn install_accounts(bench: &Bench) -> Name {
+    let script = r#"
+import { connect } from "@bakingcore/sdk";
+const baking = await connect();
+await baking.call("baking.accounts@1/add", { id: "Epic|ab12|0" });
+await baking.call("baking.accounts@1/add", { id: "Steam|1001" });
+await baking.ready();
+"#;
+    let manifest = json!({
+        "web": "web",
+        "pages": {
+            "panel": { "kind": "panel", "title": "Panel", "file": "page.html" },
+            "scene": { "kind": "scene", "title": "Scene", "file": "page.html" },
+        },
+        "uses": { "baking.accounts": { "version": "1.0", "optional": true } },
+    });
+    let folder = bench.plugin("test.accounts", manifest, script);
+    fs::create_dir_all(folder.join("web")).unwrap();
+    fs::write(folder.join("web/page.html"), "").unwrap();
+    let plugin = bench.host.install(&folder).await.unwrap();
+    bench.running(&plugin).await;
+    plugin
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plugins_share_the_accounts_of_the_user() {
+    let bench = Bench::new().await;
+    let plugin = install_accounts(&bench).await;
+    let account = |id: &str, name: Option<&str>| Account {
+        id: id.into(),
+        name: name.map(Into::into),
+    };
+    let ids = |accounts: &[Account]| accounts.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
+    // The player of the simulator is nobody.
+    let epic = "Epic|ab12";
+    assert_eq!(bench.host.accounts().unwrap().mine, [account(epic, None)]);
+
+    let mut panel = Page::open(&bench.host.panel_url(&plugin, "panel").unwrap()).await;
+    let list = json!({ "item": "baking.accounts@1/list" });
+    panel.request("data.subscribe", list.clone()).await.unwrap();
+    panel
+        .until("data.changed", |p| p["value"]["mine"][0]["id"] == epic)
+        .await;
+
+    // A page proposes, and only the user decides.
+    let console = json!({ "id": "PS4|987654321", "name": "Brioche" });
+    let added = panel.call("baking.accounts@1/add", console.clone()).await;
+    assert_eq!(added.unwrap_err().code, code::FORBIDDEN);
+    let propose = "baking.accounts@1/propose";
+    panel.call(propose, console.clone()).await.unwrap();
+    let accounts = bench.host.accounts().unwrap();
+    assert_eq!(ids(&accounts.mine), [epic]);
+    let proposed = account("PS4|987654321", Some("Brioche"));
+    assert_eq!(accounts.proposed[0].account, proposed);
+    bench.host.answer_account(&plugin, false).unwrap();
+    let accounts = bench.host.accounts().unwrap();
+    assert!(accounts.proposed.is_empty() && accounts.removed.is_empty());
+    panel.call(propose, console.clone()).await.unwrap();
+    bench.host.answer_account(&plugin, true).unwrap();
+    panel
+        .until("data.changed", |p| p["value"]["mine"][1] == console)
+        .await;
+    panel.call(propose, console).await.unwrap();
+    assert!(bench.host.accounts().unwrap().proposed.is_empty());
+    let bot = json!({ "id": "Unknown|0|0", "name": "Bot" });
+    let refused = panel.call(propose, bot).await;
+    assert_eq!(refused.unwrap_err().code, code::INVALID_PARAMS);
+
+    let mut scene = Page::open(&bench.host.scene_url(&plugin, "scene", None).unwrap()).await;
+    let hidden = scene.request("data.subscribe", list).await;
+    assert_eq!(hidden.unwrap_err().code, code::FORBIDDEN);
+
+    // What the user removed does not come back when the plugin starts again.
+    bench.host.decide_account(epic, false).unwrap();
+    bench.host.stop().await;
+    let host = start(&bench.core, bench.folder.path()).await;
+    let mut changes = host.changes();
+    while host.status(&plugin) != Some(Status::Running) {
+        changes.changed().await.unwrap();
+    }
+    let accounts = host.accounts().unwrap();
+    assert_eq!(ids(&accounts.mine), ["PS4|987654321"]);
+    assert_eq!(ids(&accounts.removed), [epic]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn learns_who_plays_on_this_pc() {
+    let folder = tempfile::tempdir().unwrap();
+    let core = Core::new();
+    let options = HostOptions {
+        port: 0,
+        catalog: None,
+        simulated_accounts: true,
+        ..HostOptions::new(folder.path())
+    };
+    let host = Host::start(core.clone(), options).await.unwrap();
+    let options = Options {
+        tcp_port: 0,
+        websocket_port: 0,
+        speed: 20.0,
+        wait_for_client: true,
+        ..Options::default()
+    };
+    let scenario = Scenario::built_in("player").unwrap();
+    let simulator = Simulator::start(Program::Scenario(scenario), options)
+        .await
+        .unwrap();
+    let address = GameAddress {
+        websocket_port: Some(simulator.websocket_port()),
+        ..GameAddress::default()
+    };
+    let mut changes = host.changes();
+    core.follow(SourceId::local(), address).unwrap();
+    let learnt = async {
+        while host.accounts().unwrap().mine.is_empty() {
+            changes.changed().await.unwrap();
+        }
+    };
+    timeout(PATIENCE, learnt).await.unwrap();
+    let mine = host.accounts().unwrap().mine;
+    assert_eq!(mine.len(), 1);
+    assert!(mine[0].id.starts_with("Steam|10") && mine[0].name.is_some());
 }
 
 #[tokio::test(flavor = "multi_thread")]

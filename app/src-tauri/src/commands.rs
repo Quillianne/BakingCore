@@ -91,6 +91,8 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         plan_plugin,
         install_plugin,
         refresh_catalog,
+        answer_account,
+        decide_account,
         open_source,
         panel_url,
         scene_url,
@@ -321,6 +323,22 @@ async fn install_plugin(
 #[tauri::command]
 async fn refresh_catalog(backend: Shared<'_>) -> Result<(), Problem> {
     backend.refresh_catalog().await
+}
+
+/// Answers a plugin that asked whether an account is the user's.
+#[tauri::command]
+async fn answer_account(backend: Shared<'_>, plugin: Name, yes: bool) -> Result<(), Problem> {
+    backend
+        .host(async |host| host.answer_account(&plugin, yes))
+        .await
+}
+
+/// Says that a known account is of someone else, or is the user's after all.
+#[tauri::command]
+async fn decide_account(backend: Shared<'_>, id: String, mine: bool) -> Result<(), Problem> {
+    backend
+        .host(async |host| host.decide_account(&id, mine))
+        .await
 }
 
 /// Opens the source code of a plugin of the catalogue in the browser.

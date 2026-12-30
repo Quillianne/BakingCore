@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Accounts from "../components/Accounts.svelte";
   import AppUpdate from "../components/AppUpdate.svelte";
   import Switch from "../components/Switch.svelte";
   import { api } from "../lib/api";
@@ -95,6 +96,8 @@
     </button>
   </div>
 </section>
+
+<Accounts />
 
 <section class="card stack">
   <h2>{t.about}</h2>

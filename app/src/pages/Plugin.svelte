@@ -9,7 +9,7 @@
   import PluginTrouble from "../components/PluginTrouble.svelte";
   import SceneRow from "../components/SceneRow.svelte";
   import { api } from "../lib/api";
-  import { app, isActive, scenesOf } from "../lib/app.svelte";
+  import { ACCOUNTS, app, isActive, scenesOf } from "../lib/app.svelte";
   import type { PluginView } from "../lib/types";
 
   let { plugin }: { plugin: PluginView } = $props();
@@ -18,6 +18,8 @@
   const t = $derived(app.t.plugins);
   const details = $derived(plugin.details);
   const id = $derived(details.id);
+  /** The accounts come from the app itself, and are told with what the plugin accesses. */
+  const needs = $derived(details.uses.filter(({ contract }) => contract !== ACCOUNTS));
   const panels = $derived(details.pages.filter((page) => page.kind === "panel"));
   const scenes = $derived(scenesOf(plugin));
 
@@ -100,10 +102,10 @@
     <dd>{plugin.reviewed ? t.reviewed : t.notReviewed}</dd>
     <dt>{t.id}</dt>
     <dd>{id}</dd>
-    {#if details.uses.length > 0}
+    {#if needs.length > 0}
       <dt>{t.needs}</dt>
       <dd>
-        {#each details.uses as used (used.contract)}
+        {#each needs as used (used.contract)}
           <div>
             {used.contract}
             {used.version}

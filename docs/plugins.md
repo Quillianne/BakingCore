@@ -330,6 +330,46 @@ always dark there: follow `prefers-color-scheme`.
 - Links with `target="_blank"` open in the browser, which the user then sees instead
   of the game.
 
+## The accounts of the user
+
+BakingCore keeps the accounts that the user plays with, on this PC or on a
+console, so that no plugin has to ask who they are. Say that you read them:
+
+```json
+"uses": { "baking.accounts": { "version": "1.0", "optional": true } }
+```
+
+The user sees it before they install the plugin, whatever `access` says. An older
+BakingCore has no accounts: with `optional`, the plugin still runs there and
+receives nothing.
+
+```js
+baking.watch("baking.accounts@1/list", ({ mine, removed }) => {
+  // mine: [{ id: "Steam|76561198000000000", name: "Quillianne" }]
+});
+```
+
+The `id` is the `account` of a player of the game without its last part, which
+tells the players of one console apart. `name` is `null` until it is known, and
+can change. `removed` holds those that the user said are of someone else.
+
+BakingCore adds the account that plays on this PC by itself. A plugin has two ways
+to add another:
+
+- `await baking.call("baking.accounts@1/add", { id, name })` when it is certain,
+  such as after the user signed in to it. Only the process can call it. An account
+  that the user removed stays so.
+- `await baking.call("baking.accounts@1/propose", { id, name })` when it is only
+  likely, or when the user said “That’s me” in a page. BakingCore asks them in its
+  own window, never during a match. The call ends before the answer: `list` then
+  changes if they say yes.
+
+These are the accounts of the user of this PC. A plugin that follows the game of
+another PC finds who plays there in the match. Scenes cannot read them.
+
+`baking dev` keeps its own accounts, apart from those of the app. It says yes to every
+proposal, and is the only one to keep the players of the simulator.
+
 ## Keyboard shortcuts
 
 A shortcut works whichever window is in front, so also during a match:

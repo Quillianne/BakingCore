@@ -28,6 +28,7 @@ use tokio::{
 };
 
 use crate::{
+    accounts::{Account, Accounts},
     catalog::{Catalog, CatalogError, CatalogSource},
     links::SceneLink,
     package::{Package, PackageError, PackageFile},
@@ -59,6 +60,8 @@ pub struct HostOptions {
     pub catalog: Option<CatalogSource>,
     /// What locks the secrets of plugins.
     pub key_store: KeyStore,
+    /// Takes the player of the simulator for the user, to try plugins.
+    pub simulated_accounts: bool,
 }
 
 impl HostOptions {
@@ -69,6 +72,7 @@ impl HostOptions {
             node: "node".into(),
             catalog: Some(CatalogSource::official()),
             key_store: KeyStore::System,
+            simulated_accounts: false,
         }
     }
 }
@@ -162,6 +166,8 @@ pub struct Host {
     refresher: JoinHandle<()>,
     /// Answers the plugins of other PCs.
     answerer: JoinHandle<()>,
+    /// Finds the accounts of the user.
+    learner: JoinHandle<()>,
 }
 
 impl Host {
@@ -177,7 +183,7 @@ impl Host {
             .map_err(port_error)?;
         let port = listener.local_addr().map_err(port_error)?.port();
 
-        let shared = Arc::new(Shared::new(
+        let mut shared = Shared::new(
             core,
             registry,
             Catalog::open(options.catalog, &options.data_folder)?,
@@ -185,23 +191,28 @@ impl Host {
             options.data_folder,
             options.node,
             port,
-        ));
+        );
+        shared.simulated_accounts = options.simulated_accounts;
+        let shared = Arc::new(shared);
         let router = server::router(Arc::clone(&shared));
         let server = tokio::spawn(async move {
             if let Err(error) = axum::serve(listener, router).await {
                 tracing::error!(%error, "the local server stopped");
             }
         });
+        shared.publish_accounts()?;
         load_installed(&shared)?;
         apply(&shared).await;
         let refresher = tokio::spawn(refresh_regularly(Arc::clone(&shared)));
         let calls = shared.core.serve_plugins();
         let answerer = tokio::spawn(Arc::clone(&shared).answer_pcs(calls));
+        let learner = tokio::spawn(Arc::clone(&shared).learn_accounts());
         Ok(Self {
             shared,
             server,
             refresher,
             answerer,
+            learner,
         })
     }
 
@@ -272,13 +283,32 @@ impl Host {
             .collect()
     }
 
+    /// The accounts that the user plays with, and those that plugins propose.
+    pub fn accounts(&self) -> Result<Accounts, HostError> {
+        Ok(self.shared.accounts()?)
+    }
+
+    /// Answers the account that a plugin proposed.
+    pub fn answer_account(&self, plugin: &Name, yes: bool) -> Result<(), HostError> {
+        Ok(self.shared.answer_account(plugin, yes)?)
+    }
+
+    /// Says that a known account is of someone else, or is the user's after all.
+    pub fn decide_account(&self, id: &str, mine: bool) -> Result<(), HostError> {
+        let account = Account {
+            id: id.into(),
+            name: None,
+        };
+        Ok(self.shared.decide_account(&account, mine)?)
+    }
+
     /// The panels that plugins want to show, by their plugin and their name.
     pub fn openings(&self) -> broadcast::Receiver<(Name, String)> {
         self.shared.openings.subscribe()
     }
 
-    /// Wakes up each time [`plugins`](Self::plugins) or
-    /// [`suggested_pcs`](Self::suggested_pcs) has something new to say.
+    /// Wakes up each time [`plugins`](Self::plugins), [`accounts`](Self::accounts)
+    /// or [`suggested_pcs`](Self::suggested_pcs) has something new to say.
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.shared.changes.subscribe()
     }
@@ -490,6 +520,7 @@ impl Host {
             state.plugins.remove(plugin);
             state.order.retain(|other| other != plugin);
             state.forget_tokens(plugin);
+            state.proposed_accounts.remove(plugin);
         }
         self.apply().await;
         self.shared
@@ -594,6 +625,7 @@ impl Host {
         // Or it could start a plugin again.
         self.refresher.abort();
         self.answerer.abort();
+        self.learner.abort();
         let _operation = self.shared.operation.lock().await;
         let supervisors: Vec<_> = {
             let mut state = self.shared.lock();
@@ -710,6 +742,7 @@ impl Drop for Host {
     fn drop(&mut self) {
         self.refresher.abort();
         self.answerer.abort();
+        self.learner.abort();
         self.server.abort();
         // Supervisors hold what is shared, so they have to go first.
         for plugin in self.shared.lock().plugins.values_mut() {

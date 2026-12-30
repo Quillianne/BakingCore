@@ -411,6 +411,29 @@ export const fr: Texts = {
     report: "Signaler un problème",
     licence: "Logiciel libre, sous licence GPL-3.0.",
   },
+  accounts: {
+    title: "Mes comptes",
+    intro:
+      "Les comptes avec lesquels tu joues, sur ce PC ou sur console. Pour les plugins, les matchs de tous ces comptes sont les tiens, même si tu changes de pseudo.",
+    empty: "Aucun compte pour l’instant. Le tien s’ajoute dès que tu joues un match sur ce PC.",
+    howTo: "Pour ajouter un compte de console, ouvre un de ses replays avec le plugin Replays, clique sur ton nom, puis sur « C’est moi ».",
+    unnamed: (end) => `Compte qui finit par ${end}`,
+    remove: "Ce n’est pas moi",
+    removeLabel: (name) => `${name} n’est pas moi`,
+    removed: "Retirés",
+    removedText: "Ils ne reviennent pas tout seuls.",
+    restore: "C’est moi",
+    restoreLabel: (name) => `${name}, c’est moi`,
+    access: "Tes comptes de jeu",
+    accessWhy: "Pour savoir quel joueur tu es.",
+    proposal: {
+      title: (name) => `${name}, c’est toi ?`,
+      text: (plugin, platform) =>
+        `${plugin} propose d’ajouter ce compte ${platform} aux tiens. Ses matchs compteront alors comme les tiens.`,
+      confirm: "Oui, c’est moi",
+      refuse: "Non",
+    },
+  },
   update: {
     ready: "Mise à jour disponible",
     available: (version) => `La version ${version} est disponible`,

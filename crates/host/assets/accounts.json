@@ -1,0 +1,58 @@
+{
+  "name": "baking.accounts",
+  "version": "1.0",
+  "description": "The accounts that the user plays with, kept by BakingCore.",
+  "data": {
+    "list": {
+      "description": "Which players are the user.",
+      "type": "object",
+      "required": ["mine", "removed"],
+      "properties": {
+        "mine": { "description": "The first known come first.", "type": "array", "items": { "$ref": "#/$defs/account" } },
+        "removed": {
+          "description": "The user said that these are of someone else.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/account" }
+        }
+      },
+      "$defs": {
+        "account": {
+          "type": "object",
+          "required": ["id", "name"],
+          "properties": {
+            "id": { "description": "As the game writes it, without the last part: `Steam|76561198000000000`.", "type": "string" },
+            "name": { "description": "The last one known, which can change. Null until it is known.", "type": ["string", "null"] }
+          }
+        }
+      }
+    }
+  },
+  "functions": {
+    "add": {
+      "description": "Adds an account that is certainly the user's, such as one they have just signed in to, or gives its name. An account that they removed stays so. Only for the process of a plugin.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": {
+          "id": { "description": "`Platform|Uid`. A third part is ignored if it is zero.", "type": "string" },
+          "name": { "type": ["string", "null"], "maxLength": 128 }
+        }
+      },
+      "output": { "type": "null" }
+    },
+    "propose": {
+      "description": "Asks the user whether an account is theirs, in the window of BakingCore. Ends before they answer: `list` then changes if they say yes.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 128 }
+        }
+      },
+      "output": { "type": "null" }
+    }
+  }
+}

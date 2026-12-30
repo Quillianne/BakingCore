@@ -3,6 +3,8 @@ import { api, onNews, toProblem } from "./api";
 import { en, type Texts } from "./i18n/en";
 import { fr } from "./i18n/fr";
 import type {
+  AccountsView,
+  AccountView,
   CatalogView,
   Entry,
   InGame,
@@ -65,9 +67,21 @@ interface Notice {
 
 /** The name of the game of this PC in the core. */
 export const LOCAL = "local";
+/** The contract of the app that gives plugins the accounts of the user. */
+export const ACCOUNTS = "baking.accounts";
 const NO_GAME: GameState = { connection: "searching", match: null };
 /** How many there are in `app.css`. */
 const PC_COLORS = 6;
+/** As the game and its replays write them. */
+const PLATFORMS: Record<string, string> = {
+  epic: "Epic Games",
+  steam: "Steam",
+  ps4: "PlayStation",
+  dingo: "Xbox",
+  xboxone: "Xbox",
+  switch: "Nintendo Switch",
+  nnx: "Nintendo Switch",
+};
 const KEPT_EVENTS = 40;
 const KEPT_ENTRIES = 1000;
 const NOTICE_TIME = 5000;
@@ -110,6 +124,7 @@ class App {
   scenarios = $state<string[]>([]);
   plugins = $state.raw<PluginView[]>([]);
   catalog = $state.raw<CatalogView>({ open: false, offers: null });
+  accounts = $state.raw<AccountsView>({ mine: [], removed: [], proposed: [] });
   journal = $state.raw<Entry[]>([]);
   update = $state.raw<UpdateView>({ type: "unsupported" });
   installations = $state.raw<Installation[] | null>(null);
@@ -223,6 +238,23 @@ class App {
     }
   }
 
+  /** The player of this PC is in a match, so nothing should cover the app. */
+  readonly isPlaying = $derived.by(() => {
+    const { match } = this.stateOf(LOCAL);
+    return match !== null && !match.savedReplay && !["ended", "podium"].includes(match.phase);
+  });
+
+  /** What to call an account whose name may not be known yet. */
+  accountName({ id, name }: AccountView): string {
+    return name ?? this.t.accounts.unnamed(id.split("|")[1]?.slice(-4) ?? "");
+  }
+
+  /** Where an account comes from. */
+  platformName({ id }: AccountView): string {
+    const platform = id.split("|")[0] ?? "";
+    return PLATFORMS[platform.toLowerCase()] ?? platform;
+  }
+
   /** The name of a team, in the user's language unless its players chose one. */
   teamName(number: number): string {
     const name = this.game.match?.teams.find((team) => team.number === number)?.name;
@@ -332,6 +364,7 @@ class App {
     this.scenarios = overview.scenarios;
     this.plugins = overview.plugins;
     this.catalog = overview.catalog;
+    this.accounts = overview.accounts;
     this.journal = overview.journal;
     this.update = overview.update;
   }
@@ -352,6 +385,9 @@ class App {
         break;
       case "catalog":
         this.catalog = news.data;
+        break;
+      case "accounts":
+        this.accounts = news.data;
         break;
       case "sources":
         this.#sources = news.data;
