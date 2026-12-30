@@ -110,6 +110,7 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
     loop {
         show_pages(&host, &mut shown_pages);
         show_statuses(&host, &mut shown);
+        accept_accounts(&host)?;
         tokio::select! {
             _ = news.changed() => {}
             Some(mut paths) = changes.recv() => {
@@ -135,6 +136,16 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
             }
         }
     }
+}
+
+/// Only the app can ask the user, so every account is accepted here.
+fn accept_accounts(host: &Host) -> anyhow::Result<()> {
+    for proposal in host.accounts()?.proposed {
+        host.answer_account(&proposal.plugin, true)?;
+        let (plugin, id) = (proposal.plugin, proposal.account.id);
+        println!("{plugin} proposed the account {id}, which is now one of the user");
+    }
+    Ok(())
 }
 
 /// Only the app listens to the keyboard, so shortcuts are typed here.

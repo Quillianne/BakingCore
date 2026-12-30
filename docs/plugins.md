@@ -367,7 +367,8 @@ to add another:
 These are the accounts of the user of this PC. A plugin that follows the game of
 another PC finds who plays there in the match. Scenes cannot read them.
 
-The accounts of the simulator are only kept by `baking dev`.
+`baking dev` keeps its own accounts, apart from those of the app. It says yes to every
+proposal, and is the only one to keep the players of the simulator.
 
 ## Keyboard shortcuts
 
