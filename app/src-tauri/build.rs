@@ -16,6 +16,8 @@ const COMMANDS: &[&str] = &[
     "plan_plugin",
     "install_plugin",
     "refresh_catalog",
+    "answer_account",
+    "decide_account",
     "open_source",
     "panel_url",
     "scene_url",
