@@ -26,6 +26,9 @@ const REOPENING: Duration = Duration::from_secs(10);
 const LONGEST_GOAL_REPLAY: Duration = Duration::from_secs(20);
 /// Seconds that go by on the clock before a replay is known to be a saved one.
 const CLOCK_CHANGES: u32 = 2;
+/// The game sends the hit again and again while the ball touches the crossbar.
+/// This long without one means that the ball has left it.
+const CROSSBAR_LEFT: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Default)]
 pub struct Tracker {
@@ -44,6 +47,8 @@ pub struct Tracker {
     /// The match that just ended: its identifier, and when it was left.
     closed: Option<(Option<String>, u64)>,
     lost_at: Option<u64>,
+    /// When the game last said that the ball touches the crossbar.
+    crossbar_at: Option<u64>,
     events: Vec<GameEvent>,
 }
 
@@ -259,7 +264,7 @@ impl Tracker {
                 }
             }
             Message::CrossbarHit(data) => {
-                if self.enter(&data.match_guid, Ongoing, at) {
+                if self.enter(&data.match_guid, Ongoing, at) && self.reaches_crossbar(at) {
                     let hit = EventKind::CrossbarHit {
                         ball_speed: data.ball_speed,
                         impact_force: data.impact_force,
@@ -604,6 +609,12 @@ impl Tracker {
             }
             self.emit(at, EventKind::GoalScored(goal));
         }
+    }
+
+    /// Whether this hit is the first of a contact between the ball and the crossbar.
+    fn reaches_crossbar(&mut self, at: u64) -> bool {
+        let last = self.crossbar_at.replace(at);
+        last.is_none_or(|last| at.saturating_sub(last) >= CROSSBAR_LEFT.as_millis() as u64)
     }
 
     fn set_paused(&mut self, guid: &Option<String>, paused: bool, at: u64) {
