@@ -45,8 +45,11 @@
   async function remove() {
     const { page, variant } = scene;
     if (variant === null) return true;
+    const wasInGame = inGame;
     return await app.attempt(async () => {
       await api.removeScene(id, page, variant);
+      // Nothing is left to show there.
+      if (wasInGame) await app.showInGame(null);
       app.say(t.removed);
     });
   }
