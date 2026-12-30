@@ -72,10 +72,10 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
     let host = Host::start(
         core,
         HostOptions {
-            data_folder: data,
             port: arguments.port,
             node: arguments.node,
             catalog: None,
+            ..HostOptions::new(data)
         },
     )
     .await?;

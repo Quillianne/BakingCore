@@ -8,6 +8,7 @@ mod pages;
 mod plan;
 mod process;
 mod resolve;
+mod secrets;
 mod server;
 mod session;
 mod shared;
@@ -23,6 +24,7 @@ pub use plan::{Plan, PlanError, Step};
 #[cfg(target_os = "linux")]
 pub use process::leave_app_image;
 pub use resolve::Block;
+pub use secrets::KeyStore;
 pub use shared::Status;
 pub use shortcuts::ShortcutId;
 pub use store::StoreError;

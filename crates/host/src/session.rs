@@ -18,8 +18,9 @@ use bakingcore_api::rpc::{
     Caller, DataChanged, DataPublish, DataSubscribe, ExtensionsChanged, ExtensionsSubscribe,
     FunctionCall, FunctionInvoke, GameHappened, GameLost, GameRaw, GameSend, GameStateChanged,
     GameSubscribe, Hello, Log, LogLevel, PROTOCOL, Packet, PageAddress, PageOpen, PageVariants,
-    PcsPropose, PcsSuggest, Role, RpcError, ShortcutPressed, ShortcutsChanged, SourcesChanged,
-    StorageKey, StorageKeys, StorageSet, Subscribed, Welcome, code, params,
+    PcsPropose, PcsSuggest, Role, RpcError, SecretKey, SecretSet, ShortcutPressed,
+    ShortcutsChanged, SourcesChanged, StorageKey, StorageKeys, StorageSet, Subscribed, Welcome,
+    code, params,
 };
 use bakingcore_api::{
     manifest::PageKind,
@@ -39,6 +40,7 @@ use tokio::{
 
 use crate::{
     package::{LoadedContract, mismatch},
+    secrets::SecretError,
     shared::{Identity, Opened, Shared, Status},
     store::StoreError,
 };
@@ -417,6 +419,13 @@ impl Client {
                 }
                 self.storage(method, input).await
             }
+            // Not for pages: what they show may end up on a stream.
+            "secrets.get" | "secrets.set" | "secrets.delete" => {
+                if role != Role::Logic {
+                    return refuse();
+                }
+                self.secrets(method, input).await
+            }
             "pages.setVariants" => {
                 if role != Role::Logic {
                     return refuse();
@@ -725,15 +734,6 @@ impl Client {
     }
 
     async fn storage(&self, method: &str, input: Value) -> Result<Value, RpcError> {
-        let check = |key: &str| {
-            let valid = !key.is_empty() && key.len() <= LONGEST_KEY;
-            valid.then_some(()).ok_or_else(|| {
-                RpcError::new(
-                    code::INVALID_PARAMS,
-                    format!("a key has between 1 and {LONGEST_KEY} bytes"),
-                )
-            })
-        };
         let shared = Arc::clone(&self.shared);
         let plugin = self.session.identity.plugin.clone();
         let work: Box<dyn FnOnce() -> Result<Value, StoreError> + Send> = match method {
@@ -759,8 +759,66 @@ impl Client {
                 }
             }
         };
-        on_disk(|| work().map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))).await
+        on_disk(|| work().map_err(broken)).await
     }
+
+    async fn secrets(&self, method: &str, input: Value) -> Result<Value, RpcError> {
+        // The system may have to ask the user, or may keep nothing.
+        let unavailable = |error: SecretError| RpcError::new(code::UNAVAILABLE, error.to_string());
+        let shared = Arc::clone(&self.shared);
+        let plugin = self.session.identity.plugin.clone();
+        if method == "secrets.set" {
+            let SecretSet { key, value } = params(input)?;
+            check(&key)?;
+            return on_disk(move || {
+                let locked = shared
+                    .secrets
+                    .lock(&plugin, &key, &value)
+                    .map_err(unavailable)?;
+                shared
+                    .storage
+                    .set_secret(&plugin, &key, &locked)
+                    .map_err(broken)?;
+                Ok(Value::Null)
+            })
+            .await;
+        }
+        let SecretKey { key } = params(input)?;
+        check(&key)?;
+        let is_get = method == "secrets.get";
+        on_disk(move || {
+            if !is_get {
+                return Ok(shared
+                    .storage
+                    .delete_secret(&plugin, &key)
+                    .map_err(broken)?
+                    .into());
+            }
+            let Some(locked) = shared.storage.secret(&plugin, &key).map_err(broken)? else {
+                return Ok(Value::Null);
+            };
+            Ok(shared
+                .secrets
+                .unlock(&plugin, &key, &locked)
+                .map_err(unavailable)?
+                .into())
+        })
+        .await
+    }
+}
+
+fn check(key: &str) -> Result<(), RpcError> {
+    let valid = !key.is_empty() && key.len() <= LONGEST_KEY;
+    valid.then_some(()).ok_or_else(|| {
+        RpcError::new(
+            code::INVALID_PARAMS,
+            format!("a key has between 1 and {LONGEST_KEY} bytes"),
+        )
+    })
+}
+
+fn broken(error: StoreError) -> RpcError {
+    RpcError::new(code::INTERNAL, error.to_string())
 }
 
 /// The disk may be slow, which must not hold up everyone else.
