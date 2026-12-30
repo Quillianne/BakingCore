@@ -107,16 +107,29 @@
   }
 
   .page {
-    max-width: 960px;
-    margin: 0 auto;
-    padding: 28px 32px 40px;
+    --gap: 20px;
+    min-height: 100%;
+    padding: 14px 0 32px;
   }
 
-  .problem {
-    border-color: var(--bad);
+  .page > :global(:where(:not(dialog))) {
+    margin-inline: var(--side-gap);
+  }
+
+  /* A page whose title is only read aloud starts with a field of colour. */
+  .page:has(> :global(.unseen:first-child)) {
+    padding-top: 0;
+  }
+
+  .page > :global(.band) {
+    margin-inline: 0;
   }
 
   .problem .button {
     margin-top: 12px;
+  }
+
+  .problem h2 {
+    color: var(--bad);
   }
 </style>

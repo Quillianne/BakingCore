@@ -11,6 +11,8 @@
     back: "m14 6-6 6 6 6",
     add: "M12 5v14M5 12h14",
     copy: "M9 9h11v11H9V9Zm-4 6H4V4h11v1",
+    renew: "M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5",
+    remove: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
     warning: "M12 4 2.5 20h19L12 4Zm0 6v5M12 17.4v.1",
     close: "m6 6 12 12M18 6 6 18",
     play: "M7 4.5v15l12-7.5-12-7.5Z",
@@ -26,9 +28,8 @@
   viewBox="0 0 24 24"
   fill="none"
   stroke="currentColor"
-  stroke-width="1.8"
-  stroke-linecap="round"
-  stroke-linejoin="round"
+  stroke-width="2"
+  stroke-linecap="square"
   aria-hidden="true"
 >
   <path d={paths[name]} />

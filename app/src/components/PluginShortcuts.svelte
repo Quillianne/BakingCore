@@ -40,7 +40,7 @@
 
 <style>
   p {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .shortcut {
@@ -62,6 +62,6 @@
   }
 
   .name span {
-    font-size: 13px;
+    font-size: 14px;
   }
 </style>

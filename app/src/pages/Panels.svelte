@@ -127,6 +127,6 @@
   }
 
   .missing {
-    padding: 28px 32px;
+    padding: 28px var(--side-gap);
   }
 </style>

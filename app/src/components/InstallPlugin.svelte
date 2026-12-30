@@ -55,7 +55,6 @@
     display: flex;
     gap: 10px;
     padding: 12px 14px;
-    border-radius: 8px;
     background: var(--warn-ground);
   }
 

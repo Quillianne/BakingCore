@@ -4,7 +4,7 @@
   let { title, text, children }: { title: string; text: string; children?: Snippet } = $props();
 </script>
 
-<div class="card">
+<div>
   <h2>{title}</h2>
   <p class="soft">{text}</p>
   {#if children}<div class="row">{@render children()}</div>{/if}

@@ -131,14 +131,12 @@
   img {
     max-width: 100%;
     max-height: 480px;
-    border-radius: 8px;
     vertical-align: middle;
   }
 
   code,
   pre {
-    border-radius: 4px;
-    background: var(--raised);
+    background: var(--surface);
     font: 13px/1.5 ui-monospace, Consolas, monospace;
   }
 
@@ -153,9 +151,8 @@
   }
 
   blockquote {
-    padding-left: 14px;
-    border-left: 3px solid var(--line);
-    color: var(--soft);
+    padding: 12px 16px;
+    background: var(--surface);
   }
 
   .table {
@@ -187,7 +184,7 @@
   }
 
   .link {
-    color: var(--accent);
+    color: var(--accent-text);
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;

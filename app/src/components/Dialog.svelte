@@ -69,15 +69,19 @@
   dialog {
     width: min(520px, calc(100vw - 48px));
     max-height: calc(100vh - 48px);
-    padding: 24px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: var(--surface);
+    --button: var(--surface);
+    padding: 28px;
+    border: 0;
+    background: var(--ground);
     color: inherit;
   }
 
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.6);
+    background: rgb(0 0 0 / 0.7);
+  }
+
+  h2 {
+    font-size: 30px;
   }
 
   .body {
