@@ -33,6 +33,14 @@ mkdirSync(dataFolder, { recursive: true });
 // Closing the window has to end the app.
 writeFileSync(join(dataFolder, "settings.json"), JSON.stringify({ keepRunning: false }));
 
+/** Gives the folder of a browser for Linux, which only asks for the page. */
+function browser() {
+  const folder = join(home, "browser");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "xdg-open"), '#!/bin/sh\nexec curl --silent "$1"\n', { mode: 0o755 });
+  return folder;
+}
+
 export async function openApp() {
   const [program, capabilities] = windows
     ? [
@@ -47,8 +55,7 @@ export async function openApp() {
       ...process.env,
       TAURI_AUTOMATION: "true",
       TAURI_WEBVIEW_AUTOMATION: "true",
-      // The browser of the tests only asks for the page.
-      ...(windows ? {} : { XDG_DATA_HOME: home, BROWSER: "curl" }),
+      ...(windows ? {} : { XDG_DATA_HOME: home, PATH: `${browser()}:${process.env.PATH}` }),
     },
   });
   const root = `http://127.0.0.1:${PORT}`;
