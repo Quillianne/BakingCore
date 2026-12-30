@@ -9,7 +9,7 @@ can use each other.
 [Write a plugin](docs/plugins.md) ·
 [Documentation](#documentation)
 
-<p><img src="docs/images/overlay-editor.webp" alt="Overlay Editor, with an overlay open: elements on the left, the overlay in the middle, and the themes of the scoreboard on the right." width="100%"></p>
+<p><img src="docs/images/overlay.webp" alt="An overlay: scoreboard, marks of the series, possession, boost of the players, player on camera and session numbers." width="100%"></p>
 
 > [!NOTE]
 > BakingCore is in beta. It follows the real game, but some features were only tried with
@@ -43,6 +43,13 @@ These are made by the project. You install only the ones you want, from the app.
 | [Cast](https://github.com/Quillianne/baking-plugin-cast) | Camera, pause, HUD and replay controls |
 | [Tournament](https://github.com/Quillianne/baking-plugin-tournament) | The score of a series between two teams |
 | [Stream Deck](https://github.com/Quillianne/baking-plugin-stream-deck) | The match and the other plugins on the keys of a Stream Deck, on Windows |
+
+### Overlay Editor
+
+Start from a ready-made overlay or an empty one, and move everything with the mouse. Match
+elements comes with several themes, shown here on the right.
+
+<p><img src="docs/images/overlay-editor.webp" alt="Overlay Editor, with an overlay open: elements on the left, the overlay in the middle, and the themes of the scoreboard on the right." width="100%"></p>
 
 ### Session
 
