@@ -445,7 +445,7 @@ dependencies = [
 
 [[package]]
 name = "baking"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "anyhow",
  "bakingcore",
@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "bakingcore"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "bakingcore-api",
  "bakingcore-protocol",
@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "bakingcore-api"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "semver",
  "serde",
@@ -494,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "bakingcore-app"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "bakingcore",
  "bakingcore-api",
@@ -524,7 +524,7 @@ dependencies = [
 
 [[package]]
 name = "bakingcore-catalog"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "bakingcore-api",
  "base64 0.22.1",
@@ -546,7 +546,7 @@ dependencies = [
 
 [[package]]
 name = "bakingcore-host"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "bakingcore-link"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "bakingcore",
  "bakingcore-api",
@@ -602,7 +602,7 @@ dependencies = [
 
 [[package]]
 name = "bakingcore-overlay"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "bakingcore-api",
  "gdkx11",
@@ -619,7 +619,7 @@ dependencies = [
 
 [[package]]
 name = "bakingcore-protocol"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "bakingcore-api",
  "serde",
@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "bakingcore-sdk"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "bakingcore",
  "bakingcore-api",
@@ -645,7 +645,7 @@ dependencies = [
 
 [[package]]
 name = "bakingcore-simulator"
-version = "0.2.0-beta.8"
+version = "0.2.0-beta.9"
 dependencies = [
  "bakingcore",
  "bakingcore-protocol",
