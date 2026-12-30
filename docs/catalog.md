@@ -22,6 +22,7 @@ The rules and the reviewed commits are in
 | `Host` | |
 | --- | --- |
 | `offers()` | What can be installed on this computer |
+| `readme(plugin)` | Its README and pictures, ready to show |
 | `plan(plugin)` | What installing or updating it takes: other plugins to install, update or turn on. Explains why if it is impossible |
 | `install_plan(plan)` | Does what the user agreed to, all or nothing |
 | `refresh_catalog()` | Reads the index now. It is also read at the start and every six hours |
@@ -31,11 +32,33 @@ The rules and the reviewed commits are in
 
 To try the app with a catalogue made on this computer, start it with the path of
 its index in `BAKING_CATALOG` and its public key in `BAKING_CATALOG_PUBLIC_KEY`.
+`BAKING_CATALOG_DOWNLOADS` can give the path of the numbers of downloads.
 Only development builds read these variables.
 
 A withdrawn version stops with the status `Block::Revoked`, even without a
 network, and even if an older index comes back. This concerns the plugins that
 come from the catalogue: it says nothing of a plugin installed from elsewhere.
+
+## The page of a plugin
+
+The app shows the README of a plugin and its pictures before it is installed. A
+stranger wrote them, so:
+
+- `baking` takes them from the reviewed commit, before the build. They are in a file next
+  to the package, whose digest is in the signed index.
+- The app never receives HTML. [`presentation.rs`](../crates/catalog/src/presentation.rs)
+  turns the Markdown into a few kinds of blocks, and `Readme.svelte` shows them as
+  text. Tags are left out.
+- Pictures are PNG, JPEG, WebP or GIF, which their content decides, with a limit to their
+  size. The app never asks another site for one.
+- Only `http` and `https` links work. The app shows the whole address before it
+  opens the browser.
+
+A version published before this has no page until `check` lists its plugin again:
+`build` then only takes the README, and the package does not change.
+
+`downloads`, in an `Offer`, comes from another file, which nothing signs: it is only
+shown. GitHub counts updates and the checks of the catalogue too.
 
 ## The index
 

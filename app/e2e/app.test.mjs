@@ -253,6 +253,46 @@ test("opens the links of plugins in the browser", async () => {
   }
 });
 
+test("shows a README without letting it do anything", async () => {
+  await app.click("nav button", "Plugins");
+  await app.click(".tabs button", "Catalogue");
+  await app.click("main article button", "En savoir plus");
+  await until(() => app.run(`return Boolean(document.querySelector(".readme"))`));
+
+  const page = await app.run(`
+    const readme = document.querySelector(".readme");
+    const [picture, ...others] = readme.querySelectorAll("img");
+    await picture.decode();
+    return {
+      title: document.querySelector("main h1").textContent,
+      downloads: document.querySelector("main header").textContent.includes("téléchargements"),
+      picture: picture.alt,
+      others: others.length,
+      code: readme.querySelector("code").textContent,
+      active: readme.querySelectorAll("script, iframe, a, [onclick], [onerror]").length,
+      links: [...readme.querySelectorAll(".link")].map((link) => link.textContent.trim()),
+      trapped: window.trapped ?? null,
+    }`);
+  assert.deepEqual(page, {
+    title: "Trap",
+    downloads: true,
+    picture: "one pixel",
+    others: 0,
+    code: "<script>shown</script>",
+    active: 0,
+    links: ["https://github.com"],
+    trapped: null,
+  });
+
+  // A link that lies about where it goes is found out before the browser opens.
+  await app.click(".readme .link");
+  await until(() => app.run(`return Boolean(document.querySelector("dialog .address"))`));
+  const address = await app.run(`return document.querySelector("dialog .address").textContent`);
+  assert.equal(address, "https://evil.example/login");
+  await app.click("dialog footer button");
+  await until(() => app.run(`return !document.querySelector("dialog")`));
+});
+
 test("the page of a plugin cannot reach the app", async () => {
   await app.click(".tools button", "Panneau de test");
   await until(() => app.run(`return Boolean(document.querySelector("iframe:not([hidden])"))`));

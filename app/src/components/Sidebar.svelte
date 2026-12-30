@@ -30,7 +30,7 @@
       );
       return view.name === "overlays" && panel !== undefined && isOnlyEditor(panel);
     }
-    const isPlugins = current.name === "plugin" || current.name === "catalog";
+    const isPlugins = ["plugin", "catalog", "offer"].includes(current.name);
     return current.name === view.name || (isPlugins && view.name === "plugins");
   }
 </script>

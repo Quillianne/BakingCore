@@ -12,7 +12,7 @@ use bakingcore_api::{
     manifest::{Contract, Manifest},
     names::InnerPath,
 };
-use bakingcore_catalog::{archive::Archive, compatibility::breaks};
+use bakingcore_catalog::{archive::Archive, compatibility::breaks, presentation::Presentation};
 use bakingcore_host::Package;
 use clap::Args;
 use serde_json::Value;
@@ -93,6 +93,7 @@ pub fn examine(folder: &Path, previous: Option<&Archive>) -> Report {
         }
     }
     presentation(folder, &package.manifest, &mut report);
+    report.notes.extend(Presentation::from_folder(folder).1);
     remote(&package, &mut report);
     match source_files(folder) {
         Some(files) => {
@@ -366,6 +367,7 @@ mod tests {
         fn new() -> Self {
             let source = Self(tempfile::tempdir().unwrap());
             source.write("LICENSE", b"MIT");
+            source.write("README.md", b"# A");
             source.manifest(json!({}));
             let folder = source.0.path().to_str().unwrap();
             let status = Command::new("git").args(["init", "-q", folder]).status();
