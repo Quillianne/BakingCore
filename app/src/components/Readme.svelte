@@ -106,7 +106,7 @@
     padding-left: 22px;
   }
 
-  .readme :global(li > :is(p, ul, ol)) {
+  .readme :global(li > :is(p, ul, ol, .table)) {
     margin-bottom: 4px;
   }
 
