@@ -24,6 +24,11 @@
   <Empty title={app.t.common.loading} text="" />
 {:else if found.length > 0 && off.length < found.length}
   <Empty title={t.waitingTitle} text={`${t.waitingText} ${t.restart}`} />
+  {#if off.length > 0}
+    <Empty title={t.otherTitle} text={t.otherText(off.map(({ folder }) => folder).join(", "))}>
+      <button class="button main" onclick={enable}>{t.enable}</button>
+    </Empty>
+  {/if}
 {:else if off.length > 0}
   <Empty title={reset ? t.resetTitle : t.offTitle} text={reset ? t.resetText : t.offText}>
     <button class="button main" onclick={enable}>{t.enable}</button>
