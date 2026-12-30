@@ -87,7 +87,9 @@
   {/if}
 </div>
 {#if severalLinks}
-  {#each scene.links as link (link.id)}<LinkRow {scene} {link} />{/each}
+  <div class="links">
+    {#each scene.links as link (link.id)}<LinkRow {scene} {link} />{/each}
+  </div>
 {/if}
 
 {#if open === "add"}
@@ -116,3 +118,12 @@
     <p>{t.renewText}</p>
   </Dialog>
 {/if}
+
+<style>
+  .links {
+    display: flex;
+    flex-basis: 100%;
+    flex-direction: column;
+    gap: 6px;
+  }
+</style>

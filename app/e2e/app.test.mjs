@@ -84,7 +84,7 @@ test("shows a scene above the screen during a simulated match", async () => {
 
   // The menu stays without a scene, as long as there is a match.
   await app.click("main button", "Masquer");
-  await until(() => app.run(`return !document.querySelector("main strong + p[role=status]")`));
+  await until(() => app.run(`return ![...document.querySelectorAll("main button")].some((button) => button.textContent === "Masquer")`));
   await until(isAt("shown", false));
   await app.click("nav button", "En direct");
   await app.click("main button", "Arrêter la simulation");
@@ -93,8 +93,10 @@ test("shows a scene above the screen during a simulated match", async () => {
 
 test("offers to make a scene rather than an empty one", async () => {
   await app.click("nav button", "Overlays");
-  await until(() => app.run(`return document.querySelectorAll(".scene").length === 2`));
-  const text = await app.run(`return document.querySelectorAll(".scene")[1].textContent`);
+  await until(() => app.run(`return document.querySelectorAll("aside .item").length === 2`));
+  await app.click("aside .item", "Made scene");
+  await until(() => app.run(`return !document.querySelector(".scene .picture")`));
+  const text = await app.run(`return document.querySelector(".scene").textContent`);
   assert.match(text, /Made scene/);
   assert.doesNotMatch(text, /Afficher sur le jeu|Copier/);
   await app.click(".scene button", "Créer un overlay");
@@ -130,6 +132,7 @@ test("opens the page that edits a scene", async () => {
 
   // The page was already open, without a scene.
   await app.click("nav button", "Overlays");
+  await app.click("aside .item", "Probe");
   await app.click(".scene button", "Modifier");
   await until(async () => (await edited()) === "scene");
   await app.enter("iframe:not([hidden])");
