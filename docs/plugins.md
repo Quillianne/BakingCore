@@ -297,8 +297,9 @@ The panel loads again each time, so it should save as the user goes.
 If the scene has `onlyVariants`, the page also offers to make another one. The address
 then holds `create`, the name of the scene page, instead of `edit`:
 `editor.html?language=en&create=scene`. A panel that only edits such scenes is not in the
-menu of the app, since the *Overlays* page leads to it. Any other panel stays there, and
-opens without `edit` nor `create`.
+menu of the app, since the *Overlays* page leads to it. The app adds a bar above it that
+leads back to this page. Any other panel stays in the menu, and opens without `edit` nor
+`create`.
 
 Without an `editor`, the app only offers to show the scene.
 
