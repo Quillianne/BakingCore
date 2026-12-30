@@ -84,6 +84,8 @@ pub enum News {
     Installations(Vec<Installation>),
     /// A page saved a file in the downloads folder, or failed to.
     Downloaded(bool),
+    /// The browser did not open for a link of a page.
+    LinkFailed,
     /// A plugin wants to show one of its panels.
     OpenPanel(PanelId),
 }

@@ -326,7 +326,9 @@ always dark there: follow `prefers-color-scheme`.
   It may be open in the app at the same time.
 - Escape closes the menu, unless the page calls `preventDefault()` on it or has a
   `<dialog>` open.
-- The match goes on while the menu is open. Links with `target="_blank"` do not open.
+- The match goes on while the menu is open.
+- Links with `target="_blank"` open in the browser, which the user then sees instead
+  of the game.
 
 ## Keyboard shortcuts
 

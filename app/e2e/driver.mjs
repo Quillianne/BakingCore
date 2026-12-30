@@ -33,6 +33,14 @@ mkdirSync(dataFolder, { recursive: true });
 // Closing the window has to end the app.
 writeFileSync(join(dataFolder, "settings.json"), JSON.stringify({ keepRunning: false }));
 
+/** Gives the folder of a browser for Linux, which only asks for the page. */
+function browser() {
+  const folder = join(home, "browser");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "xdg-open"), '#!/bin/sh\nexec curl --silent "$1"\n', { mode: 0o755 });
+  return folder;
+}
+
 export async function openApp() {
   const [program, capabilities] = windows
     ? [
@@ -47,7 +55,7 @@ export async function openApp() {
       ...process.env,
       TAURI_AUTOMATION: "true",
       TAURI_WEBVIEW_AUTOMATION: "true",
-      ...(windows ? {} : { XDG_DATA_HOME: home }),
+      ...(windows ? {} : { XDG_DATA_HOME: home, PATH: `${browser()}:${process.env.PATH}` }),
     },
   });
   const root = `http://127.0.0.1:${PORT}`;
@@ -107,6 +115,14 @@ export async function openApp() {
         found?.click();
         return Boolean(found);`;
       await until(() => this.run(script, selector, text));
+    },
+    /** Clicks like the mouse, which some actions of the browser ask for. */
+    async press(selector) {
+      const element = await send("POST", `${session}/element`, {
+        using: "css selector",
+        value: selector,
+      });
+      await send("POST", `${session}/element/${element[ELEMENT]}/click`, {});
     },
     resize: (width, height) => send("POST", `${session}/window/rect`, { width, height }),
     screenshot: async () => Buffer.from(await send("GET", `${session}/screenshot`), "base64"),

@@ -37,7 +37,14 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         // Links of plugins open in the browser, never in a window of the app.
         .on_new_window(move |url, _| {
             if matches!(url.scheme(), "http" | "https") {
-                let _ = open::url(&opener, url.as_str());
+                let app = opener.clone();
+                // The system can take a while, and the web view waits here.
+                std::thread::spawn(move || {
+                    if let Err(error) = open::url(url.as_str()) {
+                        tracing::warn!(%error, "the browser cannot be opened");
+                        let _ = app.emit_to(MAIN, NEWS, News::LinkFailed);
+                    }
+                });
             }
             NewWindowResponse::Deny
         })

@@ -377,6 +377,9 @@ class App {
       case "downloaded":
         this.say(news.data ? this.t.panel.downloaded : this.t.panel.notDownloaded);
         break;
+      case "linkFailed":
+        this.say(this.t.panel.linkFailed);
+        break;
       case "openPanel":
         this.open({ name: "panel", ...news.data });
         break;

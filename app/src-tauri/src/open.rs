@@ -1,22 +1,25 @@
 //! Opens addresses and folders in the programs of the user.
+//!
+//! `tauri-plugin-opener` must not be registered as a plugin of Tauri. It would add
+//! its script to every page, and on Windows to those of plugins too, where it takes
+//! the clicks on links to call a command that these pages may not use.
 
-use tauri::AppHandle;
-use tauri_plugin_opener::{Error, OpenerExt};
+use tauri_plugin_opener::{Error, open_path, open_url};
 
-pub fn url(app: &AppHandle, url: &str) -> Result<(), Error> {
+pub fn url(url: &str) -> Result<(), Error> {
     #[cfg(target_os = "linux")]
     if let Some(result) = from_app_image(url) {
         return result;
     }
-    app.opener().open_url(url, None::<&str>)
+    open_url(url, None::<&str>)
 }
 
-pub fn folder(app: &AppHandle, path: &str) -> Result<(), Error> {
+pub fn folder(path: &str) -> Result<(), Error> {
     #[cfg(target_os = "linux")]
     if let Some(result) = from_app_image(path) {
         return result;
     }
-    app.opener().open_path(path, None::<&str>)
+    open_path(path, None::<&str>)
 }
 
 /// Browsers and file managers may not start with the libraries of the AppImage.
