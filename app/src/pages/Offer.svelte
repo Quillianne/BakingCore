@@ -34,7 +34,7 @@
   <Icon name="back" size={16} />{t.back}
 </button>
 
-<header>
+<header class="head">
   <div>
     <h1>{details.name}</h1>
     <p class="soft">
@@ -68,13 +68,7 @@
 <style>
   .back {
     align-self: flex-start;
-    margin-left: -14px;
-  }
-
-  header {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+    margin-left: calc(var(--side-gap) - 16px);
   }
 
   header div {
@@ -84,6 +78,6 @@
 
   header p {
     margin-top: 4px;
-    font-size: 14px;
+    font-size: 15px;
   }
 </style>

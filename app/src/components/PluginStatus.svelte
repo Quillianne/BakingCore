@@ -21,7 +21,7 @@
 
 <style>
   span {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 500;
     white-space: nowrap;
   }
@@ -35,11 +35,7 @@
   }
 
   .warn {
-    color: var(--accent);
-  }
-
-  :global([data-theme="light"]) .warn {
-    color: #8a5a00;
+    color: var(--accent-text);
   }
 
   .bad {

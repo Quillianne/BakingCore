@@ -52,40 +52,49 @@
 {:else if offers}
   <p class="soft">{t.intro}</p>
   <input type="text" placeholder={t.search} aria-label={t.search} bind:value={search} />
-  {#each found as offer (offer.details.id)}
-    {const { details, downloads } = $derived(offer)}
-    <article class="card">
-      <div class="text">
-        <h2>{details.name}</h2>
-        <p class="soft">
-          {app.t.plugins.by(details.author)} · {details.version}
-          {#if downloads !== null}
-            · <span title={t.downloadsHint}>{t.downloads(downloads)}</span>
-          {/if}
-        </p>
-        {#if details.description}<p>{details.description}</p>{/if}
-      </div>
-      <button
-        class="button quiet"
-        onclick={() => app.open({ name: "offer", plugin: details.id })}
-      >
-        {t.more}
-      </button>
-      <OfferAction {offer} />
-    </article>
-  {:else}
-    <p class="soft">{search.trim() ? t.nothingFound : t.empty}</p>
-  {/each}
+  <div>
+    {#each found as offer (offer.details.id)}
+      {const { details, downloads } = $derived(offer)}
+      <article>
+        <div class="text">
+          <h2>{details.name}</h2>
+          <p class="soft">
+            {app.t.plugins.by(details.author)} · {details.version}
+            {#if downloads !== null}
+              · <span title={t.downloadsHint}>{t.downloads(downloads)}</span>
+            {/if}
+          </p>
+          {#if details.description}<p>{details.description}</p>{/if}
+        </div>
+        <button
+          class="button quiet"
+          onclick={() => app.open({ name: "offer", plugin: details.id })}
+        >
+          {t.more}
+        </button>
+        <OfferAction {offer} />
+      </article>
+    {:else}
+      <p class="soft">{search.trim() ? t.nothingFound : t.empty}</p>
+    {/each}
+  </div>
 {:else if !reading}
   <Empty title={t.unreadTitle} text={t.unreadText} />
 {/if}
 
 <style>
+  /* As wide as the page, without its margins. */
+  input {
+    width: auto;
+  }
+
   article {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 16px 20px;
+    min-height: 84px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
   }
 
   .text {
@@ -94,12 +103,8 @@
     margin-right: 10px;
   }
 
-  h2 {
-    font-size: 20px;
-  }
-
   h2 + p {
     margin-bottom: 4px;
-    font-size: 14px;
+    font-size: 15px;
   }
 </style>

@@ -50,10 +50,10 @@
   .trouble {
     display: flex;
     gap: 10px;
+    width: 100%;
     padding: 10px 14px;
-    border-radius: 8px;
     background: var(--warn-ground);
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .trouble :global(svg) {
@@ -61,7 +61,7 @@
   }
 
   details {
-    font-size: 13px;
+    font-size: 14px;
   }
 
   details p {
