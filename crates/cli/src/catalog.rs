@@ -18,7 +18,7 @@ use std::{
 
 use anyhow::{Context, ensure};
 use bakingcore_api::{
-    manifest::{API_VERSION, Logic, MANIFEST_FILE, Manifest},
+    manifest::{API_VERSIONS, Logic, MANIFEST_FILE, Manifest},
     names::{InnerPath, Name},
 };
 use bakingcore_catalog::{
@@ -320,7 +320,7 @@ async fn build(arguments: &Build) -> anyhow::Result<()> {
         manifest.id
     );
     ensure!(
-        manifest.api == API_VERSION,
+        API_VERSIONS.contains(&manifest.api),
         "it was made for version {} of the plugin API",
         manifest.api
     );

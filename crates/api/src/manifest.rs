@@ -1,6 +1,6 @@
 //! `baking.json`, which describes a plugin, and the contracts it provides.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::RangeInclusive};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,8 +11,15 @@ use crate::text::Text;
 
 /// File at the root of every plugin.
 pub const MANIFEST_FILE: &str = "baking.json";
-/// Version of the plugin API offered by this version of BakingCore.
-pub const API_VERSION: u32 = 1;
+/// The newest version of the plugin API that this version of BakingCore offers.
+///
+/// Raised when plugins can use something that older apps refuse or do not have:
+/// those apps then keep the releases made for them.
+///
+/// 2. Functions for the plugins of other PCs. The replays leave the core.
+pub const API_VERSION: u32 = 2;
+/// Every version of the plugin API that it can run.
+pub const API_VERSIONS: RangeInclusive<u32> = 1..=API_VERSION;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -21,7 +28,7 @@ pub struct Manifest {
     /// Shown to users.
     pub name: String,
     pub version: semver::Version,
-    /// The plugin API it was made for, see [`API_VERSION`].
+    /// The plugin API it was made for, one of [`API_VERSIONS`].
     pub api: u32,
     #[serde(default)]
     pub description: String,
@@ -204,7 +211,7 @@ pub enum InvalidManifest {
     #[error("the page `{0}` is not a scene, so it cannot have variants")]
     Variants(String),
     #[error(
-        "it was made for version {0} of the plugin API, and this app offers version {API_VERSION}"
+        "it was made for version {0} of the plugin API, and this app goes up to version {API_VERSION}"
     )]
     Api(u32),
 }
@@ -212,7 +219,7 @@ pub enum InvalidManifest {
 impl Manifest {
     /// Checks what the types alone do not.
     pub fn validate(&self) -> Result<(), InvalidManifest> {
-        if self.api != API_VERSION {
+        if !API_VERSIONS.contains(&self.api) {
             return Err(InvalidManifest::Api(self.api));
         }
         for (field, value) in [
@@ -348,10 +355,15 @@ mod tests {
     fn refuses_mistakes() {
         assert!(manifest(json!({ "pagse": {} })).is_err());
         assert!(manifest(json!({ "logic": { "node": "../main.js" } })).is_err());
-        assert_eq!(
-            manifest(json!({ "api": 2 })).unwrap().validate(),
-            Err(InvalidManifest::Api(2))
-        );
+        for api in API_VERSIONS {
+            assert_eq!(manifest(json!({ "api": api })).unwrap().validate(), Ok(()));
+        }
+        for api in [0, API_VERSION + 1] {
+            assert_eq!(
+                manifest(json!({ "api": api })).unwrap().validate(),
+                Err(InvalidManifest::Api(api))
+            );
+        }
         let page = json!({ "kind": "panel", "title": "", "file": "a.html" });
         assert!(
             manifest(json!({ "pages": { "a b": page } }))

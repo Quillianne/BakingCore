@@ -59,7 +59,7 @@ This example uses the SDK of this repository. A plugin of yours takes
   "id": "quillianne.session",
   "name": "Session",
   "version": "1.0.0",
-  "api": 1,
+  "api": 2,
   "author": "Quillianne",
   "license": "MIT",
   "logic": { "node": "dist/main.js" },
@@ -76,7 +76,7 @@ This example uses the SDK of this repository. A plugin of yours takes
 | `id` | Unique name with at least one dot, such as `author.plugin` |
 | `name`, `description`, `author` | Shown to users. `description` is optional |
 | `version` | Version of the plugin, such as `1.2.0` |
-| `api` | Version of the plugin API: `1` |
+| `api` | Version of the plugin API: `2`, or `1` to also run on the first betas |
 | `license` | [SPDX identifier](https://spdx.org/licenses/) |
 | `access` | What the plugin uses on the computer, and why. It informs the user and blocks nothing |
 | `logic` | `{ "node": "main.js" }`, or `{ "executable": { "windows": "a.exe", "linux": "a" } }` |
@@ -504,6 +504,14 @@ With the same major version, you can add an item, or a property to a value, and
 accept more than before. You cannot remove anything, nor publish a value that
 those who read it do not expect. `baking check . --previous old.baking` tells what
 would break.
+
+`api` is that of the app. The catalogue gives each app the last release that it can
+run, so those that do not know version 2 keep the last one made for version 1.
+
+| `api` | BakingCore | What it adds |
+| --- | --- | --- |
+| `2` | From 0.2.0-beta.4 | `"remote": true` on functions, `source` in `baking.call`, `baking.propose` and `baking.pages.open`. `baking.replays` is gone |
+| `1` | From 0.2.0-beta.1 | |
 
 ## Licence
 
