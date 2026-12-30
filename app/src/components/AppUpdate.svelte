@@ -51,8 +51,8 @@
 <style>
   .update {
     --button: var(--ground);
-    gap: 12px;
-    padding: 16px 18px;
+    gap: 10px;
+    padding: 12px 14px;
     background: var(--surface);
   }
 

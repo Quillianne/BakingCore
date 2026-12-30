@@ -16,7 +16,7 @@
         {/if}
       </div>
       <button class="button quiet" aria-label={app.t.common.close} onclick={() => app.dismiss()}>
-        <Icon name="close" size={16} />
+        <Icon name="close" size={14} />
       </button>
     </div>
   {/if}
@@ -25,17 +25,17 @@
 <style>
   .place {
     position: fixed;
-    right: 24px;
-    bottom: 24px;
+    right: 16px;
+    bottom: 16px;
     z-index: 1;
-    max-width: 440px;
+    max-width: 380px;
   }
 
   .notice {
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    padding: 12px 8px 12px 18px;
+    padding: 10px 6px 10px 14px;
     background: var(--chosen);
     color: var(--on-chosen);
     font-weight: 500;
@@ -54,7 +54,7 @@
 
   details {
     margin-top: 4px;
-    font-size: 14px;
+    font-size: 12.5px;
   }
 
   details p {

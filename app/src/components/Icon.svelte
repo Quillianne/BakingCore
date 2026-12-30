@@ -18,7 +18,7 @@
     stop: "M6 6h12v12H6V6Z",
   };
 
-  let { name, size = 20 }: { name: keyof typeof paths; size?: number } = $props();
+  let { name, size = 16 }: { name: keyof typeof paths; size?: number } = $props();
 </script>
 
 <svg

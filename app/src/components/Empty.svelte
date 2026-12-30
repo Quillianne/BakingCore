@@ -13,10 +13,10 @@
 <style>
   p {
     max-width: 60ch;
-    margin-top: 6px;
+    margin-top: 2px;
   }
 
   .row {
-    margin-top: 16px;
+    margin-top: 10px;
   }
 </style>

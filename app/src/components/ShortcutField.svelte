@@ -86,6 +86,6 @@
 
 <style>
   .button {
-    min-width: 150px;
+    min-width: 110px;
   }
 </style>

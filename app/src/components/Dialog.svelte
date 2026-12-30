@@ -67,10 +67,10 @@
 
 <style>
   dialog {
-    width: min(520px, calc(100vw - 48px));
+    width: min(440px, calc(100vw - 48px));
     max-height: calc(100vh - 48px);
     --button: var(--surface);
-    padding: 28px;
+    padding: 20px 22px;
     border: 0;
     background: var(--ground);
     color: inherit;
@@ -81,16 +81,16 @@
   }
 
   h2 {
-    font-size: 30px;
+    font-size: 20px;
   }
 
   .body {
-    margin: 12px 0 24px;
+    margin: 8px 0 18px;
   }
 
   footer {
     display: flex;
     justify-content: flex-end;
-    gap: 10px;
+    gap: 6px;
   }
 </style>

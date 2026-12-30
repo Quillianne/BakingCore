@@ -22,11 +22,11 @@
 <style>
   button {
     flex: none;
-    width: 52px;
-    height: 28px;
-    padding: 4px;
+    width: 34px;
+    height: 18px;
+    padding: 3px;
     border: 0;
-    background: var(--line);
+    background: var(--off);
     cursor: pointer;
   }
 
@@ -37,8 +37,8 @@
 
   span {
     display: block;
-    width: 20px;
-    height: 20px;
+    width: 12px;
+    height: 12px;
     background: var(--ground);
   }
 
@@ -47,7 +47,7 @@
   }
 
   [aria-checked="true"] span {
-    margin-left: 24px;
+    margin-left: 16px;
     background: var(--ink);
   }
 

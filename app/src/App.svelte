@@ -107,9 +107,9 @@
   }
 
   .page {
-    --gap: 20px;
+    --gap: 14px;
     min-height: 100%;
-    padding: 14px 0 32px;
+    padding: 9px 0 24px;
   }
 
   .page > :global(:where(:not(dialog))) {
@@ -126,7 +126,7 @@
   }
 
   .problem .button {
-    margin-top: 12px;
+    margin-top: 10px;
   }
 
   .problem h2 {

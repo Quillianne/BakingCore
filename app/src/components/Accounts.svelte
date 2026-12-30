@@ -49,7 +49,7 @@
 <style>
   ul {
     display: grid;
-    gap: 10px;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -69,11 +69,11 @@
   }
 
   h3 {
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 600;
   }
 
   p.soft {
-    font-size: 15px;
+    font-size: 13px;
   }
 </style>
