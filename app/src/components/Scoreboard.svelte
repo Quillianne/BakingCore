@@ -63,7 +63,7 @@
                 {#if player.shortcut === match.localPlayer}<span class="soft">({t.you})</span>{/if}
               </th>
               {#if hasBoost}<td>{boost(player) ?? "–"}</td>{/if}
-              <td class="points">{player.stats.score}</td>
+              <td>{player.stats.score}</td>
               <td>{player.stats.goals}</td>
               <td>{player.stats.assists}</td>
               <td>{player.stats.saves}</td>
@@ -81,8 +81,8 @@
 <style>
   .board {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(130px, 22%) minmax(0, 1fr);
-    min-height: 220px;
+    grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr);
+    min-height: 68px;
   }
 
   .team {
@@ -90,9 +90,9 @@
     grid-row: 1;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 14px;
     min-width: 0;
-    padding: 0 clamp(14px, 2.6vw, 32px);
+    padding: 6px var(--side-gap);
   }
 
   .team.right {
@@ -106,8 +106,8 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    font-size: clamp(22px, 3.4vw, 52px);
-    line-height: 1.15;
+    font-size: 18px;
+    line-height: 1.2;
     -webkit-box-orient: vertical;
     overflow-wrap: break-word;
     -webkit-line-clamp: 2;
@@ -115,7 +115,7 @@
   }
 
   output {
-    font: 400 clamp(96px, 13vw, 168px) / 1.25 var(--title);
+    font: 400 40px/1.2 var(--title);
   }
 
   .clock {
@@ -128,26 +128,28 @@
     padding: 0 8px;
     background: var(--paper);
     color: var(--ink);
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
     text-align: center;
   }
 
   .clock strong {
-    font: 400 clamp(48px, 6vw, 76px) / 1.1 var(--title);
+    font: 400 24px/1.3 var(--title);
     font-variant-numeric: tabular-nums;
   }
 
   .tables {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
-    gap: 16px 48px;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px 28px;
   }
 
   .mark {
     display: inline-block;
-    width: 12px;
-    height: 12px;
-    margin-right: 8px;
+    width: 8px;
+    height: 8px;
+    margin-right: 7px;
   }
 
   table {
@@ -158,8 +160,8 @@
 
   th,
   td {
-    height: 42px;
-    padding: 0 0 0 8px;
+    height: 29px;
+    padding: 0 0 0 9px;
     font-weight: 400;
     text-align: right;
   }
@@ -172,23 +174,18 @@
   }
 
   tbody th {
-    font-size: 18px;
     font-weight: 600;
   }
 
   tbody th .soft {
-    font-size: 16px;
+    font-size: 12px;
     font-weight: 400;
   }
 
-  td.points {
-    font: 400 20px/1 var(--title);
-  }
-
   thead th {
-    height: 32px;
+    height: 26px;
     color: var(--soft);
-    font-size: 14px;
+    font-size: 12px;
   }
 
   tbody tr {

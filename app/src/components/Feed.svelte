@@ -15,7 +15,6 @@
     title: string;
     text: string;
     team?: TeamColors | undefined;
-    goal?: boolean;
   }
 
   function describe(event: GameEvent): Line {
@@ -38,7 +37,6 @@
           title: t.goal,
           text: parts.filter(Boolean).join(" · "),
           team: colors(scorer),
-          goal: true,
         };
       }
       case "crossbarHit":
@@ -75,15 +73,8 @@
         {const line = $derived(describe(event))}
         <li>
           <time class="soft">{time.format(event.at)}</time>
-          {#if line.goal && line.team}
-            <strong class="goal" style:background={line.team.ground} style:color={line.team.text}>
-              {line.title}
-            </strong>
-          {:else}
-            <strong>
-              {#if line.team}<i style:background={line.team.ground}></i>{/if}{line.title}
-            </strong>
-          {/if}
+          <i style:background={line.team?.ground}></i>
+          <strong>{line.title}</strong>
           <span>{line.text}</span>
         </li>
       {/each}
@@ -92,12 +83,8 @@
 </section>
 
 <style>
-  p {
-    margin-top: 6px;
-  }
-
   ol {
-    margin: 10px 0 0;
+    margin: 0;
     padding: 0;
     list-style: none;
   }
@@ -105,33 +92,32 @@
   li {
     display: flex;
     align-items: center;
-    gap: 16px;
-    min-height: 38px;
+    gap: 9px;
+    min-height: 28px;
+  }
+
+  li + li {
+    border-top: 1px solid var(--line);
   }
 
   time {
-    width: 66px;
+    flex: none;
     font-variant-numeric: tabular-nums;
   }
 
+  i {
+    flex: none;
+    width: 8px;
+    height: 8px;
+  }
+
   strong {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 120px;
-    min-height: 28px;
-    padding: 0 10px;
-    background: var(--surface);
-    font-size: 15px;
+    flex: none;
     font-weight: 600;
   }
 
-  .goal {
-    font: 400 17px/1.2 var(--title);
-  }
-
-  i {
-    width: 10px;
-    height: 10px;
+  span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 </style>

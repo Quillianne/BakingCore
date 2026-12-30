@@ -3,6 +3,7 @@
   import GameSetup from "../components/GameSetup.svelte";
   import Games from "../components/Games.svelte";
   import Icon from "../components/Icon.svelte";
+  import OnGame from "../components/OnGame.svelte";
   import Poster from "../components/Poster.svelte";
   import Scoreboard from "../components/Scoreboard.svelte";
   import Simulate from "../components/Simulate.svelte";
@@ -18,7 +19,7 @@
   {#if app.hasOtherPcs}<Games />{/if}
   {#if app.simulation}
     <button class="button" onclick={() => app.stopSimulation()}>
-      <Icon name="stop" size={16} />{t.simulation.stop}
+      <Icon name="stop" size={14} />{t.simulation.stop}
     </button>
   {/if}
 </header>
@@ -31,7 +32,10 @@
 
 {#if app.game.match}
   <Scoreboard match={app.game.match} />
-  <Feed />
+  <div class="two">
+    <Feed />
+    {#if app.sceneInGame}<OnGame scene={app.sceneInGame} />{/if}
+  </div>
 {:else if !here && app.game.connection === "searching"}
   <Poster title={t.game.waitingThere(app.pcInText(app.viewed))} text={t.game.waitingThereText} />
 {:else if live}
@@ -43,12 +47,19 @@
 {#if !app.simulation && !app.game.match && here}<Simulate />{/if}
 
 <style>
+  .two {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    align-items: start;
+    gap: 14px 28px;
+  }
+
   .notice {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px 20px;
-    padding: 14px var(--side-gap);
+    gap: 8px 16px;
+    padding: 10px var(--side-gap);
   }
 
   .notice p {

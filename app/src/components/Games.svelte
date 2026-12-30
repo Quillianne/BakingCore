@@ -28,24 +28,24 @@
 
 <style>
   .button {
-    gap: 12px;
+    gap: 10px;
   }
 
   .pc {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
   }
 
   .pc::before {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     background: var(--pc);
     content: "";
   }
 
   strong {
-    font: 400 20px/1 var(--title);
+    font: 400 15px/1 var(--title);
     font-variant-numeric: tabular-nums;
   }
 </style>

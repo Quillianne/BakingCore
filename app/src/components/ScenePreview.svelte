@@ -53,8 +53,8 @@
     inset: 0;
     display: grid;
     place-items: center;
-    padding: 16px;
-    font-size: 15px;
+    padding: 8px;
+    font-size: 13px;
     text-align: center;
   }
 

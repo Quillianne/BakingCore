@@ -11,20 +11,21 @@
   let { title, text, golden = false, children }: Props = $props();
 </script>
 
-<section class={["band", { golden, long: title.length > 24 }]}>
-  <h2>{title}</h2>
-  <p>{text}</p>
+<section class={["band", { golden }]}>
+  <div class="text">
+    <h2>{title}</h2>
+    <p>{text}</p>
+  </div>
   {#if children}<div class="row">{@render children()}</div>{/if}
 </section>
 
 <style>
   section {
     display: flex;
-    flex: 1;
-    flex-direction: column;
-    justify-content: flex-end;
-    min-height: 340px;
-    padding: 32px var(--side-gap);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+    padding: 16px var(--side-gap);
   }
 
   .golden {
@@ -38,24 +39,17 @@
     color: var(--paper);
   }
 
-  h2 {
-    font-size: clamp(56px, 12vw, 160px);
-    line-height: 1.05;
-    overflow-wrap: normal;
+  .text {
+    flex: 1;
+    min-width: 260px;
   }
 
-  .long h2 {
-    font-size: clamp(44px, 6vw, 84px);
+  h2 {
+    font-size: 22px;
+    line-height: 1.3;
   }
 
   p {
-    max-width: 62ch;
-    margin-top: 14px;
-    font-size: 18px;
-    font-weight: 500;
-  }
-
-  .row {
-    margin-top: 20px;
+    max-width: 90ch;
   }
 </style>

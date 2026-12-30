@@ -28,7 +28,7 @@
       </select>
     </label>
     <button class="button chosen" onclick={() => app.simulate({ scenario, speed })}>
-      <Icon name="play" size={16} />{t.start}
+      <Icon name="play" size={14} />{t.start}
     </button>
   </div>
 </section>
@@ -39,17 +39,12 @@
     flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 20px 40px;
+    gap: 12px 24px;
   }
 
   .text {
     flex: 1;
-    min-width: 280px;
-    max-width: 440px;
-  }
-
-  p {
-    margin-top: 4px;
+    min-width: 260px;
   }
 
   .row {
@@ -59,7 +54,7 @@
   label {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    font-weight: 500;
+    gap: 3px;
+    font-size: 12.5px;
   }
 </style>
