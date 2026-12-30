@@ -1,5 +1,6 @@
 //! Runs plugins, and connects them to the game and to each other.
 
+mod accounts;
 mod catalog;
 mod host;
 mod links;
@@ -15,6 +16,7 @@ mod shared;
 mod shortcuts;
 mod store;
 
+pub use accounts::{Account, AccountProposal, Accounts};
 pub use bakingcore_catalog::{archive::ArchiveError, index};
 pub use catalog::{Catalog, CatalogError, CatalogSource};
 pub use host::{DEFAULT_PORT, Host, HostError, HostOptions, Offer, PluginInfo};

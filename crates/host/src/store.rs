@@ -12,7 +12,7 @@ use bakingcore_api::{keys::Keys, names::Name, rpc::Variant};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 
-use crate::{links::SceneLink, shared::new_token};
+use crate::{accounts::Account, links::SceneLink, shared::new_token};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -96,6 +96,12 @@ impl Registry {
                  variant TEXT NOT NULL,
                  source TEXT NOT NULL,
                  PRIMARY KEY (plugin, page, variant)
+             ) STRICT;
+             CREATE TABLE IF NOT EXISTS accounts (
+                 position INTEGER PRIMARY KEY,
+                 id TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                 name TEXT,
+                 mine INTEGER NOT NULL
              ) STRICT;",
         )?;
         Ok(Self {
@@ -387,6 +393,43 @@ impl Registry {
         lock(&self.connection).execute(
             "UPDATE links SET token = ?3 WHERE plugin = ?1 AND id = ?2",
             params![plugin.as_str(), id, token],
+        )?;
+        Ok(())
+    }
+
+    /// The accounts of the user, then those that they removed.
+    pub(crate) fn accounts(&self) -> Result<(Vec<Account>, Vec<Account>)> {
+        let connection = lock(&self.connection);
+        let mut query =
+            connection.prepare("SELECT id, name, mine FROM accounts ORDER BY position")?;
+        let (mut mine, mut removed) = (Vec::new(), Vec::new());
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            let list = if row.get(2)? { &mut mine } else { &mut removed };
+            list.push(Account {
+                id: row.get(0)?,
+                name: row.get(1)?,
+            });
+        }
+        Ok((mine, removed))
+    }
+
+    /// Adds an account, or gives a new name to one that is there. Returns whether
+    /// anything changed.
+    pub(crate) fn add_account(&self, account: &Account) -> Result<bool> {
+        let changed = lock(&self.connection).execute(
+            "INSERT INTO accounts (id, name, mine) VALUES (?1, ?2, 1)
+             ON CONFLICT (id) DO UPDATE SET name = ?2 WHERE ?2 IS NOT NULL AND name IS NOT ?2",
+            params![account.id, account.name],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub(crate) fn decide_account(&self, account: &Account, mine: bool) -> Result<()> {
+        lock(&self.connection).execute(
+            "INSERT INTO accounts (id, name, mine) VALUES (?1, ?2, ?3)
+             ON CONFLICT (id) DO UPDATE SET name = COALESCE(?2, name), mine = ?3",
+            params![account.id, account.name, mine],
         )?;
         Ok(())
     }

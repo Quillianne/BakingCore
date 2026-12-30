@@ -75,6 +75,7 @@ pub async fn run(arguments: Dev) -> anyhow::Result<()> {
             port: arguments.port,
             node: arguments.node,
             catalog: None,
+            simulated_accounts: true,
             ..HostOptions::new(data)
         },
     )

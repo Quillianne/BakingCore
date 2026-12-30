@@ -11,6 +11,8 @@ use bakingcore_api::{
 use bakingcore_catalog::index::{Index, Provided, Release};
 use semver::Version;
 
+use crate::accounts;
+
 /// What installing or updating a plugin will do, to show to the user.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plan {
@@ -178,6 +180,10 @@ impl Planner<'_> {
         self.active.iter().flat_map(|(id, links)| {
             let uses = links.uses.iter().filter(|(_, used)| !used.optional);
             uses.filter(|(contract, used)| {
+                let own = &accounts::CONTRACT.contract;
+                if **contract == own.name && own.version.satisfies(used.version) {
+                    return false;
+                }
                 let mut active = self.active.values();
                 !active.any(|other| other.offers(contract, used.version))
             })

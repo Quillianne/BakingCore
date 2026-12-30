@@ -12,6 +12,7 @@ use bakingcore_api::{
     rpc::ExtensionEntry,
 };
 
+use crate::accounts;
 use crate::package::{LoadedContract, Package, mismatch};
 
 /// Why an enabled plugin cannot run.
@@ -105,7 +106,9 @@ type Providers = BTreeMap<ContractId, (Name, Arc<LoadedContract>)>;
 fn providers<'a>(
     plugins: impl Iterator<Item = &'a Arc<Package>>,
 ) -> (Providers, BTreeMap<Name, Block>) {
-    let mut providers = Providers::new();
+    let own = &accounts::CONTRACT;
+    let mut providers =
+        Providers::from([(own.contract.id(), (accounts::CORE.clone(), Arc::clone(own)))]);
     let mut conflicts = BTreeMap::new();
     for plugin in plugins {
         let id = &plugin.manifest.id;
@@ -256,11 +259,22 @@ mod tests {
             plugin("t.b", &["c.x 1.5"], json!({})),
         ];
         let resolution = resolve_all(&plugins);
-        assert_eq!(resolution.providers.len(), 2);
+        // With the one of BakingCore.
+        assert_eq!(resolution.providers.len(), 3);
         assert!(matches!(
             &resolution.blocked[&name("t.b")],
             Block::Conflict { with, .. } if *with == name("t.a")
         ));
+    }
+
+    #[test]
+    fn nobody_provides_a_contract_of_the_app() {
+        let plugins = [
+            plugin("t.a", &["baking.accounts 1.0"], json!({})),
+            plugin("t.b", &[], json!({ "uses": { "baking.accounts": "1.0" } })),
+        ];
+        let blocked = resolve_all(&plugins).blocked;
+        assert_eq!(blocked.keys().collect::<Vec<_>>(), [&name("t.a")]);
     }
 
     #[test]

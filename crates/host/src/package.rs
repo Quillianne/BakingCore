@@ -159,6 +159,20 @@ impl LoadedContract {
                 path: path.to_owned(),
                 source,
             })?;
+        Self::compile(contract, path)
+    }
+
+    /// For the contracts of BakingCore itself.
+    pub(crate) fn built_in(text: &str) -> Result<Self, PackageError> {
+        let path = Path::new("built-in");
+        let contract = serde_json::from_str(text).map_err(|source| PackageError::Json {
+            path: path.to_owned(),
+            source,
+        })?;
+        Self::compile(contract, path)
+    }
+
+    fn compile(contract: Contract, path: &Path) -> Result<Self, PackageError> {
         let compile = |schemas: Vec<(&String, &Value)>| {
             schemas
                 .into_iter()
