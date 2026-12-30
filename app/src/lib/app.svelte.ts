@@ -94,6 +94,8 @@ class App {
   ready = $state(false);
   view = $state<View>({ name: "match" });
   notice = $state<Notice | null>(null);
+  /** Grows when an address is replaced, for the pictures that were opened with it. */
+  renewals = $state(0);
   /** An open dialog covers the page, so it shows the notices itself. */
   inDialog = $state(false);
 

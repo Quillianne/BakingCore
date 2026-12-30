@@ -236,6 +236,7 @@ export const fr: Texts = {
     seePlugins: "Voir les plugins",
     edit: "Modifier",
     copy: "Copier l’adresse",
+    waiting: "S’anime pendant un match",
     copied: "Adresse copiée. Colle-la dans une source « Navigateur » d’OBS.",
     renew: "Remplacer l’adresse",
     renewTitle: "Remplacer l’adresse ?",

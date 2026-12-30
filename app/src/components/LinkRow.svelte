@@ -29,12 +29,13 @@
         link.id === null
           ? await (renew ? api.renewSceneUrl : api.sceneUrl)(plugin, page, variant)
           : await (renew ? api.renewLinkUrl : api.linkUrl)(plugin, link.id);
+      if (renew) app.renewals++;
       await api.copyText(address);
       app.say(renew ? t.renewed : t.copied);
     });
 </script>
 
-<div class="link" style:--pc={app.pcColor(link.source ?? app.main)}>
+<div class="address" style:--pc={app.pcColor(link.source ?? app.main)}>
   {#if link.id === null}
     <strong class="name">{t.mainLink}</strong>
   {:else}
@@ -51,11 +52,27 @@
     />
   {/if}
   <FollowSelect source={link.source} onchange={(source) => change({ source })} />
+  <button class="button icon" aria-label={t.copy} title={t.copy} onclick={() => copy(false)}>
+    <Icon name="copy" size={18} />
+  </button>
+  <button
+    class="button icon"
+    aria-label={t.renew}
+    title={t.renew}
+    onclick={() => (open = "renew")}
+  >
+    <Icon name="renew" size={18} />
+  </button>
   {#if link.id !== null}
-    <button class="button quiet" onclick={() => (open = "remove")}>{t.removeLink}</button>
+    <button
+      class="button icon"
+      aria-label={t.removeLink}
+      title={t.removeLink}
+      onclick={() => (open = "remove")}
+    >
+      <Icon name="remove" size={18} />
+    </button>
   {/if}
-  <button class="button quiet" onclick={() => (open = "renew")}>{t.renew}</button>
-  <button class="button" onclick={() => copy(false)}><Icon name="copy" size={16} />{t.copy}</button>
 </div>
 
 {#if open === "renew"}
@@ -80,19 +97,20 @@
 {/if}
 
 <style>
-  .link {
+  .address {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
   }
 
-  /* The same dot as in the badge of the PC. */
-  .link::before {
+  /* The same square as next to the name of the PC. */
+  .address::before {
     flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
+    width: 10px;
+    height: 10px;
     background: var(--pc);
     content: "";
   }
@@ -109,6 +127,7 @@
   }
 
   input.name {
-    margin-left: -12px;
+    margin-left: -10px;
+    padding: 0 8px;
   }
 </style>

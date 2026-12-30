@@ -16,7 +16,7 @@
 
 <div class="scene">
   <div>
-    <strong>{app.inLanguage(page.title)}</strong>
+    <h2>{app.inLanguage(page.title)}</h2>
     <p class="soft">{t.nothingMade(plugin.details.name)}</p>
   </div>
   {#if editor !== null}
@@ -32,17 +32,12 @@
 <style>
   .scene {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  strong {
-    font-weight: 600;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
   }
 
   p {
-    font-size: 13px;
+    font-size: 15px;
   }
 </style>

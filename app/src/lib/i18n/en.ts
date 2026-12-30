@@ -236,6 +236,7 @@ export const en = {
     seePlugins: "See plugins",
     edit: "Edit",
     copy: "Copy the address",
+    waiting: "Comes to life during a match",
     copied: "Address copied. Paste it in a “Browser” source in OBS.",
     renew: "Replace the address",
     renewTitle: "Replace the address?",

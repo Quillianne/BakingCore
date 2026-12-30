@@ -7,7 +7,7 @@
   import PluginStatus from "../components/PluginStatus.svelte";
   import PluginSwitch from "../components/PluginSwitch.svelte";
   import PluginTrouble from "../components/PluginTrouble.svelte";
-  import SceneRow from "../components/SceneRow.svelte";
+  import SceneCard from "../components/SceneCard.svelte";
   import { api } from "../lib/api";
   import { ACCOUNTS, app, isActive, scenesOf } from "../lib/app.svelte";
   import type { PluginView } from "../lib/types";
@@ -43,7 +43,7 @@
   <Icon name="back" size={16} />{t.back}
 </button>
 
-<header>
+<header class="head">
   <h1>{details.name}</h1>
   {#if plugin.update}<InstallOffer plugin={id} text={t.updateTo(plugin.update)} main />{/if}
   <PluginStatus status={plugin.status} />
@@ -83,7 +83,9 @@
 {#if isActive(plugin) && scenes.length > 0}
   <section class="card stack">
     <h2>{t.scenes}</h2>
-    {#each scenes as scene (scene.key)}<SceneRow {scene} />{/each}
+    <div class="scenes">
+      {#each scenes as scene (scene.key)}<SceneCard {scene} />{/each}
+    </div>
   </section>
 {/if}
 
@@ -138,19 +140,19 @@
 {/if}
 
 <style>
-  .back {
+  .button.back {
     align-self: flex-start;
-    margin-left: -14px;
+    margin-left: calc(var(--side-gap) - 16px);
   }
 
-  header {
-    display: flex;
-    align-items: center;
+  .head {
     gap: 14px;
   }
 
-  h1 {
-    flex: 1;
+  .scenes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 32px 24px;
   }
 
   .panel {
