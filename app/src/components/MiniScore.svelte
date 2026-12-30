@@ -18,9 +18,9 @@
 <style>
   .mini {
     display: grid;
-    grid-template-columns: 56px 1fr 56px;
-    height: 52px;
-    font: 400 28px/52px var(--title);
+    grid-template-columns: 38px 1fr 38px;
+    height: 34px;
+    font: 400 17px/34px var(--title);
     text-align: center;
   }
 
@@ -35,9 +35,8 @@
   .clock {
     grid-row: 1;
     grid-column: 2;
-    background: var(--paper);
-    color: var(--ink);
-    font-size: 22px;
+    background: var(--surface);
+    font-size: 15px;
     font-variant-numeric: tabular-nums;
   }
 </style>

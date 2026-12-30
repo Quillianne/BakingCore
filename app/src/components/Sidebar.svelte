@@ -93,15 +93,11 @@
 
 <style>
   nav {
-    width: 228px;
-  }
-
-  .first {
-    padding-top: 12px;
+    width: 184px;
   }
 
   .update {
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .tools {
@@ -109,17 +105,17 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    margin: 16px 0;
+    margin: 12px 0;
     overflow-y: auto;
   }
 
   .tools p {
-    padding: 0 20px 4px;
-    font-size: 14px;
+    padding: 0 16px 3px;
+    font-size: 12.5px;
   }
 
   .foot {
-    margin-top: 10px;
+    margin-top: 8px;
   }
 
   .main-game {
@@ -127,8 +123,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 2px 8px;
-    padding: 0 20px 8px;
-    font-size: 14px;
+    padding: 0 16px 6px;
+    font-size: 12.5px;
   }
 
   .score {
@@ -143,22 +139,22 @@
   .game {
     display: flex;
     align-items: center;
-    gap: 12px;
-    height: 52px;
-    padding: 0 24px;
-    color: #cfc4b6;
-    font-size: 15px;
+    gap: 9px;
+    height: 34px;
+    padding: 0 20px;
+    color: var(--soft);
+    font-size: 13px;
   }
 
   .game::before {
-    width: 10px;
-    height: 10px;
-    background: #8d8175;
+    width: 8px;
+    height: 8px;
+    background: var(--off);
     content: "";
   }
 
   .connected::before {
-    background: #7fcf8f;
+    background: var(--good);
   }
 
   .simulated::before {
