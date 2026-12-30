@@ -9,7 +9,7 @@
   /** What can be done with a scene, and its links. */
   let { scene }: { scene: Scene } = $props();
 
-  let open = $state<"renew" | "add" | null>(null);
+  let open = $state<"renew" | "add" | "remove" | null>(null);
   let name = $state("");
   let follows = $state<string | null>(null);
   const t = $derived(app.t.overlays);
@@ -41,6 +41,15 @@
       page: panel,
       edit: { page: scene.page, variant: scene.variant },
     });
+
+  async function remove() {
+    const { page, variant } = scene;
+    if (variant === null) return true;
+    return await app.attempt(async () => {
+      await api.removeScene(id, page, variant);
+      app.say(t.removed);
+    });
+  }
 
   async function renew() {
     await copy(api.renewSceneUrl(id, scene.page, scene.variant), t.renewed);
@@ -85,6 +94,11 @@
       <Icon name="renew" size={15} />
     </button>
   {/if}
+  {#if scene.removable}
+    <button class="button" onclick={() => (open = "remove")}>
+      <Icon name="remove" size={14} />{t.remove}
+    </button>
+  {/if}
 </div>
 {#if severalLinks}
   <div class="links">
@@ -107,6 +121,16 @@
     <div class="field">
       {t.follows}<FollowSelect source={follows} onchange={(source) => (follows = source)} />
     </div>
+  </Dialog>
+{:else if open === "remove"}
+  <Dialog
+    title={t.removeTitle(app.inLanguage(scene.title))}
+    confirm={t.remove}
+    danger
+    onconfirm={remove}
+    onclose={() => (open = null)}
+  >
+    <p>{t.removeText}</p>
   </Dialog>
 {:else if open === "renew"}
   <Dialog

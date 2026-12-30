@@ -81,6 +81,10 @@ links: Array<LinkView>,
  */
 onlyVariants: boolean, 
 /**
+ * The user can delete its variants from the app.
+ */
+removable: boolean, 
+/**
  * The panel where the user edits this scene.
  */
 editor: string | null, };

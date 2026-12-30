@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "panel_url",
     "scene_url",
     "renew_scene_url",
+    "remove_scene",
     "add_link",
     "change_link",
     "remove_link",

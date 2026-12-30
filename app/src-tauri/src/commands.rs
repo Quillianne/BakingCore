@@ -102,6 +102,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         panel_url,
         scene_url,
         renew_scene_url,
+        remove_scene,
         add_link,
         change_link,
         remove_link,
@@ -400,6 +401,19 @@ async fn renew_scene_url(
 ) -> Result<String, Problem> {
     backend
         .host(async |host| host.renew_scene_url(&plugin, &page, variant.as_deref()))
+        .await
+}
+
+/// Has a plugin delete what the user made of one of its scenes.
+#[tauri::command]
+async fn remove_scene(
+    backend: Shared<'_>,
+    plugin: Name,
+    page: String,
+    variant: String,
+) -> Result<(), Problem> {
+    backend
+        .host(async |host| host.remove_variant(&plugin, &page, &variant).await)
         .await
 }
 

@@ -54,6 +54,8 @@ export interface Scene {
   title: Text;
   /** The panel of the same plugin that edits it, if there is one. */
   editor: string | null;
+  /** The user can delete it from here. */
+  removable: boolean;
   /** The main link, then those that the user added. */
   links: LinkView[];
 }
@@ -509,3 +511,5 @@ function linksOf(page: PageView, variant: string | null): LinkView[] {
 }
 
 export const app = new App();
+        removable: false,
+        removable: page.removable,
