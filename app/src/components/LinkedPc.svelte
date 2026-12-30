@@ -65,19 +65,19 @@
   </header>
   {#if managing}
     <div class="stack">
-    <PcAllowed allowed={pc.allowed} onchange={allow} />
-    {#each pc.plugins as plugin (plugin)}
-      <div class="plugin">
-        <span>{t.usesPlugin(app.plugin(plugin)?.details.name ?? plugin)}</span>
-        <button class="button" onclick={() => app.attempt(() => api.allowPlugin(pc.id, plugin, false))}>
-          {t.removePlugin}
-        </button>
+      <PcAllowed allowed={pc.allowed} onchange={allow} />
+      {#each pc.plugins as plugin (plugin)}
+        <div class="plugin">
+          <span>{t.usesPlugin(app.plugin(plugin)?.details.name ?? plugin)}</span>
+          <button class="button" onclick={() => app.attempt(() => api.allowPlugin(pc.id, plugin, false))}>
+            {t.removePlugin}
+          </button>
+        </div>
+      {/each}
+      <div class="row">
+        <button class="button" onclick={edit}>{t.edit}</button>
+        <button class="button danger" onclick={() => (open = "forget")}>{t.forget}</button>
       </div>
-    {/each}
-    <div class="row">
-      <button class="button" onclick={edit}>{t.edit}</button>
-      <button class="button danger" onclick={() => (open = "forget")}>{t.forget}</button>
-    </div>
     </div>
   {/if}
 </article>
