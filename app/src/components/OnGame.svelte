@@ -33,11 +33,13 @@
 </section>
 
 <style>
+  section {
+    padding: 14px 16px;
+  }
+
   .scene {
     display: grid;
-    grid-template-columns: 132px minmax(0, 1fr);
-    align-items: center;
-    gap: 12px;
+    gap: 8px;
     margin-top: 6px;
   }
 

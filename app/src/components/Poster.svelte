@@ -11,9 +11,9 @@
   let { title, text, golden = false, children }: Props = $props();
 </script>
 
-<section class={["band", { golden }]}>
-  <div class="text">
-    <h2>{title}</h2>
+<section class={{ golden }}>
+  <div>
+    <h2 class="title">{title}</h2>
     <p>{text}</p>
   </div>
   {#if children}<div class="row">{@render children()}</div>{/if}
@@ -22,10 +22,11 @@
 <style>
   section {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px 20px;
-    padding: 16px var(--side-gap);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 16px;
+    background: var(--surface);
   }
 
   .golden {
@@ -39,17 +40,7 @@
     color: var(--paper);
   }
 
-  .text {
-    flex: 1;
-    min-width: 260px;
-  }
-
   h2 {
-    font-size: 22px;
-    line-height: 1.3;
-  }
-
-  p {
-    max-width: 90ch;
+    margin-bottom: 4px;
   }
 </style>

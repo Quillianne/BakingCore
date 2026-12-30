@@ -22,13 +22,15 @@
 </script>
 
 {#if app.installations === null}
-  <Empty title={app.t.common.loading} text="" />
+  <div class="other"><Empty title={app.t.common.loading} text="" /></div>
 {:else if found.length > 0 && off.length < found.length}
   <Poster title={t.waitingTitle} text={`${t.waitingText} ${t.restart}`} golden />
   {#if off.length > 0}
-    <Empty title={t.otherTitle} text={t.otherText(off.map(({ folder }) => folder).join(", "))}>
-      <button class="button main" onclick={enable}>{t.enable}</button>
-    </Empty>
+    <div class="other">
+      <Empty title={t.otherTitle} text={t.otherText(off.map(({ folder }) => folder).join(", "))}>
+        <button class="button main" onclick={enable}>{t.enable}</button>
+      </Empty>
+    </div>
   {/if}
 {:else if off.length > 0}
   <Poster title={reset ? t.resetTitle : t.offTitle} text={reset ? t.resetText : t.offText} golden>
@@ -41,3 +43,10 @@
     <button class="button" onclick={choose}>{t.choose}</button>
   </Poster>
 {/if}
+
+<style>
+  .other {
+    padding: 14px 16px;
+    overflow-wrap: anywhere;
+  }
+</style>

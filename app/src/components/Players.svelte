@@ -1,17 +1,11 @@
 <script lang="ts">
   import type { Match, Player, Team } from "../../../sdk/typescript/src/rl.ts";
   import { app } from "../lib/app.svelte";
-  import { clockText, teamColors } from "../lib/teams";
+  import { teamColors } from "../lib/teams";
 
   let { match }: { match: Match } = $props();
 
   const t = $derived(app.t.match);
-  const status = $derived.by(() => {
-    if (match.savedReplay) return match.paused ? t.replayPaused : t.savedReplay;
-    if (match.paused) return t.paused;
-    if (match.phase === "playing" && match.clock.overtime) return t.overtime;
-    return t.phases[match.phase];
-  });
   // Only spectators receive the boost of the players.
   const hasBoost = $derived(match.players.some((player) => "value" in player.car));
 
@@ -21,24 +15,6 @@
       .sort((a, b) => b.stats.score - a.stats.score || a.shortcut - b.shortcut);
   const boost = (player: Player) => ("value" in player.car ? player.car.value.boost : null);
 </script>
-
-<section class="band board">
-  {#each match.teams.slice(0, 2) as team, index (team.number)}
-    {const { ground, text } = $derived(teamColors(team))}
-    <div
-      class={["team", { right: index === 1 }]}
-      style:background={ground}
-      style:color={text}
-    >
-      <h2>{app.teamName(team.number)}</h2>
-      <output>{team.score}</output>
-    </div>
-  {/each}
-  <div class="clock">
-    <strong>{clockText(match)}</strong>
-    <span>{status}</span>
-  </div>
-</section>
 
 <section class="tables">
   {#each match.teams.slice(0, 2) as team (team.number)}
@@ -79,70 +55,9 @@
 </section>
 
 <style>
-  .board {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr);
-    min-height: 68px;
-  }
-
-  .team {
-    display: flex;
-    grid-row: 1;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    min-width: 0;
-    padding: 6px var(--side-gap);
-  }
-
-  .team.right {
-    grid-column: 3;
-    flex-direction: row-reverse;
-    text-align: right;
-  }
-
-  .team h2 {
-    display: -webkit-box;
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    font-size: 18px;
-    line-height: 1.2;
-    -webkit-box-orient: vertical;
-    overflow-wrap: break-word;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-
-  output {
-    font: 400 40px/1.2 var(--title);
-  }
-
-  .clock {
-    display: flex;
-    grid-row: 1;
-    grid-column: 2;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 0 8px;
-    background: var(--paper);
-    color: var(--ink);
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1.2;
-    text-align: center;
-  }
-
-  .clock strong {
-    font: 400 24px/1.3 var(--title);
-    font-variant-numeric: tabular-nums;
-  }
-
   .tables {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 14px 28px;
+    gap: 14px;
   }
 
   .mark {
