@@ -79,11 +79,10 @@
   {#each ["plugins", "journal", "settings"] as const as name (name)}
     <button
       class="link"
-      title={t.nav[name]}
       aria-current={isCurrent({ name }) ? "page" : undefined}
       onclick={() => app.open({ name })}
     >
-      <Icon {name} /><span class="unseen">{t.nav[name]}</span>
+      {t.nav[name]}
     </button>
   {/each}
 </nav>

@@ -7,7 +7,7 @@ export const fr: Texts = {
     overlays: "Overlays",
     pcs: "Autres PC",
     panels: "Tes outils",
-    journal: "Journal technique",
+    journal: "Journal",
     settings: "Réglages",
   },
   tray: { show: "Ouvrir BakingCore", quit: "Quitter" },
