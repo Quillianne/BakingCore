@@ -411,9 +411,17 @@ export class Baking {
      * Replaces the list of scenes that the user made from a page. The app keeps
      * it and offers each one for OBS. Those that stay in the list keep their
      * address, and those that leave it are closed.
+     *
+     * `remove` names a function that this plugin provides, such as
+     * `you.scenes@1/remove`. The user can then delete a scene from the app, which
+     * calls it with `{ id }`.
      */
-    setVariants: async (page: string, variants: Variant[]): Promise<void> => {
-      await this.request("pages.setVariants", { page, variants });
+    setVariants: async (
+      page: string,
+      variants: Variant[],
+      { remove }: { remove?: string } = {},
+    ): Promise<void> => {
+      await this.request("pages.setVariants", { page, variants, remove });
     },
     /** The full address, to open in OBS or in an `iframe`. It stays the same. */
     address: async (page: string, variant?: string): Promise<string> =>

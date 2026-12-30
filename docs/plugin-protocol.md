@@ -60,7 +60,7 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 | `secrets.set` | `key`, `value`: a text | `null` |
 | `secrets.delete` | `key` | Whether it existed |
 | `pages.open` | `page` | `null` |
-| `pages.setVariants` | `page`, `variants` | `null` |
+| `pages.setVariants` | `page`, `variants`, `remove?` | `null` |
 | `pages.address` | `page`, `variant?` | Full address of the scene |
 | `pages.renewAddress` | `page`, `variant?` | The new address |
 | `log` | `level`, `message` | `null` |
@@ -78,8 +78,8 @@ An item is written `contract@major/item`, such as `example.goals@1/count`.
 - `timeoutMs` is 10 seconds by default and 60 at most.
 - `for` is the plugin whose [element](plugins.md#extensions) needs this. It must
   extend a point of the caller, and its manifest is checked instead.
-- `variants` is a list of `{ id, title }`, see
-  [Several scenes from one page](plugins.md#several-scenes-from-one-page).
+- `variants` is a list of `{ id, title }`, and `remove` a function that the plugin
+  provides, see [Several scenes from one page](plugins.md#several-scenes-from-one-page).
 - `level` is `debug`, `info`, `warn` or `error`.
 
 [Pages have fewer rights](plugins.md#pages) than the process.

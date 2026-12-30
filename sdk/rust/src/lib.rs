@@ -376,6 +376,19 @@ impl Baking {
         self.request("pages.setVariants", params).await.map(drop)
     }
 
+    /// The same, for scenes that the user can delete from the app. It then calls
+    /// `remove` with the `id` of one, a function that this plugin provides, such as
+    /// `you.scenes@1/remove`.
+    pub async fn set_removable_variants(
+        &self,
+        page: &str,
+        variants: &[Variant],
+        remove: &str,
+    ) -> Result<()> {
+        let params = json!({ "page": page, "variants": variants, "remove": remove });
+        self.request("pages.setVariants", params).await.map(drop)
+    }
+
     /// The full address of a scene, or of one of its variants.
     pub async fn address(&self, page: &str, variant: Option<&str>) -> Result<String> {
         let params = json!({ "page": page, "variant": variant });
