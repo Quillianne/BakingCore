@@ -80,6 +80,9 @@ export const fr: Texts = {
     waitingTitle: "Lance Rocket League",
     waitingText: "BakingCore se connecte tout seul dès que le jeu est ouvert.",
     restart: "Si le jeu est déjà ouvert, redémarre-le pour appliquer le changement.",
+    otherTitle: "Une autre copie du jeu n’est pas activée",
+    otherText: (folders) =>
+      `BakingCore ne voit pas les matchs joués avec celle qui est ici : ${folders}. Active l’option si tu t’en sers.`,
     offTitle: "Une option du jeu est désactivée",
     offText:
       "Rocket League peut partager le match avec d’autres programmes, mais c’est désactivé au départ. BakingCore l’active dans un fichier de réglages du jeu et garde une copie de l’original. Rien n’est ajouté au jeu lui-même.",

@@ -197,6 +197,18 @@ fn explains_why_a_car_is_missing() {
 }
 
 #[test]
+fn a_player_without_an_item_has_none() {
+    let mut game = Game::new(None);
+    let mut players = as_player();
+    for (sent, expected) in [("Boot", Some("Boot")), ("None", None), ("", None)] {
+        players[0]["PickupClass"] = sent.into();
+        game.state(players.clone(), false);
+        let car = game.current().players[0].car.value().unwrap();
+        assert_eq!(car.item.as_deref(), expected, "{sent:?}");
+    }
+}
+
+#[test]
 fn follows_a_match_from_start_to_finish() {
     let mut game = Game::new(Some("A"));
     assert_eq!(
@@ -236,6 +248,32 @@ fn a_cancelled_match_has_no_winner() {
         game.send("MatchEnded", json!({ "WinnerTeamNum": -1 })),
         [EventKind::MatchEnded { winner: None }]
     );
+}
+
+#[test]
+fn a_name_only_tells_the_winner_when_one_team_has_it() {
+    let end = |names: [&str; 2], winner: &str| {
+        json!({ "Game": {
+            "Teams": [
+                { "Name": names[0], "TeamNum": 0, "Score": 0 },
+                { "Name": names[1], "TeamNum": 1, "Score": 1 }
+            ],
+            "bHasWinner": true, "Winner": winner
+        } })
+    };
+    for (names, winner, expected) in [
+        (["Blue", "Orange"], "Orange", Some(1)),
+        (["Team", "Team"], "Team", None),
+        (["", ""], "", None),
+    ] {
+        let mut game = Game::new(Some("A"));
+        game.state(as_player(), false);
+        game.send("UpdateState", end(names, winner));
+        assert_eq!(game.current().winner, expected, "{names:?}");
+        game.send("MatchEnded", json!({ "WinnerTeamNum": 1 }));
+        game.send("UpdateState", end(names, winner));
+        assert_eq!(game.current().winner, Some(1), "{names:?}");
+    }
 }
 
 #[test]

@@ -80,6 +80,9 @@ export const en = {
     waitingTitle: "Start Rocket League",
     waitingText: "BakingCore connects by itself as soon as the game is open.",
     restart: "If the game is already open, restart it to apply the change.",
+    otherTitle: "Another copy of the game is not turned on",
+    otherText: (folders: string) =>
+      `BakingCore does not see the matches played with the one in ${folders}. Turn the option on if you use it.`,
     offTitle: "One option of the game is off",
     offText:
       "Rocket League can share the match with other programs, but this is off at first. BakingCore turns it on in a settings file of the game and keeps a copy of the original. Nothing is added to the game itself.",
