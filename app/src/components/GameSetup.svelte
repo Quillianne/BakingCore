@@ -2,6 +2,7 @@
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import Empty from "./Empty.svelte";
+  import Poster from "./Poster.svelte";
 
   const t = $derived(app.t.setup);
   const found = $derived(app.installations?.filter((game) => !game.problem) ?? []);
@@ -23,20 +24,20 @@
 {#if app.installations === null}
   <Empty title={app.t.common.loading} text="" />
 {:else if found.length > 0 && off.length < found.length}
-  <Empty title={t.waitingTitle} text={`${t.waitingText} ${t.restart}`} />
+  <Poster title={t.waitingTitle} text={`${t.waitingText} ${t.restart}`} golden />
   {#if off.length > 0}
     <Empty title={t.otherTitle} text={t.otherText(off.map(({ folder }) => folder).join(", "))}>
       <button class="button main" onclick={enable}>{t.enable}</button>
     </Empty>
   {/if}
 {:else if off.length > 0}
-  <Empty title={reset ? t.resetTitle : t.offTitle} text={reset ? t.resetText : t.offText}>
-    <button class="button main" onclick={enable}>{t.enable}</button>
-  </Empty>
+  <Poster title={reset ? t.resetTitle : t.offTitle} text={reset ? t.resetText : t.offText} golden>
+    <button class="button" onclick={enable}>{t.enable}</button>
+  </Poster>
 {:else if app.system === "macos"}
-  <Empty title={t.macTitle} text={t.macText} />
+  <Poster title={t.macTitle} text={t.macText} golden />
 {:else}
-  <Empty title={t.missingTitle} text={t.missingText}>
-    <button class="button main" onclick={choose}>{t.choose}</button>
-  </Empty>
+  <Poster title={t.missingTitle} text={t.missingText} golden>
+    <button class="button" onclick={choose}>{t.choose}</button>
+  </Poster>
 {/if}
