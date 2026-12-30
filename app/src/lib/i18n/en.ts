@@ -371,6 +371,7 @@ export const en = {
     seePlugin: "See the plugin",
     downloaded: "The file is in your downloads folder.",
     notDownloaded: "The file could not be saved.",
+    linkFailed: "Your browser could not be opened.",
   },
   journal: {
     title: "Journal",

@@ -183,14 +183,14 @@ async fn copy_text(app: AppHandle, text: String) -> Result<(), Problem> {
 }
 
 #[tauri::command]
-async fn open_page(app: AppHandle, page: ProjectPage) -> Result<(), Problem> {
+async fn open_page(page: ProjectPage) -> Result<(), Problem> {
     let url = match page {
         ProjectPage::Home => PROJECT.into(),
         ProjectPage::WritePlugins => format!("{PROJECT}/blob/main/docs/plugins.md"),
         ProjectPage::Issues => format!("{PROJECT}/issues"),
         ProjectPage::Releases => format!("{PROJECT}/releases/latest"),
     };
-    open::url(&app, &url).map_err(other)
+    open::url(&url).map_err(other)
 }
 
 #[tauri::command]
@@ -217,16 +217,12 @@ async fn uninstall_plugin(backend: Shared<'_>, plugin: Name) -> Result<(), Probl
 }
 
 #[tauri::command]
-async fn open_plugin_folder(
-    app: AppHandle,
-    backend: Shared<'_>,
-    plugin: Name,
-) -> Result<(), Problem> {
+async fn open_plugin_folder(backend: Shared<'_>, plugin: Name) -> Result<(), Problem> {
     let folder = backend
         .plugin_folder(&plugin)
         .await
         .ok_or_else(|| Problem::new(Code::Other, "there is no such plugin"))?;
-    open::folder(&app, &folder.to_string_lossy()).map_err(other)
+    open::folder(&folder.to_string_lossy()).map_err(other)
 }
 
 /// Lets the user pick a plugin and describes it. Nothing is installed yet.
@@ -329,14 +325,14 @@ async fn refresh_catalog(backend: Shared<'_>) -> Result<(), Problem> {
 
 /// Opens the source code of a plugin of the catalogue in the browser.
 #[tauri::command]
-async fn open_source(app: AppHandle, backend: Shared<'_>, plugin: Name) -> Result<(), Problem> {
+async fn open_source(backend: Shared<'_>, plugin: Name) -> Result<(), Problem> {
     let offers = backend.catalog().await.offers.unwrap_or_default();
     let offer = offers
         .into_iter()
         .find(|offer| offer.details.id == plugin.as_str())
         .filter(|offer| offer.repository.starts_with("https://"))
         .ok_or_else(|| Problem::new(Code::Other, "its source code has no address"))?;
-    open::url(&app, &offer.repository).map_err(other)
+    open::url(&offer.repository).map_err(other)
 }
 
 #[tauri::command]
