@@ -3,6 +3,7 @@
   import AppUpdate from "../components/AppUpdate.svelte";
   import Choice from "../components/Choice.svelte";
   import Switch from "../components/Switch.svelte";
+  import ToolOrder from "../components/ToolOrder.svelte";
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
 
@@ -100,6 +101,8 @@
     </button>
   </div>
 </section>
+
+{#if app.tools.length > 1}<ToolOrder />{/if}
 
 <Accounts />
 

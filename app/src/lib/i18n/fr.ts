@@ -257,11 +257,11 @@ export const fr: Texts = {
     removeLink: "Supprimer",
     removeLinkTitle: (name) => `Supprimer le lien ${name} ?`,
     removeLinkText: "Son adresse ne marchera plus dans OBS. L’overlay lui-même reste.",
-    from: (plugin) => `Fourni par ${plugin}`,
     remove: "Supprimer",
     removeTitle: (overlay) => `Supprimer ${overlay} ?`,
     removeText: "Il disparaît aussi d’OBS, et rien ne permet de le retrouver.",
     removed: "Overlay supprimé",
+    from: (plugin) => `Fourni par ${plugin}`,
     nothingMade: (plugin) => `Tu n’en as pas encore créé avec ${plugin}.`,
     make: "Créer un overlay",
     makeWith: (plugin) => `Créer avec ${plugin}`,
@@ -428,6 +428,13 @@ export const fr: Texts = {
     source: "Code source",
     report: "Signaler un problème",
     licence: "Logiciel libre, sous licence GPL-3.0.",
+  },
+  toolOrder: {
+    title: "Ordre des outils",
+    intro:
+      "Les premiers restent dans le menu du haut. Ceux qui n’ont pas la place se rangent dans « Plus ».",
+    before: (tool) => `Avancer ${tool}`,
+    after: (tool) => `Reculer ${tool}`,
   },
   accounts: {
     title: "Mes comptes",

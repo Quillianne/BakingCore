@@ -26,6 +26,9 @@ pub struct Settings {
     /// The game that plugins and links follow by default. That of this PC if
     /// absent.
     pub main_game: Option<String>,
+    /// The tools of the menu that the user put in order, as `plugin/page`. The
+    /// others come after.
+    pub tool_order: Vec<String>,
     pub in_game: InGameSettings,
 }
 
@@ -57,6 +60,7 @@ impl Default for Settings {
             keep_running: true,
             game_folder: None,
             main_game: None,
+            tool_order: Vec::new(),
             in_game: InGameSettings::default(),
         }
     }

@@ -8,6 +8,8 @@
     settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",
     update: "M12 4v11m-5-5 5 5 5-5M5 20h14",
     back: "m14 6-6 6 6 6",
+    up: "m6 14 6-6 6 6",
+    down: "m6 10 6 6 6-6",
     add: "M12 5v14M5 12h14",
     copy: "M9 9h11v11H9V9Zm-4 6H4V4h11v1",
     renew: "M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5",

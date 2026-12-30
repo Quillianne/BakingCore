@@ -110,6 +110,7 @@ class App {
     keepRunning: true,
     gameFolder: null,
     mainGame: null,
+    toolOrder: [],
     inGame: { scene: null, source: LOCAL, shortcut: "" },
   });
   inGame = $state.raw<InGame>({
@@ -167,7 +168,16 @@ class App {
 
   readonly panels = $derived(this.#pages("panel"));
   /** Those of the menu. The page of the overlays leads to the others. */
-  readonly tools = $derived(this.panels.filter((panel) => !isOnlyEditor(panel)));
+  readonly tools = $derived.by(() => {
+    const order = this.settings.toolOrder;
+    // Those that have no place yet come last, in the order of the plugins.
+    const place = (tool: PageOfPlugin) => {
+      const index = order.indexOf(toolKey(tool));
+      return index < 0 ? order.length : index;
+    };
+    const tools = this.panels.filter((panel) => !isOnlyEditor(panel));
+    return tools.sort((one, other) => place(one) - place(other));
+  });
   /** An editor is a part of the overlays, since the menu does not have it. */
   readonly inEditor = $derived.by(() => {
     const { view } = this;
@@ -327,6 +337,18 @@ class App {
     await this.#saving;
   }
 
+  /** Swaps a tool with the one before or after it in the menu. */
+  async moveTool(tool: PageOfPlugin, by: -1 | 1) {
+    const keys = this.tools.map(toolKey);
+    const key = toolKey(tool);
+    const other = keys[keys.indexOf(key) + by];
+    if (other === undefined) return;
+    // Those of plugins that are off keep their place.
+    const all = [...new Set([...this.settings.toolOrder, ...keys])];
+    const toolOrder = all.map((one) => (one === key ? other : one === other ? key : one));
+    await this.change({ toolOrder });
+  }
+
   /** Shows a scene above the game, or nothing. */
   async showInGame(scene: Scene | null) {
     const id = scene && {
@@ -470,6 +492,9 @@ export function isActive(plugin: PluginView): boolean {
   return !["disabled", "missing", "conflict", "wrongSystem"].includes(plugin.status.type);
 }
 
+/** How the settings call a tool. */
+export const toolKey = ({ plugin, page }: PageOfPlugin) => `${plugin.details.id}/${page.name}`;
+
 /** Whether a panel does nothing but edit the scenes that the user makes. */
 export function isOnlyEditor({ plugin, page }: PageOfPlugin): boolean {
   const edited = plugin.details.pages.filter(({ editor }) => editor === page.name);
@@ -488,6 +513,7 @@ export function scenesOf(plugin: PluginView): Scene[] {
         variant: null,
         title: page.title,
         editor: page.editor,
+        removable: false,
         links: linksOf(page, null),
       };
       if (page.variants.length === 0) return page.onlyVariants ? [] : [scene];
@@ -496,6 +522,7 @@ export function scenesOf(plugin: PluginView): Scene[] {
         key: `${key}/${id}`,
         variant: id,
         title,
+        removable: page.removable,
         links: linksOf(page, id),
       }));
     });
@@ -511,5 +538,3 @@ function linksOf(page: PageView, variant: string | null): LinkView[] {
 }
 
 export const app = new App();
-        removable: false,
-        removable: page.removable,
