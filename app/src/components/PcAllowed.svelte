@@ -43,6 +43,6 @@
   }
 
   p {
-    font-size: 15px;
+    font-size: 13px;
   }
 </style>

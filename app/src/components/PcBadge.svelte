@@ -11,7 +11,7 @@
   .pc {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     max-width: 100%;
     font-weight: 600;
     overflow-wrap: anywhere;
@@ -19,8 +19,8 @@
 
   .pc::before {
     flex: none;
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     background: var(--pc);
     content: "";
   }

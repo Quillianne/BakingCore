@@ -48,22 +48,23 @@
   const allow = (allowed: Allowed) => app.attempt(() => api.allowPc(pc.id, allowed));
 </script>
 
-<article class="stack" style:--pc={app.pcColor(pc.source)}>
+<article style:--pc={app.pcColor(pc.source)}>
   <header>
-    <h2>{pc.name}</h2>
-    <span class={["status", { connected: status === "connected" }]}>{t.status[status]}</span>
-  </header>
-  {#if match}<div class="score"><MiniScore {match} /></div>{/if}
-  <p>{summary}</p>
-  <div class="row">
+    <div class="about">
+      <h2>{pc.name}</h2>
+      <span class={["status", { connected: status === "connected" }]}>{t.status[status]}</span>
+      <p class="soft">{summary}</p>
+    </div>
+    {#if match}<div class="score"><MiniScore {match} /></div>{/if}
     {#if pc.allowed.followGame}
-      <button class="button chosen" onclick={() => app.watch(pc.source)}>{t.watch}</button>
+      <button class="button" onclick={() => app.watch(pc.source)}>{t.watch}</button>
     {/if}
     <button class="button" aria-expanded={managing} onclick={() => (managing = !managing)}>
       {t.manage}
     </button>
-  </div>
+  </header>
   {#if managing}
+    <div class="stack">
     <PcAllowed allowed={pc.allowed} onchange={allow} />
     {#each pc.plugins as plugin (plugin)}
       <div class="plugin">
@@ -76,6 +77,7 @@
     <div class="row">
       <button class="button" onclick={edit}>{t.edit}</button>
       <button class="button danger" onclick={() => (open = "forget")}>{t.forget}</button>
+    </div>
     </div>
   {/if}
 </article>
@@ -101,36 +103,44 @@
 
 <style>
   article {
-    padding: 24px var(--side-gap);
-    background: var(--surface);
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
   }
 
   header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 4px 16px;
+    gap: 6px;
+  }
+
+  .about {
+    flex: 1;
+    min-width: 260px;
   }
 
   h2 {
-    font-size: 34px;
+    display: inline;
+    margin-right: 4px;
+    font: inherit;
+    font-weight: 600;
+    text-transform: none;
   }
 
   /* The colour of this PC everywhere in the app. */
   h2::before {
     display: inline-block;
-    width: 16px;
-    height: 16px;
-    margin-right: 12px;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
     background: var(--pc);
-    vertical-align: 0.1em;
+    vertical-align: 0.05em;
     content: "";
   }
 
   .status {
     color: var(--soft);
-    font-weight: 600;
+    font-size: 12.5px;
   }
 
   .status.connected {
@@ -138,7 +148,13 @@
   }
 
   .score {
-    width: 240px;
+    width: 132px;
+    margin-right: 10px;
+  }
+
+  .stack {
+    gap: 8px;
+    padding: 10px 0 4px 16px;
   }
 
   .plugin {
