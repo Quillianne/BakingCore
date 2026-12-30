@@ -920,7 +920,9 @@ mod tests {
 
         let menu = backend.menu().await;
         assert_eq!(menu.language, "fr");
-        assert_eq!(menu.panels.len(), 1);
+        // The game also lists the panel which only edits made scenes: it has
+        // no page of the overlays to lead to it.
+        assert_eq!(menu.panels.len(), 2);
         let panel = &menu.panels[0].address;
         assert!(panel.contains("/panel.html?language=fr#token="));
         // The other scene has nothing to show yet.

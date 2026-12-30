@@ -34,7 +34,7 @@ npm install --install-links --prefix examples/goal-counter
 
 ## Above the game
 
-On the *Overlays* page, *In game* shows an overlay in a transparent window above
+On the *Overlays* page, *Show on the game* shows an overlay in a transparent window above
 Rocket League, and clicks go through it.
 
 Ctrl+Shift+O opens a menu above the game, with the panels of the plugins and the

@@ -37,7 +37,7 @@ test("changes language and theme at once", async () => {
 });
 
 test("shows a simulated match", async () => {
-  await app.click("nav button", "Match");
+  await app.click("nav button", "En direct");
   await app.click("main button", "Lancer un match simulé");
   await until(() => app.run(`return document.querySelectorAll("main tbody th").length >= 4`));
   await app.click("main button", "Arrêter la simulation");
@@ -61,10 +61,10 @@ test("shows a scene above the screen during a simulated match", async () => {
     const now = await inGame();
     return now.place === place && now.editing === editing;
   };
-  await app.click("nav button", "Match");
+  await app.click("nav button", "En direct");
   await app.click("main button", "Lancer un match simulé");
   await app.click("nav button", "Overlays");
-  await app.click(".scene button", "En jeu");
+  await app.click(".scene button", "Afficher sur le jeu");
   await until(isAt("shown", false), 30);
   await app.click("main button", "Modifier par-dessus le jeu");
   await until(isAt("shown", true));
@@ -90,7 +90,7 @@ test("shows a scene above the screen during a simulated match", async () => {
   await app.click("main button", "Masquer");
   await until(() => app.run(`return !document.querySelector("main strong + p[role=status]")`));
   await until(isAt("shown", false));
-  await app.click("nav button", "Match");
+  await app.click("nav button", "En direct");
   await app.click("main button", "Arrêter la simulation");
   await until(isAt("off", false));
 });
@@ -100,9 +100,17 @@ test("offers to make a scene rather than an empty one", async () => {
   await until(() => app.run(`return document.querySelectorAll(".scene").length === 2`));
   const text = await app.run(`return document.querySelectorAll(".scene")[1].textContent`);
   assert.match(text, /Made scene/);
-  assert.doesNotMatch(text, /En jeu|Copier/);
+  assert.doesNotMatch(text, /Afficher sur le jeu|Copier/);
   await app.click(".scene button", "Créer un overlay");
-  await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
+  const address = () => app.run(`return document.querySelector("iframe:not([hidden])")?.src ?? ""`);
+  await until(async () => (await address()).includes("create=made"));
+
+  // It belongs to the overlays, so the menu does not have it.
+  const menu = await app.run(`return document.querySelector(".tools").textContent`);
+  assert.match(menu, /Panneau de test/);
+  assert.doesNotMatch(menu, /Probe editor/);
+  const current = `return document.querySelector("nav [aria-current]")?.textContent.trim()`;
+  assert.equal(await app.run(current), "Overlays");
 });
 
 test("opens the page that edits a scene", async () => {
@@ -115,7 +123,7 @@ test("opens the page that edits a scene", async () => {
   await app.click("nav button", "Overlays");
   await app.click(".scene button", "Modifier");
   await until(async () => (await edited()) === "scene");
-  await app.enter("iframe");
+  await app.enter("iframe:not([hidden])");
   await until(() => app.run(`return Boolean(window.baking)`));
   await app.run(`window.kept = true`);
   await app.enter(null);
@@ -123,7 +131,7 @@ test("opens the page that edits a scene", async () => {
   // Coming back from the menu keeps the page as it was.
   await app.click("nav button", "Plugins");
   await app.click(".tools button", "Panneau de test");
-  await app.enter("iframe");
+  await app.enter("iframe:not([hidden])");
   assert.equal(await app.run(`return window.kept`), true);
   await app.enter(null);
 });
@@ -133,7 +141,7 @@ test("asks before an account is the user's", async () => {
     app.run(`return document.querySelector(args[0])?.textContent ?? ""`, selector);
   const propose = async (name) => {
     await app.click(".tools button", "Panneau de test");
-    await app.enter("iframe");
+    await app.enter("iframe:not([hidden])");
     await until(() => app.run(`return Boolean(window.baking)`));
     await app.run(
       `await baking.call("baking.accounts@1/propose", { id: "PS4|123", name: args[0] })`,
@@ -212,8 +220,8 @@ test("listens to the shortcuts of plugins", async () => {
   // Only Linux has a simple way to press the keys of the system.
   if (process.platform !== "linux") return;
   await app.click(".tools button", "Panneau de test");
-  await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
-  await app.enter("iframe");
+  await until(() => app.run(`return Boolean(document.querySelector("iframe:not([hidden])"))`));
+  await app.enter("iframe:not([hidden])");
   await until(() => app.run(`return window.pings === 0`));
   await until(async () => {
     execFileSync("xdotool", ["key", "ctrl+alt+k"]);
@@ -231,8 +239,8 @@ test("opens the links of plugins in the browser", async () => {
   await once(site, "listening");
   try {
     await app.click(".tools button", "Panneau de test");
-    await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
-    await app.enter("iframe");
+    await until(() => app.run(`return Boolean(document.querySelector("iframe:not([hidden])"))`));
+    await app.enter("iframe:not([hidden])");
     const address = `http://127.0.0.1:${site.address().port}/page?code=1&other=2`;
     await app.run(`document.querySelector("a").href = args[0]`, address);
     await app.press("a");
@@ -287,8 +295,8 @@ test("shows a README without letting it do anything", async () => {
 
 test("the page of a plugin cannot reach the app", async () => {
   await app.click(".tools button", "Panneau de test");
-  await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
-  await app.enter("iframe");
+  await until(() => app.run(`return Boolean(document.querySelector("iframe:not([hidden])"))`));
+  await app.enter("iframe:not([hidden])");
   await until(() => app.run(`return Boolean(window.baking)`));
 
   const page = await app.run(`
