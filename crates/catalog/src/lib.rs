@@ -5,4 +5,5 @@ pub mod archive;
 pub mod compatibility;
 mod hex;
 pub mod index;
+pub mod presentation;
 pub mod signature;

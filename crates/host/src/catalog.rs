@@ -1,6 +1,7 @@
 //! Reads the catalogue: the signed index, then the packages it mentions.
 
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
@@ -10,7 +11,8 @@ use std::{
 use bakingcore_api::names::Name;
 use bakingcore_catalog::{
     archive::MAX_SIZE,
-    index::{Index, Release, digest},
+    index::{self, Index, Release, digest},
+    presentation::{self, Presentation, PresentationError},
     signature::{SignatureError, verify},
 };
 use reqwest::Client;
@@ -20,11 +22,15 @@ use crate::package::PackageFile;
 /// Where the catalogue of BakingCore publishes its index.
 const OFFICIAL: &str =
     "https://raw.githubusercontent.com/Quillianne/baking-catalog/index/index.json";
+/// Counted by GitHub, and gathered once a day.
+const OFFICIAL_DOWNLOADS: &str =
+    "https://raw.githubusercontent.com/Quillianne/baking-catalog/downloads/downloads.json";
 /// The public keys that sign it. There are several while one replaces another.
 const OFFICIAL_KEYS: [&str; 1] =
     ["2e2a4848bc0f643d89f88e63875fad0acf21ff1e1a3a06b31a269cbec605fec8"];
 
 const MAX_INDEX: u64 = 32 * 1024 * 1024;
+const MAX_DOWNLOADS: u64 = 1024 * 1024;
 
 /// A catalogue to install plugins from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +39,9 @@ pub struct CatalogSource {
     pub location: String,
     /// Public keys. An index signed by none of them is refused.
     pub keys: Vec<String>,
+    /// Address or path of the number of downloads of each plugin. Nothing signs
+    /// it, so it only serves to be shown.
+    pub downloads: Option<String>,
 }
 
 impl CatalogSource {
@@ -41,6 +50,7 @@ impl CatalogSource {
         Self {
             location: OFFICIAL.into(),
             keys: OFFICIAL_KEYS.map(String::from).into(),
+            downloads: Some(OFFICIAL_DOWNLOADS.into()),
         }
     }
 }
@@ -57,6 +67,10 @@ pub enum CatalogError {
     Signature(#[from] SignatureError),
     #[error("the package of {0} is not the one that was reviewed")]
     Altered(Name),
+    #[error(transparent)]
+    Presentation(#[from] PresentationError),
+    #[error("the numbers of downloads are damaged: {0}")]
+    Downloads(serde_json::Error),
     #[error("what {0} sent is too large")]
     TooLarge(String),
 }
@@ -68,6 +82,7 @@ pub struct Catalog {
     /// The last index received, as it was signed, for when there is no network.
     cache: PathBuf,
     index: Mutex<Option<Arc<Index>>>,
+    downloads: Mutex<BTreeMap<String, u64>>,
     refreshing: tokio::sync::Mutex<()>,
 }
 
@@ -92,6 +107,7 @@ impl Catalog {
             client,
             cache,
             index: Mutex::new(index.map(Arc::new)),
+            downloads: Mutex::default(),
             refreshing: tokio::sync::Mutex::default(),
         })
     }
@@ -136,19 +152,68 @@ impl Catalog {
     ) -> Result<PackageFile, CatalogError> {
         let source = self.source.as_ref().ok_or(CatalogError::None)?;
         let altered = || CatalogError::Altered(plugin.clone());
-        let file = &release.package;
-        let location = resolve(&source.location, &file.url);
-        let bytes = self.read(&location, file.size.min(MAX_SIZE)).await?;
-        // Checked before anything reads the file.
-        if digest(&bytes) != file.sha256 {
-            return Err(altered());
-        }
+        let bytes = self.fetch(source, plugin, &release.package, MAX_SIZE);
+        let bytes = bytes.await?;
         let package = PackageFile::from_bytes(&bytes).map_err(|_| altered())?;
         let manifest = package.manifest();
         if manifest.id != *plugin || manifest.version != release.version {
             return Err(altered());
         }
         Ok(package)
+    }
+
+    /// Gets the README of a release and its pictures. `None` if it has none.
+    pub async fn presentation(
+        &self,
+        plugin: &Name,
+        release: &Release,
+    ) -> Result<Option<Presentation>, CatalogError> {
+        let source = self.source.as_ref().ok_or(CatalogError::None)?;
+        let Some(file) = &release.presentation else {
+            return Ok(None);
+        };
+        let bytes = self.fetch(source, plugin, file, presentation::MAX_SIZE);
+        let presentation = Presentation::from_bytes(&bytes.await?)?;
+        Ok((!presentation.is_empty()).then_some(presentation))
+    }
+
+    /// How many times the packages of a plugin were downloaded, updates included.
+    pub fn downloads(&self, plugin: &Name) -> Option<u64> {
+        let downloads = self.downloads.lock();
+        let downloads = downloads.unwrap_or_else(PoisonError::into_inner);
+        downloads.get(plugin.as_str()).copied()
+    }
+
+    /// Returns whether there is something new.
+    pub async fn refresh_downloads(&self) -> Result<bool, CatalogError> {
+        let source = self.source.as_ref().ok_or(CatalogError::None)?;
+        let Some(location) = &source.downloads else {
+            return Ok(false);
+        };
+        let bytes = self.read(location, MAX_DOWNLOADS).await?;
+        let read = serde_json::from_slice(&bytes).map_err(CatalogError::Downloads)?;
+        let downloads = self.downloads.lock();
+        let mut downloads = downloads.unwrap_or_else(PoisonError::into_inner);
+        let is_new = *downloads != read;
+        *downloads = read;
+        Ok(is_new)
+    }
+
+    /// Gets a file that the index mentions, provided it is the same.
+    async fn fetch(
+        &self,
+        source: &CatalogSource,
+        plugin: &Name,
+        file: &index::PackageFile,
+        limit: u64,
+    ) -> Result<Vec<u8>, CatalogError> {
+        let location = resolve(&source.location, &file.url);
+        let bytes = self.read(&location, file.size.min(limit)).await?;
+        // Checked before anything reads the file.
+        if digest(&bytes) != file.sha256 {
+            return Err(CatalogError::Altered(plugin.clone()));
+        }
+        Ok(bytes)
     }
 
     async fn read(&self, location: &str, limit: u64) -> Result<Vec<u8>, CatalogError> {

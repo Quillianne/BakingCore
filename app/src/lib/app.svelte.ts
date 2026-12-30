@@ -17,6 +17,7 @@ import type {
   Pcs,
   PluginDetails,
   PluginView,
+  OfferView,
   Problem,
   Settings,
   Simulation,
@@ -26,6 +27,8 @@ import type {
 export type View =
   | { name: "match" | "plugins" | "catalog" | "overlays" | "pcs" | "journal" | "settings" }
   | { name: "plugin"; plugin: string }
+  /** A plugin of the catalogue, installed or not. */
+  | { name: "offer"; plugin: string }
   | { name: "panel"; plugin: string; page: string; edit?: SceneToEdit };
 
 /** The scene that a panel should open. */
@@ -196,6 +199,10 @@ class App {
 
   plugin(id: string): PluginView | undefined {
     return this.plugins.find((plugin) => plugin.details.id === id);
+  }
+
+  offer(id: string): OfferView | undefined {
+    return this.catalog.offers?.find((offer) => offer.details.id === id);
   }
 
   stateOf(source: string): GameState {

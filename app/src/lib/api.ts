@@ -9,6 +9,7 @@ import type {
   Overview,
   PlanView,
   Problem,
+  Readme,
   SceneId,
   Reach,
   Settings,
@@ -38,6 +39,9 @@ export const api = {
   /** Installs what one of the three commands above has just described. */
   installPlugin: (plugin: string) => invoke<void>("install_plugin", { plugin }),
   refreshCatalog: () => invoke<void>("refresh_catalog"),
+  /** What the author wrote about a plugin of the catalogue. */
+  pluginReadme: (plugin: string) => invoke<Readme | null>("plugin_readme", { plugin }),
+  openLink: (address: string) => invoke<void>("open_link", { address }),
   /** Answers what this plugin asked. */
   answerAccount: (plugin: string, yes: boolean) => invoke<void>("answer_account", { plugin, yes }),
   decideAccount: (id: string, mine: boolean) => invoke<void>("decide_account", { id, mine }),

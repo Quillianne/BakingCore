@@ -106,6 +106,7 @@ impl Shop {
             catalog: Some(CatalogSource {
                 location: location.into(),
                 keys: vec![self.key.public()],
+                downloads: None,
             }),
             ..HostOptions::new(self.folder.path().join("data"))
         };

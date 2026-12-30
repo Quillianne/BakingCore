@@ -7,7 +7,10 @@ use std::{path::PathBuf, sync::Arc};
 
 use bakingcore::model::SourceId;
 use bakingcore_api::names::Name;
-use bakingcore_host::{Package, PackageFile, Plan, ShortcutId};
+use bakingcore_host::{
+    Package, PackageFile, Plan, ShortcutId,
+    presentation::{Readme, web_address},
+};
 use bakingcore_link::PeerId;
 use serde::Deserialize;
 use tauri::{AppHandle, State, Wry, ipc::Invoke};
@@ -91,6 +94,8 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         plan_plugin,
         install_plugin,
         refresh_catalog,
+        plugin_readme,
+        open_link,
         answer_account,
         decide_account,
         open_source,
@@ -339,6 +344,20 @@ async fn decide_account(backend: Shared<'_>, id: String, mine: bool) -> Result<(
     backend
         .host(async |host| host.decide_account(&id, mine))
         .await
+}
+
+/// What the author wrote about a plugin of the catalogue.
+#[tauri::command]
+async fn plugin_readme(backend: Shared<'_>, plugin: Name) -> Result<Option<Readme>, Problem> {
+    backend.readme(&plugin).await
+}
+
+/// Opens a link of a README, once the user saw where it goes.
+#[tauri::command]
+async fn open_link(address: String) -> Result<(), Problem> {
+    let address = web_address(&address)
+        .ok_or_else(|| Problem::new(Code::Other, "this is not an address of the web"))?;
+    open::url(&address).map_err(other)
 }
 
 /// Opens the source code of a plugin of the catalogue in the browser.

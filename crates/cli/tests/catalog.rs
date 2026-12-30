@@ -8,8 +8,16 @@ use std::{
 };
 
 use bakingcore::Core;
+use bakingcore_catalog::{
+    presentation::{Readme, TextBlock, TextSpan},
+    signature::{SecretKey, sign, verify},
+};
 use bakingcore_host::{Block, CatalogSource, Host, HostOptions, Status};
 use serde_json::{Value, json};
+
+/// The beginning of a PNG file of 1 pixel, which is enough to recognise it.
+const PICTURE: &[u8] =
+    b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89";
 
 struct Bench {
     folder: tempfile::TempDir,
@@ -91,6 +99,9 @@ impl Bench {
         });
         self.write("github/a/goals/baking.json", &manifest.to_string());
         self.write("github/a/goals/LICENSE", "MIT");
+        let readme = format!("# Goals {version}\n\n[Guide](docs/guide.md) ![Goals](goals.png)");
+        self.write("github/a/goals/README.md", &readme);
+        fs::write(self.path("github/a/goals/goals.png"), PICTURE).unwrap();
         let repository = self.path("github/a/goals");
         git(&repository, &["init", "--quiet"]);
         git(
@@ -116,6 +127,7 @@ impl Bench {
             catalog: Some(CatalogSource {
                 location: self.path("published/index.json").to_str().unwrap().into(),
                 keys: vec![self.public.clone()],
+                downloads: Some(self.path("downloads.json").to_str().unwrap().into()),
             }),
             ..HostOptions::new(self.path("data"))
         };
@@ -158,6 +170,20 @@ async fn publishes_what_was_reviewed_until_it_is_withdrawn() {
     let host = bench.host().await;
     let plugin = "test.goals".parse().unwrap();
     host.refresh_catalog().await.unwrap();
+    assert_eq!(host.offers().unwrap()[0].downloads, None);
+    bench.write("downloads.json", r#"{ "test.goals": 12, "test.other": 3 }"#);
+    host.refresh_catalog().await.unwrap();
+    assert_eq!(host.offers().unwrap()[0].downloads, Some(12));
+    let readme = host.readme(&plugin).await.unwrap().unwrap();
+    assert_eq!(title(&readme), "Goals 1.0.0");
+    let shown = serde_json::to_string(&readme).unwrap();
+    let commit = &host.offers().unwrap()[0].release.commit;
+    let guide = format!("https://github.com/a/goals/blob/{commit}/docs/guide.md");
+    assert!(shown.contains(&guide), "{shown}");
+    assert!(
+        shown.contains(r#""goals.png":"data:image/png;base64,"#),
+        "{shown}"
+    );
     host.install_plan(&host.plan(&plugin).unwrap())
         .await
         .unwrap();
@@ -200,6 +226,14 @@ async fn publishes_what_was_reviewed_until_it_is_withdrawn() {
     run(&PUBLISH);
     host.refresh_catalog().await.unwrap();
     assert!(host.plugins()[0].update.is_some());
+    let readme = host.readme(&plugin).await.unwrap().unwrap();
+    assert_eq!(title(&readme), "Goals 1.1.0");
+    // A README that is not the one that was reviewed is not shown.
+    let file = "published/packages/test.goals-1.1.0.readme.json";
+    let reviewed = fs::read_to_string(bench.path(file)).unwrap();
+    bench.write(file, &reviewed.replace("Guide", "Trick"));
+    assert!(host.readme(&plugin).await.is_err());
+    bench.write(file, &reviewed);
     host.install_plan(&host.plan(&plugin).unwrap())
         .await
         .unwrap();
@@ -213,6 +247,55 @@ async fn publishes_what_was_reviewed_until_it_is_withdrawn() {
         host.status(&plugin),
         Some(Status::Blocked(Block::Revoked { .. }))
     ));
+}
+
+/// The first catalogues had packages only.
+#[tokio::test(flavor = "multi_thread")]
+async fn adds_the_readme_of_what_is_already_published() {
+    let bench = Bench::new();
+    bench.propose("1.0.0", json!({}));
+    bench.succeed(&BUILD);
+    bench.succeed(&PUBLISH);
+    let plugin = "test.goals".parse().unwrap();
+
+    let key = SecretKey::read(&bench.key).unwrap();
+    let text = fs::read(bench.path("published/index.json")).unwrap();
+    let mut old = verify(&text, std::slice::from_ref(&bench.public)).unwrap();
+    let release = &mut old.plugins.get_mut(&plugin).unwrap().releases[0];
+    let presentation = release.presentation.take();
+    let expected = release.clone();
+    let text = sign(&old, &[key]).unwrap();
+    assert!(!text.contains("presentation"));
+    bench.write("published/index.json", &text);
+    let host = bench.host().await;
+    host.refresh_catalog().await.unwrap();
+    assert_eq!(host.readme(&plugin).await.unwrap(), None);
+
+    let run = |command: &[&str]| bench.succeed(&[command, &INDEX].concat());
+    fs::remove_dir_all(bench.path("packages")).unwrap();
+    assert_eq!(run(&CHECK), r#"["test.goals"]"#);
+    run(&[&BUILD[..], &["--only-programs"]].concat());
+    assert!(!bench.path("packages").exists());
+    run(&BUILD);
+    // The package stays the one that people have.
+    assert!(!bench.path("packages/test.goals.baking").exists());
+    run(&PUBLISH);
+    assert_eq!(run(&CHECK), "[]");
+    host.refresh_catalog().await.unwrap();
+    let mut release = host.offers().unwrap().remove(0).release;
+    assert_eq!(release.presentation.take(), presentation);
+    assert_eq!(release, expected);
+    assert!(host.readme(&plugin).await.unwrap().is_some());
+}
+
+fn title(readme: &Readme) -> &str {
+    let Some(TextBlock::Heading { content, .. }) = readme.blocks.first() else {
+        panic!("{readme:?}");
+    };
+    let [TextSpan::Text { text }] = &content[..] else {
+        panic!("{content:?}");
+    };
+    text
 }
 
 #[test]
