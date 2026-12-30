@@ -86,21 +86,24 @@
 <style>
   .shown {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(330px, 2fr);
+    grid-template-columns: min(300px, 38%) minmax(0, 1fr);
     align-items: start;
+    gap: 20px;
+  }
+
+  section {
+    padding: 16px var(--side-gap);
   }
 
   .about {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 22px var(--side-gap);
+    gap: 10px;
   }
 
   strong {
     display: block;
-    margin-bottom: 4px;
-    font: 400 38px/1.15 var(--title);
+    font: 400 20px/1.3 var(--title);
     text-transform: uppercase;
     overflow-wrap: anywhere;
   }
@@ -110,24 +113,18 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px 20px;
-    padding-top: 14px;
+    gap: 8px 20px;
+    padding-top: 10px;
     border-top: 1px solid var(--line);
   }
 
   .line > div:first-child {
     flex: 1;
-    min-width: 260px;
+    min-width: 200px;
   }
 
   .line p {
     max-width: 70ch;
-    font-size: 15px;
-  }
-
-  @media (max-width: 1000px) {
-    .shown {
-      grid-template-columns: minmax(0, 1fr);
-    }
+    font-size: 13px;
   }
 </style>

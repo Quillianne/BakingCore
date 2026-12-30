@@ -15,7 +15,7 @@
   <h1>{t.title}</h1>
   {#each app.makers as { plugin, page } (`${plugin.details.id}/${page.name}`)}
     <button
-      class="button main"
+      class="button"
       onclick={() =>
         app.open({
           name: "panel",
@@ -24,7 +24,7 @@
           create: page.name,
         })}
     >
-      <Icon name="add" size={16} />
+      <Icon name="add" size={14} />
       {app.makers.length > 1 ? t.makeWith(plugin.details.name) : t.make}
     </button>
   {/each}
@@ -51,7 +51,7 @@
 <style>
   .scenes {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-    gap: 32px 24px;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 18px 16px;
   }
 </style>

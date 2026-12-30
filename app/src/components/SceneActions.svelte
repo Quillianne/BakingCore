@@ -62,11 +62,11 @@
   {/if}
   {#if !inGame}
     <button class="button" onclick={() => app.showInGame(scene)}>
-      <Icon name="overlays" size={16} />{app.t.inGame.show}
+      <Icon name="overlays" size={14} />{app.t.inGame.show}
     </button>
   {/if}
   {#if severalLinks}
-    <button class="button" onclick={add}><Icon name="add" size={16} />{t.addLink}</button>
+    <button class="button" onclick={add}><Icon name="add" size={14} />{t.addLink}</button>
   {:else}
     <button
       class="button icon"
@@ -74,7 +74,7 @@
       title={t.copy}
       onclick={() => copy(api.sceneUrl(id, scene.page, scene.variant), t.copied)}
     >
-      <Icon name="copy" size={18} />
+      <Icon name="copy" size={15} />
     </button>
     <button
       class="button icon"
@@ -82,7 +82,7 @@
       title={t.renew}
       onclick={() => (open = "renew")}
     >
-      <Icon name="renew" size={18} />
+      <Icon name="renew" size={15} />
     </button>
   {/if}
 </div>

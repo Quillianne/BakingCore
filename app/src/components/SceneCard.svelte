@@ -24,11 +24,17 @@
   article {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
   }
 
+  h2 {
+    font: inherit;
+    font-weight: 600;
+    text-transform: none;
+  }
+
   p {
-    font-size: 15px;
+    font-size: 13px;
   }
 </style>

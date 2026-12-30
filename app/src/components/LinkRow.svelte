@@ -53,7 +53,7 @@
   {/if}
   <FollowSelect source={link.source} onchange={(source) => change({ source })} />
   <button class="button icon" aria-label={t.copy} title={t.copy} onclick={() => copy(false)}>
-    <Icon name="copy" size={18} />
+    <Icon name="copy" size={15} />
   </button>
   <button
     class="button icon"
@@ -61,7 +61,7 @@
     title={t.renew}
     onclick={() => (open = "renew")}
   >
-    <Icon name="renew" size={18} />
+    <Icon name="renew" size={15} />
   </button>
   {#if link.id !== null}
     <button
@@ -70,7 +70,7 @@
       title={t.removeLink}
       onclick={() => (open = "remove")}
     >
-      <Icon name="remove" size={18} />
+      <Icon name="remove" size={15} />
     </button>
   {/if}
 </div>
@@ -101,24 +101,24 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    padding-top: 8px;
+    gap: 6px;
+    padding-top: 6px;
     border-top: 1px solid var(--line);
   }
 
   /* The same square as next to the name of the PC. */
   .address::before {
     flex: none;
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     background: var(--pc);
     content: "";
   }
 
   .name {
     flex: 1;
-    min-width: 130px;
-    font-weight: 500;
+    min-width: 100px;
+    font-weight: 600;
   }
 
   input.name:not(:hover, :focus) {
