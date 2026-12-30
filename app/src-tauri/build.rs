@@ -47,6 +47,7 @@ const COMMANDS: &[&str] = &[
     "allow_pc",
     "rename_pc",
     "move_pc",
+    "allow_plugin",
     "forget_pc",
     "search_pcs",
     "check_update",

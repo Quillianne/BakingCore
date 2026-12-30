@@ -387,7 +387,7 @@ mod tests {
                     "other": true
                 },
                 "functions": {
-                    "reset": { "scene": true, "input": { "properties": { "team": { "enum": [0, 1, 2] }, "why": { "type": "string" } } } },
+                    "reset": { "scene": true, "remote": true, "input": { "properties": { "team": { "enum": [0, 1, 2] }, "why": { "type": "string" } } } },
                     "undo": {}
                 },
                 "points": { "sounds": { "type": "object", "required": ["file"], "additionalProperties": false,
@@ -398,7 +398,7 @@ mod tests {
         // The other way, each of these breaks something.
         let mut back = old.clone();
         back.version = contract("1.2", json!({})).version;
-        assert_eq!(breaks(&new, &back).len(), 11, "{:#?}", breaks(&new, &back));
+        assert_eq!(breaks(&new, &back).len(), 12, "{:#?}", breaks(&new, &back));
     }
 
     #[test]

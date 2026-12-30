@@ -29,28 +29,34 @@
   let ready = $state(false);
 
   /** The catalogue may have changed since it was last read. */
-  async function look(plugin: string) {
+  async function look({ pc, plugin }: (typeof waiting)[number]) {
     ready = false;
     plan = await api.planPlugin(plugin).catch(() => null);
     if (!plan) {
       await api.refreshCatalog().catch(() => null);
       plan = await api.planPlugin(plugin).catch(() => null);
     }
+    // Already allowed, with nothing to install: there is nothing to ask.
+    if (!plan && app.plugin(plugin) && pc.plugins.includes(plugin)) {
+      await api.allowPlugin(pc.id, plugin, true).catch(() => null);
+      return;
+    }
     ready = true;
   }
 
   $effect(() => {
-    if (key && !playing && !app.inDialog && waiting[0]) void look(waiting[0].plugin);
+    if (!key) ready = false;
+    if (key && !playing && !app.inDialog && waiting[0]) void look(waiting[0]);
   });
 
-  async function accept(pc: string, plugin: string) {
+  async function accept({ pc, plugin }: (typeof waiting)[number]) {
     const first = plan?.install[0]?.details;
     if (first && !(await app.install(first))) {
       // What it takes may have changed, and has to be shown again.
-      await look(plugin);
+      await look({ pc, plugin });
       return false;
     }
-    return app.attempt(() => api.allowPlugin(pc, plugin, true));
+    return app.attempt(() => api.allowPlugin(pc.id, plugin, true));
   }
 
   const refuse = (pc: string, plugin: string) =>
@@ -70,7 +76,7 @@
       confirm={first ? (first.replaces ? t.update : t.install) : t.allow}
       cancel={first || installed ? t.refuse : t.later}
       disabled={!first && !installed}
-      onconfirm={() => accept(pc.id, plugin)}
+      onconfirm={() => accept({ pc, plugin })}
       onclose={() => refuse(pc.id, plugin)}
       onconfirmed={() => {}}
     >

@@ -249,7 +249,7 @@ export const fr: Texts = {
   pcs: {
     title: "Autres PC",
     intro:
-      "Suis ici les matchs joués sur d’autres PC, plusieurs à la fois si tu veux. Chaque PC utilise BakingCore avec ses propres plugins, et seul le match passe de l’un à l’autre.",
+      "Suis ici les matchs joués sur d’autres PC, plusieurs à la fois si tu veux. Chaque PC utilise BakingCore avec ses propres plugins, et seul le match passe de l’un à l’autre, sauf si tu autorises un plugin à demander plus.",
     link: "Relier un PC",
     none: "Aucun PC n’est relié pour l’instant.",
     status: {

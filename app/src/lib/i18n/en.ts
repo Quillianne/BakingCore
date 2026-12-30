@@ -249,7 +249,7 @@ export const en = {
   pcs: {
     title: "Other PCs",
     intro:
-      "Follow here the matches played on other PCs, several at once if you want. Each PC runs BakingCore with its own plugins, and only the match travels between them.",
+      "Follow here the matches played on other PCs, several at once if you want. Each PC runs BakingCore with its own plugins, and only the match travels between them, unless you allow a plugin to ask for more.",
     link: "Link a PC",
     none: "No PC is linked yet.",
     status: {
