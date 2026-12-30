@@ -151,6 +151,7 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
     });
     let mut plugins = backend.plugin_changes.subscribe();
     let mut catalog = backend.plugin_changes.subscribe();
+    let mut accounts = backend.plugin_changes.subscribe();
     let mut pcs = backend.pc_changes.subscribe();
     let mut sources = backend.core.watch_sources();
     let mut update = backend.update.subscribe();
@@ -183,6 +184,7 @@ pub async fn forward(app: AppHandle, backend: Arc<Backend>) {
             },
             Ok(()) = plugins.changed() => News::Plugins(backend.plugins().await),
             Ok(()) = catalog.changed() => News::Catalog(backend.catalog().await),
+            Ok(()) = accounts.changed() => News::Accounts(backend.accounts().await),
             Ok(()) = pcs.changed() => News::Pcs(backend.pcs().await),
             Ok(()) = sources.changed() => {
                 News::Sources(sources.borrow_and_update().clone())

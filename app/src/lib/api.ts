@@ -38,6 +38,9 @@ export const api = {
   /** Installs what one of the three commands above has just described. */
   installPlugin: (plugin: string) => invoke<void>("install_plugin", { plugin }),
   refreshCatalog: () => invoke<void>("refresh_catalog"),
+  /** Answers what this plugin asked. */
+  answerAccount: (plugin: string, yes: boolean) => invoke<void>("answer_account", { plugin, yes }),
+  decideAccount: (id: string, mine: boolean) => invoke<void>("decide_account", { id, mine }),
   openSource: (plugin: string) => invoke<void>("open_source", { plugin }),
   panelUrl: (plugin: string, page: string) => invoke<string>("panel_url", { plugin, page }),
   sceneUrl: (plugin: string, page: string, variant: string | null) =>

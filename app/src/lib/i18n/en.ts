@@ -409,6 +409,29 @@ export const en = {
     report: "Report a problem",
     licence: "Free software, under the GPL-3.0 licence.",
   },
+  accounts: {
+    title: "My accounts",
+    intro:
+      "The game accounts you play with, on this PC or on a console. Plugins count the matches of all of them as yours, even if you change your name.",
+    empty: "No account yet. Yours is added as soon as you play a match on this PC.",
+    howTo: "To add a console account, open one of its replays with the Replays plugin, click on your name, then on “That’s me”.",
+    unnamed: (end: string) => `Account ending in ${end}`,
+    remove: "Not me",
+    removeLabel: (name: string) => `${name} is not me`,
+    removed: "Removed",
+    removedText: "They are not added again by themselves.",
+    restore: "That’s me",
+    restoreLabel: (name: string) => `${name} is me`,
+    access: "Your game accounts",
+    accessWhy: "To know which player you are.",
+    proposal: {
+      title: (name: string) => `Is ${name} you?`,
+      text: (plugin: string, platform: string) =>
+        `${plugin} suggests adding this ${platform} account to yours. Its matches will then count as your own.`,
+      confirm: "Yes, that’s me",
+      refuse: "No",
+    },
+  },
   update: {
     ready: "Update available",
     available: (version: string) => `Version ${version} is available`,
