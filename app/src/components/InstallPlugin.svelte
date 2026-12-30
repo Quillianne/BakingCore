@@ -24,7 +24,7 @@
   {app.t.plugins.addFolder}
 </button>
 <button class="button" disabled={app.problem !== null} onclick={chooseFile}>
-  <Icon name="add" size={16} />{app.t.plugins.addFile}
+  <Icon name="add" size={14} />{app.t.plugins.addFile}
 </button>
 
 {#if chosen}
@@ -45,7 +45,7 @@
     {#if reviewed}
       <p class="soft">{t.reviewed}</p>
     {:else}
-      <p class="warning"><Icon name="warning" size={18} /><span>{t.warning}</span></p>
+      <p class="warning"><Icon name="warning" size={15} /><span>{t.warning}</span></p>
     {/if}
   </Dialog>
 {/if}
@@ -53,8 +53,8 @@
 <style>
   .warning {
     display: flex;
-    gap: 10px;
-    padding: 12px 14px;
+    gap: 8px;
+    padding: 10px 12px;
     background: var(--warn-ground);
   }
 

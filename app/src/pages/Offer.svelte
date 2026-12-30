@@ -31,7 +31,7 @@
 </script>
 
 <button class="button quiet back" onclick={() => app.open({ name: "catalog" })}>
-  <Icon name="back" size={16} />{t.back}
+  <Icon name="back" size={14} />{t.back}
 </button>
 
 <header class="head">
@@ -68,7 +68,7 @@
 <style>
   .back {
     align-self: flex-start;
-    margin-left: calc(var(--side-gap) - 16px);
+    margin-left: calc(var(--side-gap) - 12px);
   }
 
   header div {
@@ -77,7 +77,7 @@
   }
 
   header p {
-    margin-top: 4px;
-    font-size: 15px;
+    margin-top: 0;
+    font-size: 13px;
   }
 </style>

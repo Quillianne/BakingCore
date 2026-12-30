@@ -40,7 +40,7 @@
 </script>
 
 <button class="button quiet back" onclick={() => app.open({ name: "plugins" })}>
-  <Icon name="back" size={16} />{t.back}
+  <Icon name="back" size={14} />{t.back}
 </button>
 
 <header class="head">
@@ -64,7 +64,7 @@
 {/if}
 
 {#if isActive(plugin) && panels.length > 0}
-  <section class="card stack">
+  <section class="card part">
     <h2>{t.panels}</h2>
     {#each panels as page (page.name)}
       <div class="panel">
@@ -81,7 +81,7 @@
 {/if}
 
 {#if isActive(plugin) && scenes.length > 0}
-  <section class="card stack">
+  <section class="card part">
     <h2>{t.scenes}</h2>
     <div class="scenes">
       {#each scenes as scene (scene.key)}<SceneCard {scene} />{/each}
@@ -91,7 +91,7 @@
 
 {#if isActive(plugin) && plugin.shortcuts.length > 0}<PluginShortcuts {plugin} />{/if}
 
-<section class="card stack">
+<section class="card part">
   <h2>{t.about}</h2>
   <dl class="selectable">
     <dt>{t.version}</dt>
@@ -142,17 +142,17 @@
 <style>
   .button.back {
     align-self: flex-start;
-    margin-left: calc(var(--side-gap) - 16px);
+    margin-left: calc(var(--side-gap) - 12px);
   }
 
   .head {
-    gap: 14px;
+    gap: 10px;
   }
 
   .scenes {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-    gap: 32px 24px;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 18px 16px;
   }
 
   .panel {
@@ -168,7 +168,7 @@
   dl {
     display: grid;
     grid-template-columns: minmax(110px, auto) 1fr;
-    gap: 6px 20px;
+    gap: 3px 16px;
     margin: 0;
   }
 

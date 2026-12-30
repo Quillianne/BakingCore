@@ -33,7 +33,7 @@
 
 {#if text}
   <div class="trouble">
-    <Icon name="warning" size={18} />
+    <Icon name="warning" size={15} />
     <div>
       <p>{text}</p>
       {#if details.length > 0}
@@ -51,9 +51,9 @@
     display: flex;
     gap: 10px;
     width: 100%;
-    padding: 10px 14px;
+    padding: 8px 12px;
     background: var(--warn-ground);
-    font-size: 15px;
+    font-size: 13px;
   }
 
   .trouble :global(svg) {
@@ -61,7 +61,7 @@
   }
 
   details {
-    font-size: 14px;
+    font-size: 12.5px;
   }
 
   details p {

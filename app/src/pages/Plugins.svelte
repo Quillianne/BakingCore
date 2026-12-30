@@ -52,16 +52,15 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 20px;
-    min-height: 84px;
-    padding: 12px 0;
+    gap: 6px 14px;
+    min-height: 46px;
+    padding: 6px 0;
     border-top: 1px solid var(--line);
   }
 
   article:hover h2 {
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 4px;
+    text-underline-offset: 3px;
   }
 
   article :global([role="switch"]),
@@ -76,7 +75,7 @@
   }
 
   .open {
-    width: 220px;
+    width: 150px;
     padding: 0;
     border: 0;
     background: none;
@@ -84,8 +83,14 @@
     cursor: pointer;
   }
 
+  h2 {
+    font: inherit;
+    font-weight: 600;
+    text-transform: none;
+  }
+
   .open span {
-    font-size: 14px;
+    font-size: 12.5px;
   }
 
   /* The whole line opens the plugin. */

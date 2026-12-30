@@ -91,9 +91,9 @@
   article {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 84px;
-    padding: 14px 0;
+    gap: 8px;
+    min-height: 58px;
+    padding: 8px 0;
     border-top: 1px solid var(--line);
   }
 
@@ -103,8 +103,13 @@
     margin-right: 10px;
   }
 
+  h2 {
+    font: inherit;
+    font-weight: 600;
+    text-transform: none;
+  }
+
   h2 + p {
-    margin-bottom: 4px;
-    font-size: 15px;
+    font-size: 12.5px;
   }
 </style>

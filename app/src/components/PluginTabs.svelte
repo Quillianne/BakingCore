@@ -7,29 +7,24 @@
   const t = $derived(app.t.plugins);
 </script>
 
-<header class="stack">
-  <div class="head">
-    <h1>{t.title}</h1>
-    {@render children()}
-  </div>
+<header class="head">
+  <h1>{t.title}</h1>
   <div class="tabs">
     {#each [["plugins", t.installed], ["catalog", t.catalog]] as const as [name, text] (name)}
+      {const current = $derived(app.view.name === name)}
       <button
-        class="tab"
-        aria-current={app.view.name === name ? "page" : undefined}
+        class={["button", { chosen: current }]}
+        aria-current={current ? "page" : undefined}
         onclick={() => app.open({ name })}
       >
         {text}
       </button>
     {/each}
   </div>
+  {@render children()}
 </header>
 
 <style>
-  .stack {
-    gap: 8px;
-  }
-
   .tabs {
     display: flex;
   }

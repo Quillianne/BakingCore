@@ -120,7 +120,7 @@
   }
 
   h3 {
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 600;
   }
 
@@ -161,7 +161,7 @@
 
   table {
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: 12.5px;
   }
 
   th,

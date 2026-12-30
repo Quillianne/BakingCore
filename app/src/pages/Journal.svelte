@@ -44,7 +44,7 @@
   </select>
   <label><input type="checkbox" bind:checked={troubleOnly} />{t.troubleOnly}</label>
   <button class="button" disabled={shown.length === 0} onclick={copy}>
-    <Icon name="copy" size={16} />{app.t.common.copy}
+    <Icon name="copy" size={14} />{app.t.common.copy}
   </button>
 </div>
 
@@ -73,19 +73,19 @@
   }
 
   input {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
     margin: 0;
     accent-color: var(--accent);
   }
 
   .entry {
     display: grid;
-    grid-template-columns: auto 92px 1fr;
+    grid-template-columns: auto 62px 1fr;
     align-items: baseline;
-    gap: 16px;
-    padding: 8px 0;
-    font-size: 15px;
+    gap: 12px;
+    padding: 5px 0;
+    font-size: 13px;
   }
 
   .entry + .entry {
@@ -97,18 +97,15 @@
   }
 
   .level {
-    padding: 2px 8px;
-    background: var(--surface);
-    font-size: 14px;
     font-weight: 600;
   }
 
   .warning .level {
-    background: var(--warn-ground);
+    color: var(--accent-text);
   }
 
   .error .level {
-    background: var(--bad-ground);
+    color: var(--bad);
   }
 
   .text {
