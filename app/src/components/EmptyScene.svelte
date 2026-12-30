@@ -11,7 +11,7 @@
   const t = $derived(app.t.overlays);
   const editor = $derived(page.editor);
   const open = (panel: string) =>
-    app.open({ name: "panel", plugin: plugin.details.id, page: panel });
+    app.open({ name: "panel", plugin: plugin.details.id, page: panel, create: page.name });
 </script>
 
 <div class="scene">

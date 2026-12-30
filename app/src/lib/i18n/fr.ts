@@ -2,12 +2,12 @@ import type { Texts } from "./en";
 
 export const fr: Texts = {
   nav: {
-    match: "Match",
+    match: "En direct",
     plugins: "Plugins",
     overlays: "Overlays",
     pcs: "Autres PC",
     panels: "Tes outils",
-    journal: "Journal",
+    journal: "Journal technique",
     settings: "Réglages",
   },
   tray: { show: "Ouvrir BakingCore", quit: "Quitter" },
@@ -31,7 +31,7 @@ export const fr: Texts = {
     waitingThereText: "Le match s’affiche ici dès que ce PC est connecté et que son jeu est ouvert.",
   },
   match: {
-    title: "Match",
+    title: "En direct",
     closed: "Jeu fermé",
     noneYet: "Pas de match",
     watching: (pc, main) =>
@@ -44,7 +44,7 @@ export const fr: Texts = {
       countdown: "Engagement",
       playing: "En cours",
       goal: "But !",
-      goalReplay: "Ralenti du but",
+      goalReplay: "Replay du but",
       ended: "Match terminé",
       podium: "Podium",
     },
@@ -208,6 +208,16 @@ export const fr: Texts = {
     search: "Chercher un plugin",
     source: "Code source",
     see: "Installé",
+    more: "En savoir plus",
+    back: "Catalogue",
+    downloads: (count: number) =>
+      `${count.toLocaleString("fr")} téléchargement${count < 2 ? "" : "s"}`,
+    downloadsHint: "Mises à jour comprises",
+    noReadme: "L’auteur n’a pas encore présenté ce plugin.",
+    readmeFailed: "La présentation n’a pas pu être lue.",
+    linkTitle: "Ouvrir ce lien dans le navigateur ?",
+    linkText: "L’auteur du plugin a mis ce lien. Vérifie l’adresse avant de l’ouvrir.",
+    linkOpen: "Ouvrir",
     useReviewed: "Prendre la version relue",
     empty: "Le catalogue est vide pour l’instant.",
     nothingFound: "Aucun plugin ne correspond.",
@@ -227,8 +237,8 @@ export const fr: Texts = {
     edit: "Modifier",
     copy: "Copier l’adresse",
     copied: "Adresse copiée. Colle-la dans une source « Navigateur » d’OBS.",
-    renew: "Nouvelle adresse",
-    renewTitle: "Créer une nouvelle adresse ?",
+    renew: "Remplacer l’adresse",
+    renewTitle: "Remplacer l’adresse ?",
     renewText:
       "C’est utile si l’adresse a été vue en stream. L’ancienne ne marchera plus : il faudra coller la nouvelle dans OBS.",
     renewed: "La nouvelle adresse est copiée. Remplace l’ancienne dans OBS.",
@@ -248,6 +258,7 @@ export const fr: Texts = {
     from: (plugin) => `Fourni par ${plugin}`,
     nothingMade: (plugin) => `Tu n’en as pas encore créé avec ${plugin}.`,
     make: "Créer un overlay",
+    makeWith: (plugin) => `Créer avec ${plugin}`,
   },
   pcs: {
     title: "Autres PC",
@@ -329,14 +340,14 @@ export const fr: Texts = {
   },
   inGame: {
     title: "Par-dessus le jeu",
-    show: "En jeu",
+    show: "Afficher sur le jeu",
     hide: "Masquer",
     edit: "Modifier par-dessus le jeu",
     done: "Rendre la main au jeu",
     choose:
-      "Choisis un overlay ci-dessous avec « En jeu ». Il s’affiche par-dessus Rocket League, et les clics le traversent.",
+      "Choisis un overlay ci-dessous avec « Afficher sur le jeu ». Il s’affiche par-dessus Rocket League, et les clics le traversent.",
     chooseMac:
-      "Choisis un overlay ci-dessous avec « En jeu ». Rocket League ne fonctionne pas sur macOS, mais l’overlay couvre l’écran pendant un match simulé.",
+      "Choisis un overlay ci-dessous avec « Afficher sur le jeu ». Rocket League ne fonctionne pas sur macOS, mais l’overlay couvre l’écran pendant un match simulé.",
     places: {
       noScene: "Cet overlay n’est plus disponible. Son plugin est peut-être désactivé.",
       starting: "Ouverture…",
@@ -375,7 +386,7 @@ export const fr: Texts = {
     linkFailed: "Impossible d’ouvrir ton navigateur.",
   },
   journal: {
-    title: "Journal",
+    title: "Journal technique",
     intro: "Ce que signalent les plugins et l’app, et chaque commande envoyée au jeu.",
     all: "Tout",
     app: "L’app",

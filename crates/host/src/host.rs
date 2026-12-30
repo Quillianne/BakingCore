@@ -18,6 +18,7 @@ use bakingcore_api::{
 use bakingcore_catalog::{
     archive::{Archive, ArchiveError},
     index::{Provided, Release},
+    presentation::{Place, Readme},
 };
 use semver::Version;
 use serde_json::Value;
@@ -149,6 +150,8 @@ pub struct Offer {
     pub release: Release,
     /// The version already there, wherever it comes from.
     pub installed: Option<Version>,
+    /// Of all its versions, updates included. `None` if it is not known.
+    pub downloads: Option<u64>,
 }
 
 /// A plugin whose files are ready in the `.incoming` folder.
@@ -374,9 +377,28 @@ impl Host {
                 repository: entry.repository.clone(),
                 release: best(&index, id)?.clone(),
                 installed: installed.map(|p| p.package.manifest.version.clone()),
+                downloads: self.shared.catalog.downloads(id),
             })
         });
         Some(offers.collect())
+    }
+
+    /// The README of the version that the catalogue offers here. `None` if it has
+    /// none.
+    pub async fn readme(&self, plugin: &Name) -> Result<Option<Readme>, HostError> {
+        let catalog = &self.shared.catalog;
+        let index = catalog.index().ok_or(CatalogError::None)?;
+        let Some((entry, release)) = index.plugins.get(plugin).zip(best(&index, plugin)) else {
+            return Ok(None);
+        };
+        let place = Place {
+            repository: &entry.repository,
+            commit: &release.commit,
+            folder: entry.folder.as_deref(),
+        };
+        let presentation = catalog.presentation(plugin, release).await?;
+        let readme = presentation.map(|presentation| presentation.read(place));
+        Ok(readme.transpose().map_err(CatalogError::from)?)
     }
 
     /// Reads the catalogue again and stops the plugins it withdrew. This also
@@ -868,6 +890,12 @@ async fn refresh(shared: &Arc<Shared>) -> Result<(), CatalogError> {
     if shared.catalog.refresh().await? {
         let _operation = shared.operation.lock().await;
         apply(shared).await;
+    }
+    // Only for information, so the catalogue works without it.
+    match shared.catalog.refresh_downloads().await {
+        Ok(true) => shared.changed(),
+        Ok(false) => {}
+        Err(error) => tracing::debug!(%error, "the downloads were not counted"),
     }
     Ok(())
 }

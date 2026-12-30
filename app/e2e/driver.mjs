@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
+import { environment } from "./catalog.mjs";
 
 const PORT = 4444;
 /** The local server of the app. */
@@ -52,6 +53,7 @@ export async function openApp() {
     stdio: "inherit",
     // Tauri only lets itself be driven when asked to.
     env: {
+      ...environment,
       ...process.env,
       TAURI_AUTOMATION: "true",
       TAURI_WEBVIEW_AUTOMATION: "true",

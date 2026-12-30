@@ -66,6 +66,10 @@ pub struct Release {
     /// Seconds since 1970.
     pub published: u64,
     pub package: PackageFile,
+    /// Its README and pictures, as a [`Presentation`](crate::presentation::Presentation).
+    /// Absent from what was published before they were shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub presentation: Option<PackageFile>,
     /// Version of the plugin API it needs.
     pub api: u32,
     pub name: String,
@@ -101,6 +105,16 @@ pub struct PackageFile {
 pub struct Provided {
     pub name: Name,
     pub version: ContractVersion,
+}
+
+impl PackageFile {
+    pub fn new(url: String, bytes: &[u8]) -> Self {
+        Self {
+            url,
+            size: bytes.len() as u64,
+            sha256: digest(bytes),
+        }
+    }
 }
 
 impl Provided {
@@ -197,11 +211,8 @@ impl Release {
             version,
             commit: origin.commit,
             published: origin.published,
-            package: PackageFile {
-                url: origin.url,
-                size: bytes.len() as u64,
-                sha256: digest(bytes),
-            },
+            package: PackageFile::new(origin.url, bytes),
+            presentation: None,
             api,
             name,
             description,

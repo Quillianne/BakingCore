@@ -14,14 +14,24 @@ workspace = true
 
 [dependencies]
 bakingcore-api.workspace = true
+base64 = "0.22.1"
 ed25519-dalek = "3.0.0"
 getrandom = "0.4.4"
+imagesize = { version = "0.15.0", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+percent-encoding = "2.3.2"
+pulldown-cmark = { version = "0.13.6", default-features = false }
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 thiserror = "2.0.27"
+ts-rs = { version = "12.0.1", default-features = false, features = ["serde-compat", "no-serde-warnings"], optional = true }
+url = "2.5.9"
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[features]
+# For the types of the interface, see `app/src-tauri/src/types.rs`.
+typescript = ["dep:ts-rs"]
 
 [dev-dependencies]
 tempfile = "3.27.0"

@@ -74,7 +74,7 @@ This example uses the SDK of this repository. A plugin of yours takes
 | Field | Meaning |
 | --- | --- |
 | `id` | Unique name with at least one dot, such as `author.plugin`. `baking.core` is taken by the app |
-| `name`, `description`, `author` | Shown to users. `description` is optional |
+| `name`, `description`, `author` | Shown to users. `description` is optional. The catalogue also shows `README.md` and its pictures, see [its rules](https://github.com/Quillianne/baking-catalog#propose-a-plugin) |
 | `version` | Version of the plugin, such as `1.2.0` |
 | `api` | Version of the plugin API: `2`, or `1` to also run on the first betas |
 | `license` | [SPDX identifier](https://spdx.org/licenses/) |
@@ -292,8 +292,13 @@ If the user can change a scene, name the panel that does it as its `editor`:
 The *Overlays* page of the app then shows *Edit* next to the scene, or next to each
 of its variants. The address of the panel holds `edit`, the name of the scene page,
 and `variant` when there is one: `editor.html?language=en&edit=scene&variant=match`.
-The panel loads again each time, so it should save as the user goes. It opens without
-`edit` from the menu of the app.
+The panel loads again each time, so it should save as the user goes.
+
+If the scene has `onlyVariants`, the page also offers to make another one. The address
+then holds `create`, the name of the scene page, instead of `edit`:
+`editor.html?language=en&create=scene`. A panel that only edits such scenes is not in the
+menu of the app, since the *Overlays* page leads to it. Any other panel stays there, and
+opens without `edit` nor `create`.
 
 Without an `editor`, the app only offers to show the scene.
 

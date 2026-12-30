@@ -8,12 +8,13 @@
   "uses": { "baking.accounts": { "version": "1.0", "optional": true } },
   "pages": {
     "panel": { "kind": "panel", "title": { "en": "Probe panel", "fr": "Panneau de test" }, "file": "panel.html" },
+    "editor": { "kind": "panel", "title": "Probe editor", "file": "panel.html" },
     "scene": { "kind": "scene", "title": "Probe scene", "file": "scene.html", "editor": "panel" },
     "made": {
       "kind": "scene",
       "title": "Made scene",
       "file": "scene.html",
-      "editor": "panel",
+      "editor": "editor",
       "onlyVariants": true
     }
   },

@@ -10,7 +10,9 @@ use bakingcore::{
     model::{Connection, SourceId},
 };
 use bakingcore_api::{keys::Keys, manifest::PageKind, names::Name};
-use bakingcore_host::{CatalogSource, Host, HostError, HostOptions, Plan, ShortcutId, Status};
+use bakingcore_host::{
+    CatalogSource, Host, HostError, HostOptions, Plan, ShortcutId, Status, presentation::Readme,
+};
 use bakingcore_link::Link;
 use bakingcore_overlay::{Order, Scene};
 use bakingcore_simulator::{BUILT_IN, Options, Program, Scenario, Simulator};
@@ -249,6 +251,11 @@ impl Backend {
 
     pub async fn refresh_catalog(&self) -> Result<(), Problem> {
         self.unless_closing(async |host| host.refresh_catalog().await)
+            .await
+    }
+
+    pub async fn readme(&self, plugin: &Name) -> Result<Option<Readme>, Problem> {
+        self.unless_closing(async |host| host.readme(plugin).await)
             .await
     }
 
@@ -686,6 +693,7 @@ fn test_catalog() -> Option<CatalogSource> {
     Some(CatalogSource {
         location: std::env::var("BAKING_CATALOG").ok()?,
         keys: vec![std::env::var("BAKING_CATALOG_PUBLIC_KEY").ok()?],
+        downloads: std::env::var("BAKING_CATALOG_DOWNLOADS").ok(),
     })
 }
 
@@ -912,7 +920,9 @@ mod tests {
 
         let menu = backend.menu().await;
         assert_eq!(menu.language, "fr");
-        assert_eq!(menu.panels.len(), 1);
+        // The game also lists the panel which only edits made scenes: it has
+        // no page of the overlays to lead to it.
+        assert_eq!(menu.panels.len(), 2);
         let panel = &menu.panels[0].address;
         assert!(panel.contains("/panel.html?language=fr#token="));
         // The other scene has nothing to show yet.
@@ -989,6 +999,7 @@ mod tests {
             catalog: Some(CatalogSource {
                 location: shop.path().join("index.json").to_str().unwrap().into(),
                 keys: vec![key.public()],
+                downloads: None,
             }),
             ..HostOptions::new(data.path())
         };

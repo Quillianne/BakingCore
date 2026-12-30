@@ -118,8 +118,9 @@ pub struct Page {
     /// Relative to the `web` folder.
     pub file: InnerPath,
     /// For a scene: the panel that edits it, in the app and above the game. The
-    /// address of that panel gets `edit=<page>&variant=<id>` in the app, and
-    /// `inGame=<page>&variant=<id>` above the game.
+    /// address of that panel gets `edit=<page>&variant=<id>` in the app, or
+    /// `create=<page>` for a new scene, and `inGame=<page>&variant=<id>` above
+    /// the game.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editor: Option<String>,
     /// For a scene that shows nothing until the user makes variants of it.

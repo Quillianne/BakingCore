@@ -129,6 +129,8 @@ pub struct OfferView {
     pub details: PluginDetails,
     /// Where its source code is.
     pub repository: String,
+    /// Of all its versions, updates included. Absent if it is not known.
+    pub downloads: Option<u64>,
 }
 
 /// The game accounts that the user plays with.
@@ -394,6 +396,7 @@ impl From<Offer> for OfferView {
         Self {
             details: PluginDetails::of_release(&offer.plugin, &offer.release),
             repository: offer.repository,
+            downloads: offer.downloads,
         }
     }
 }
