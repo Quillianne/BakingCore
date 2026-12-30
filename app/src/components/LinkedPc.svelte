@@ -11,7 +11,6 @@
   let open = $state<"edit" | "forget" | null>(null);
   let name = $state("");
   let address = $state("");
-  let managing = $state(false);
   const t = $derived(app.t.pcs);
   const connected = $derived(pc.status.type === "connected" ? pc.status : null);
   const status = $derived(app.pcs?.paused ? "paused" : pc.status.type);
@@ -48,39 +47,37 @@
   const allow = (allowed: Allowed) => app.attempt(() => api.allowPc(pc.id, allowed));
 </script>
 
-<article style:--pc={app.pcColor(pc.source)}>
-  <header>
-    <div class="about">
-      <h2>{pc.name}</h2>
-      <span class={["status", { connected: status === "connected" }]}>{t.status[status]}</span>
-      <p class="soft">{summary}</p>
-    </div>
+<header class="head" style:--pc={app.pcColor(pc.source)}>
+  <h2 class="title">{pc.name}</h2>
+  <span class={["status", { connected: status === "connected" }]}>{t.status[status]}</span>
+</header>
+{#if pc.allowed.followGame}
+  <div class="row">
     {#if match}<div class="score"><MiniScore {match} /></div>{/if}
-    {#if pc.allowed.followGame}
-      <button class="button" onclick={() => app.watch(pc.source)}>{t.watch}</button>
-    {/if}
-    <button class="button" aria-expanded={managing} onclick={() => (managing = !managing)}>
-      {t.manage}
-    </button>
-  </header>
-  {#if managing}
-    <div class="stack">
-    <PcAllowed allowed={pc.allowed} onchange={allow} />
-    {#each pc.plugins as plugin (plugin)}
-      <div class="plugin">
-        <span>{t.usesPlugin(app.plugin(plugin)?.details.name ?? plugin)}</span>
-        <button class="button" onclick={() => app.attempt(() => api.allowPlugin(pc.id, plugin, false))}>
-          {t.removePlugin}
-        </button>
-      </div>
-    {/each}
-    <div class="row">
-      <button class="button" onclick={edit}>{t.edit}</button>
-      <button class="button danger" onclick={() => (open = "forget")}>{t.forget}</button>
+    <button class="button main" onclick={() => app.watch(pc.source)}>{t.watch}</button>
+  </div>
+{/if}
+<p class="soft">{summary}</p>
+<section class="card part">
+  <h2>{t.allowed}</h2>
+  <PcAllowed allowed={pc.allowed} onchange={allow} />
+  {#each pc.plugins as plugin (plugin)}
+    <div class="plugin">
+      <span>{t.usesPlugin(app.plugin(plugin)?.details.name ?? plugin)}</span>
+      <button class="button" onclick={() => app.attempt(() => api.allowPlugin(pc.id, plugin, false))}>
+        {t.removePlugin}
+      </button>
     </div>
-    </div>
-  {/if}
-</article>
+  {/each}
+</section>
+<section class="card part">
+  <h2>{t.edit}</h2>
+  <p>{pc.name} · <span class="soft">{pc.address ?? t.addressNone}</span></p>
+  <div class="row">
+    <button class="button" onclick={edit}>{t.change}</button>
+    <button class="button danger" onclick={() => (open = "forget")}>{t.forget}</button>
+  </div>
+</section>
 
 {#if open === "edit"}
   <Dialog title={pc.name} confirm={t.save} onconfirm={save} onclose={() => (open = null)}>
@@ -102,45 +99,19 @@
 {/if}
 
 <style>
-  article {
-    padding: 10px 0;
-    border-top: 1px solid var(--line);
-  }
-
-  header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .about {
-    flex: 1;
-    min-width: 260px;
-  }
-
-  h2 {
-    display: inline;
-    margin-right: 4px;
-    font: inherit;
-    font-weight: 600;
-    text-transform: none;
-  }
-
   /* The colour of this PC everywhere in the app. */
-  h2::before {
+  .title::before {
     display: inline-block;
-    width: 8px;
-    height: 8px;
-    margin-right: 8px;
+    width: 10px;
+    height: 10px;
+    margin-right: 9px;
     background: var(--pc);
-    vertical-align: 0.05em;
+    vertical-align: 0.1em;
     content: "";
   }
 
   .status {
     color: var(--soft);
-    font-size: 12.5px;
   }
 
   .status.connected {
@@ -148,13 +119,7 @@
   }
 
   .score {
-    width: 132px;
-    margin-right: 10px;
-  }
-
-  .stack {
-    gap: 8px;
-    padding: 10px 0 4px 16px;
+    width: 124px;
   }
 
   .plugin {

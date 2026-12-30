@@ -43,9 +43,9 @@
   </select>
 {/snippet}
 
-<section class="card part">
-  <h2>{t.open}</h2>
-  <p class="soft">{t.openText}</p>
+<header class="head"><h2 class="title">{t.open}</h2></header>
+<p class="soft">{t.openText}</p>
+<section class="card stack">
   {#if pcs.code}
     <div>
       <p class="soft">{t.typeThis}</p>

@@ -266,7 +266,6 @@ export const fr: Texts = {
     intro:
       "Suis ici les matchs joués sur d’autres PC, plusieurs à la fois si tu veux. Chaque PC utilise BakingCore avec ses propres plugins, et seul le match passe de l’un à l’autre, sauf si tu autorises un plugin à demander plus.",
     link: "Relier un PC",
-    none: "Aucun PC n’est relié pour l’instant.",
     status: {
       paused: "Coupé",
       connected: "Connecté",
@@ -286,7 +285,9 @@ export const fr: Texts = {
       noGive: "Il ne reçoit pas le tien.",
     },
     watch: "Voir son match",
-    manage: "Gérer",
+    allowed: "Autorisations",
+    change: "Modifier",
+    withCode: "Avec un code",
     allow: {
       followGame: "Suivre son match ici",
       shareGame: "Lui montrer le match joué ici",
@@ -346,9 +347,9 @@ export const fr: Texts = {
     edit: "Modifier par-dessus le jeu",
     done: "Rendre la main au jeu",
     choose:
-      "Choisis un overlay ci-dessous avec « Afficher sur le jeu ». Il s’affiche par-dessus Rocket League, et les clics le traversent.",
+      "Choisis un overlay, puis « Afficher sur le jeu ». Il s’affiche par-dessus Rocket League, et les clics le traversent.",
     chooseMac:
-      "Choisis un overlay ci-dessous avec « Afficher sur le jeu ». Rocket League ne fonctionne pas sur macOS, mais l’overlay couvre l’écran pendant un match simulé.",
+      "Choisis un overlay, puis « Afficher sur le jeu ». Rocket League ne fonctionne pas sur macOS, mais l’overlay couvre l’écran pendant un match simulé.",
     places: {
       noScene: "Cet overlay n’est plus disponible. Son plugin est peut-être désactivé.",
       starting: "Ouverture…",

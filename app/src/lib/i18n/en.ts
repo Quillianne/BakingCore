@@ -266,7 +266,6 @@ export const en = {
     intro:
       "Follow here the matches played on other PCs, several at once if you want. Each PC runs BakingCore with its own plugins, and only the match travels between them, unless you allow a plugin to ask for more.",
     link: "Link a PC",
-    none: "No PC is linked yet.",
     status: {
       paused: "Stopped",
       connected: "Connected",
@@ -286,7 +285,9 @@ export const en = {
       noGive: "It does not receive yours.",
     },
     watch: "See its match",
-    manage: "Manage",
+    allowed: "Permissions",
+    change: "Edit",
+    withCode: "With a code",
     allow: {
       followGame: "Follow its match here",
       shareGame: "Show it the match played here",
@@ -345,9 +346,9 @@ export const en = {
     hide: "Hide",
     edit: "Edit above the game",
     done: "Back to the game",
-    choose: "Choose an overlay below with “Show on the game”. It appears above Rocket League, and clicks go through it.",
+    choose: "Choose an overlay, then “Show on the game”. It appears above Rocket League, and clicks go through it.",
     chooseMac:
-      "Choose an overlay below with “Show on the game”. Rocket League does not run on macOS, but the overlay covers the screen during a simulated match.",
+      "Choose an overlay, then “Show on the game”. Rocket League does not run on macOS, but the overlay covers the screen during a simulated match.",
     places: {
       noScene: "This overlay is no longer available. Its plugin may be off.",
       starting: "Opening…",
