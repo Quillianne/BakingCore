@@ -1,8 +1,9 @@
 <script lang="ts">
   import { app, LOCAL, type View } from "../lib/app.svelte";
   import Icon from "./Icon.svelte";
-  import PcBadge from "./PcBadge.svelte";
   import Logo from "./Logo.svelte";
+  import MiniScore from "./MiniScore.svelte";
+  import PcBadge from "./PcBadge.svelte";
 
   type Simple = "match" | "plugins" | "overlays" | "pcs" | "journal" | "settings";
 
@@ -15,6 +16,8 @@
         ? "connected"
         : "searching",
   );
+
+  const match = $derived(app.stateOf(app.main).match);
 
   function isCurrent(view: View): boolean {
     const current = app.view;
@@ -29,22 +32,25 @@
   }
 </script>
 
-{#snippet link(view: View, icon: Simple | "panel", text: string)}
+{#snippet link(view: View, icon: Simple | null, text: string, big = false)}
   <button
-    class="link"
+    class={["link", { big }]}
     aria-current={isCurrent(view) ? "page" : undefined}
     onclick={() => app.open(view)}
   >
-    <Icon name={icon} /><span>{text}</span>
+    {#if icon}<Icon name={icon} />{:else}<i class="initial" aria-hidden="true">{text[0]}</i>{/if}
+    <span>{text}</span>
   </button>
 {/snippet}
 
-<nav>
+<nav class="side">
   <div class="brand"><Logo />BakingCore</div>
 
-  {#each ["match", "overlays", "pcs"] as const as name (name)}
-    {@render link({ name }, name, t.nav[name])}
-  {/each}
+  <div class="first">
+    {#each ["match", "overlays", "pcs"] as const as name (name)}
+      {@render link({ name }, name, t.nav[name], true)}
+    {/each}
+  </div>
 
   <div class="tools">
     {#if app.tools.length > 0}
@@ -52,7 +58,7 @@
       {#each app.tools as { plugin, page } (`${plugin.details.id}/${page.name}`)}
         {@render link(
           { name: "panel", plugin: plugin.details.id, page: page.name },
-          "panel",
+          null,
           app.inLanguage(page.title),
         )}
       {/each}
@@ -70,64 +76,28 @@
 
   <div class="foot">
     {#if app.hasOtherPcs}
-      <p class="soft">{t.game.main}</p>
-      <PcBadge source={app.main} />
+      <div class="main-game">
+        <span class="soft">{t.game.main}</span>
+        <PcBadge source={app.main} />
+      </div>
     {/if}
-    <p class="game {game}">{t.game[game]}</p>
+    {#if match && !isCurrent({ name: "match" })}
+      <button class="score" aria-label={t.nav.match} onclick={() => app.watch(app.main)}>
+        <MiniScore {match} />
+      </button>
+    {:else}
+      <p class="game {game}">{t.game[game]}</p>
+    {/if}
   </div>
 </nav>
 
 <style>
   nav {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    width: 220px;
-    padding: 18px 12px 12px;
-    background: var(--side);
+    width: 228px;
   }
 
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 8px 18px;
-    font: 700 24px/1 var(--title);
-  }
-
-  .link {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 12px;
-    height: 38px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: var(--soft);
-    font-weight: 500;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .link span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .link:hover {
-    color: var(--text);
-  }
-
-  .link[aria-current] {
-    background: var(--current);
-    color: var(--text);
-  }
-
-  .link[aria-current] :global(svg) {
-    color: var(--accent);
+  .first {
+    padding-top: 12px;
   }
 
   .update {
@@ -138,44 +108,57 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 2px;
     min-height: 0;
-    margin: 14px 0;
+    margin: 16px 0;
     overflow-y: auto;
   }
 
   .tools p {
-    padding: 0 12px 4px;
-    font-size: 13px;
+    padding: 0 20px 4px;
+    font-size: 14px;
   }
 
   .foot {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
     margin-top: 10px;
-    padding: 12px 12px 2px;
-    border-top: 1px solid var(--line);
-    font-size: 13px;
+  }
+
+  .main-game {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 0 20px 8px;
+    font-size: 14px;
+  }
+
+  .score {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
   }
 
   .game {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
+    height: 52px;
+    padding: 0 24px;
+    color: #cfc4b6;
+    font-size: 15px;
   }
 
   .game::before {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--soft);
+    width: 10px;
+    height: 10px;
+    background: #8d8175;
     content: "";
   }
 
   .connected::before {
-    background: var(--good);
+    background: #7fcf8f;
   }
 
   .simulated::before {
