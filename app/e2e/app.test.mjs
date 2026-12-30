@@ -128,6 +128,38 @@ test("opens the page that edits a scene", async () => {
   await app.enter(null);
 });
 
+test("asks before an account is the user's", async () => {
+  const text = (selector) =>
+    app.run(`return document.querySelector(args[0])?.textContent ?? ""`, selector);
+  const propose = async (name) => {
+    await app.click(".tools button", "Panneau de test");
+    await app.enter("iframe");
+    await until(() => app.run(`return Boolean(window.baking)`));
+    await app.run(
+      `await baking.call("baking.accounts@1/propose", { id: "PS4|123", name: args[0] })`,
+      name,
+    );
+    await app.enter(null);
+    await until(async () => (await text("dialog h2")).includes(name));
+  };
+  await propose("Refused");
+  await app.click("dialog button", "Non");
+  await until(async () => (await text("dialog")) === "");
+  await propose("Quillianne");
+  assert.match(await text("dialog"), /Probe.*PlayStation/);
+  await app.click("dialog button", "Oui, c’est moi");
+
+  await app.click("nav button", "Réglages");
+  await until(async () => (await text("#accounts li")).includes("Quillianne"));
+  await app.click("#accounts button", "Ce n’est pas moi");
+  await until(async () => (await text("#accounts h3")) === "Retirés");
+
+  // The app says it, whatever the author wrote.
+  await app.click("nav button", "Plugins");
+  await app.click("main button", "Probe");
+  await until(async () => (await text("main")).includes("Tes comptes de jeu"));
+});
+
 test("listens to the shortcuts of plugins", async () => {
   const shortcut = async () => {
     const { plugins } = await app.run(`return window.__TAURI_INTERNALS__.invoke("overview")`);
