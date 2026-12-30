@@ -2,12 +2,12 @@ import type { Code } from "../types";
 
 export const en = {
   nav: {
-    match: "Match",
+    match: "Live",
     plugins: "Plugins",
     overlays: "Overlays",
     pcs: "Other PCs",
     panels: "Your tools",
-    journal: "Journal",
+    journal: "Technical log",
     settings: "Settings",
   },
   tray: { show: "Open BakingCore", quit: "Quit" },
@@ -31,7 +31,7 @@ export const en = {
     waitingThereText: "The match appears here as soon as that PC is connected and its game is open.",
   },
   match: {
-    title: "Match",
+    title: "Live",
     closed: "Game closed",
     noneYet: "No match",
     watching: (pc: string, main: string) =>
@@ -227,8 +227,8 @@ export const en = {
     edit: "Edit",
     copy: "Copy the address",
     copied: "Address copied. Paste it in a “Browser” source in OBS.",
-    renew: "New address",
-    renewTitle: "Create a new address?",
+    renew: "Replace the address",
+    renewTitle: "Replace the address?",
     renewText:
       "Do this if the address was seen on stream. The old one stops working, so you will have to paste the new one in OBS.",
     renewed: "The new address is copied. Replace the old one in OBS.",
@@ -330,13 +330,13 @@ export const en = {
   },
   inGame: {
     title: "Above the game",
-    show: "In game",
+    show: "Show on the game",
     hide: "Hide",
     edit: "Edit above the game",
     done: "Back to the game",
-    choose: "Choose an overlay below with “In game”. It appears above Rocket League, and clicks go through it.",
+    choose: "Choose an overlay below with “Show on the game”. It appears above Rocket League, and clicks go through it.",
     chooseMac:
-      "Choose an overlay below with “In game”. Rocket League does not run on macOS, but the overlay covers the screen during a simulated match.",
+      "Choose an overlay below with “Show on the game”. Rocket League does not run on macOS, but the overlay covers the screen during a simulated match.",
     places: {
       noScene: "This overlay is no longer available. Its plugin may be off.",
       starting: "Opening…",
@@ -375,7 +375,7 @@ export const en = {
     linkFailed: "Your browser could not be opened.",
   },
   journal: {
-    title: "Journal",
+    title: "Technical log",
     intro: "What plugins and the app report, and every command sent to the game.",
     all: "Everything",
     app: "The app",

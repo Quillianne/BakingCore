@@ -37,7 +37,7 @@ test("changes language and theme at once", async () => {
 });
 
 test("shows a simulated match", async () => {
-  await app.click("nav button", "Match");
+  await app.click("nav button", "En direct");
   await app.click("main button", "Lancer un match simulé");
   await until(() => app.run(`return document.querySelectorAll("main tbody th").length >= 4`));
   await app.click("main button", "Arrêter la simulation");
@@ -61,10 +61,10 @@ test("shows a scene above the screen during a simulated match", async () => {
     const now = await inGame();
     return now.place === place && now.editing === editing;
   };
-  await app.click("nav button", "Match");
+  await app.click("nav button", "En direct");
   await app.click("main button", "Lancer un match simulé");
   await app.click("nav button", "Overlays");
-  await app.click(".scene button", "En jeu");
+  await app.click(".scene button", "Afficher sur le jeu");
   await until(isAt("shown", false), 30);
   await app.click("main button", "Modifier par-dessus le jeu");
   await until(isAt("shown", true));
@@ -90,7 +90,7 @@ test("shows a scene above the screen during a simulated match", async () => {
   await app.click("main button", "Masquer");
   await until(() => app.run(`return !document.querySelector("main strong + p[role=status]")`));
   await until(isAt("shown", false));
-  await app.click("nav button", "Match");
+  await app.click("nav button", "En direct");
   await app.click("main button", "Arrêter la simulation");
   await until(isAt("off", false));
 });
@@ -100,7 +100,7 @@ test("offers to make a scene rather than an empty one", async () => {
   await until(() => app.run(`return document.querySelectorAll(".scene").length === 2`));
   const text = await app.run(`return document.querySelectorAll(".scene")[1].textContent`);
   assert.match(text, /Made scene/);
-  assert.doesNotMatch(text, /En jeu|Copier/);
+  assert.doesNotMatch(text, /Afficher sur le jeu|Copier/);
   await app.click(".scene button", "Créer un overlay");
   const address = () => app.run(`return document.querySelector("iframe:not([hidden])")?.src ?? ""`);
   await until(async () => (await address()).includes("create=made"));
