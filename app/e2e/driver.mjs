@@ -47,7 +47,8 @@ export async function openApp() {
       ...process.env,
       TAURI_AUTOMATION: "true",
       TAURI_WEBVIEW_AUTOMATION: "true",
-      ...(windows ? {} : { XDG_DATA_HOME: home }),
+      // The browser of the tests only asks for the page.
+      ...(windows ? {} : { XDG_DATA_HOME: home, BROWSER: "curl" }),
     },
   });
   const root = `http://127.0.0.1:${PORT}`;
@@ -107,6 +108,14 @@ export async function openApp() {
         found?.click();
         return Boolean(found);`;
       await until(() => this.run(script, selector, text));
+    },
+    /** Clicks like the mouse, which some actions of the browser ask for. */
+    async press(selector) {
+      const element = await send("POST", `${session}/element`, {
+        using: "css selector",
+        value: selector,
+      });
+      await send("POST", `${session}/element/${element[ELEMENT]}/click`, {});
     },
     resize: (width, height) => send("POST", `${session}/window/rect`, { width, height }),
     screenshot: async () => Buffer.from(await send("GET", `${session}/screenshot`), "base64"),

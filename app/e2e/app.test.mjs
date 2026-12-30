@@ -1,6 +1,8 @@
 // Opens the real app. Build it first with `npm run build:test`.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { install, openApp, until } from "./driver.mjs";
@@ -186,6 +188,29 @@ test("listens to the shortcuts of plugins", async () => {
     return app.run(`return window.pings > 0`);
   });
   await app.enter(null);
+});
+
+test("opens the links of plugins in the browser", async () => {
+  const asked = [];
+  const site = createServer((request, response) => {
+    asked.push(request.url);
+    response.end("The browser is here.");
+  }).listen(0, "127.0.0.1");
+  await once(site, "listening");
+  try {
+    await app.click(".tools button", "Panneau de test");
+    await until(() => app.run(`return Boolean(document.querySelector("iframe"))`));
+    await app.enter("iframe");
+    const address = `http://127.0.0.1:${site.address().port}/page?code=1&other=2`;
+    await app.run(`document.querySelector("a").href = args[0]`, address);
+    await app.press("a");
+    // The browser of a new computer takes its time.
+    await until(() => asked.includes("/page?code=1&other=2"), 60);
+  } finally {
+    await app.enter(null);
+    site.closeAllConnections();
+    site.close();
+  }
 });
 
 test("the page of a plugin cannot reach the app", async () => {
