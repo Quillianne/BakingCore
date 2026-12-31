@@ -249,7 +249,8 @@ impl Backend {
         })
     }
 
-    pub async fn refresh_catalog(&self) -> Result<(), Problem> {
+    /// Returns whether there was something new.
+    pub async fn refresh_catalog(&self) -> Result<bool, Problem> {
         self.unless_closing(async |host| host.refresh_catalog().await)
             .await
     }
@@ -703,6 +704,7 @@ fn test_catalog() -> Option<CatalogSource> {
     }
     Some(CatalogSource {
         location: std::env::var("BAKING_CATALOG").ok()?,
+        latest: None,
         keys: vec![std::env::var("BAKING_CATALOG_PUBLIC_KEY").ok()?],
         downloads: std::env::var("BAKING_CATALOG_DOWNLOADS").ok(),
     })
@@ -1010,6 +1012,7 @@ mod tests {
             port: 0,
             catalog: Some(CatalogSource {
                 location: shop.path().join("index.json").to_str().unwrap().into(),
+                latest: None,
                 keys: vec![key.public()],
                 downloads: None,
             }),

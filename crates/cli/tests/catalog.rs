@@ -129,6 +129,7 @@ impl Bench {
             port: 0,
             catalog: Some(CatalogSource {
                 location: self.path("published/index.json").to_str().unwrap().into(),
+                latest: None,
                 keys: vec![self.public.clone()],
                 downloads: Some(self.path("downloads.json").to_str().unwrap().into()),
             }),

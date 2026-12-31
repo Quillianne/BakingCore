@@ -102,10 +102,15 @@ impl Shop {
     }
 
     async fn host_at(&self, location: &str) -> Host {
+        self.host_with(location, None).await
+    }
+
+    async fn host_with(&self, location: &str, latest: Option<String>) -> Host {
         let options = HostOptions {
             port: 0,
             catalog: Some(CatalogSource {
                 location: location.into(),
+                latest,
                 keys: vec![self.key.public()],
                 downloads: None,
             }),
@@ -373,4 +378,30 @@ async fn keeps_the_covers_for_when_there_is_no_network() {
 fn unpack(package: &Path, folder: &Path) {
     let archive = Archive::from_bytes(&fs::read(package).unwrap()).unwrap();
     archive.unpack(folder).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reads_the_latest_when_the_user_asks() {
+    let mut shop = Shop::new();
+    shop.add("t.a", "1.0.0", &[], json!({}));
+    shop.publish();
+    let late = shop.path("late.json");
+    fs::copy(shop.path("index.json"), &late).unwrap();
+    let latest = shop.path("index.json").to_str().unwrap().to_owned();
+    let host = shop.host_with(late.to_str().unwrap(), Some(latest)).await;
+    host.refresh_catalog().await.unwrap();
+    assert!(!host.refresh_catalog().await.unwrap());
+
+    // The usual address still gives the old index.
+    shop.add("t.b", "1.0.0", &[], json!({}));
+    shop.publish();
+    assert!(host.refresh_catalog().await.unwrap());
+    assert_eq!(host.offers().unwrap().len(), 2);
+
+    // GitHub may refuse the other one, and the usual one is enough then.
+    shop.add("t.c", "1.0.0", &[], json!({}));
+    shop.publish();
+    fs::rename(shop.path("index.json"), &late).unwrap();
+    assert!(host.refresh_catalog().await.unwrap());
+    assert_eq!(host.offers().unwrap().len(), 3);
 }

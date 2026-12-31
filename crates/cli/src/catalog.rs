@@ -303,6 +303,7 @@ impl Published {
         };
         let source = CatalogSource {
             location,
+            latest: None,
             keys: folder.keys.clone(),
             downloads: None,
         };
