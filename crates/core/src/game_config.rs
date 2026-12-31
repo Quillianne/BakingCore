@@ -14,7 +14,7 @@
 //! [`GameConfig::read`] found, and calls [`GameConfig::enable`] once they agree.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     env, fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
@@ -442,15 +442,46 @@ fn epic_installations() -> Vec<PathBuf> {
         })
         .flatten();
 
-    // Where the launcher proposes to install, when it wrote nothing we can read.
-    let proposed =
-        folder("ProgramFiles").map(|programs| programs.join("Epic Games").join("rocketleague"));
+    // The launcher rewritten in 2026 keeps its records with the user's own files.
+    let rewritten = registered(r"Software\Epic Games\EpicGamesLauncher", "AppDataPath")
+        .into_iter()
+        .chain(folder("LOCALAPPDATA").map(|data| data.join("com.epicgames.eglv2")))
+        .filter_map(|data| fs::read(data.join("installations.jsonl")).ok())
+        .flat_map(|records| epic_records(&TextFile::decode(&records).text));
+
+    // Where the launchers propose to install, when they wrote nothing we can read.
+    let proposed = ["ProgramFiles", "USERPROFILE"]
+        .into_iter()
+        .filter_map(folder)
+        .map(|parent| parent.join("Epic Games").join("rocketleague"));
 
     manifests
         .chain(list)
         .filter_map(|game| epic_location(&game))
+        .chain(rewritten)
         .chain(proposed)
         .collect()
+}
+
+/// Each line is an object, added when an installation changes: the last one that
+/// has its `installationId` counts. The first line is a header.
+fn epic_records(records: &str) -> Vec<PathBuf> {
+    let mut found = BTreeMap::new();
+    for line in records.lines() {
+        let Ok(record) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let Some(id) = record["installationId"].as_str() else {
+            continue;
+        };
+        found.remove(id);
+        if record["artifactId"] == EPIC_APP
+            && let Some(folder) = record["dir"].as_str()
+        {
+            found.insert(id.to_owned(), PathBuf::from(folder));
+        }
+    }
+    found.into_values().collect()
 }
 
 fn epic_location(game: &Value) -> Option<PathBuf> {
@@ -631,6 +662,21 @@ mod tests {
         }
         let other = serde_json::json!({"AppName": "Fortnite", "InstallLocation": "D:\\Fortnite"});
         assert_eq!(epic_location(&other), None);
+    }
+
+    #[test]
+    fn reads_the_records_of_the_rewritten_epic_launcher() {
+        let records = r#"{"version":1,"writtenAt":"2026-12-03T16:56:12Z","entries":0}
+{"installationId":"A","complete":true,"dir":"C:\\Old","artifactId":"Sugar"}
+{"installationId":"B","complete":true,"dir":"C:\\Fortnite","artifactId":"Fortnite"}
+{"installationId":"C","complete":false,"dir":"D:\\Epic Games\\rocketleague","artifactId":"Sugar"}
+{"installationId":"C","complete":true,"dir":"D:\\Epic Games\\rocketleague","artifactId":"Sugar"}
+{"installationId":"A","writtenAt":"2026-12-04T10:00:00Z","deleted":true}
+{"installationId":"D","comp"#;
+        assert_eq!(
+            epic_records(records),
+            [PathBuf::from(r"D:\Epic Games\rocketleague")]
+        );
     }
 
     #[test]
