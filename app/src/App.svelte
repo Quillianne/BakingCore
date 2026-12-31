@@ -1,5 +1,6 @@
 <script lang="ts">
   import AccountProposal from "./components/AccountProposal.svelte";
+  import BackBar from "./components/BackBar.svelte";
   import Notice from "./components/Notice.svelte";
   import PluginProposal from "./components/PluginProposal.svelte";
   import TopBar from "./components/TopBar.svelte";
@@ -42,6 +43,7 @@
   <TopBar />
   <main>
     {#if app.ready}
+      {#if app.previous}<BackBar />{/if}
       <Panels />
       {#if app.view.name !== "panel"}
         {#key app.view}
@@ -98,12 +100,15 @@
   }
 
   main {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     min-height: 0;
   }
 
   .scroll {
-    height: 100%;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
   }
 

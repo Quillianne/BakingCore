@@ -2,6 +2,7 @@ import type { Texts } from "./en";
 
 export const fr: Texts = {
   nav: {
+    back: "Retour",
     match: "En direct",
     plugins: "Plugins",
     overlays: "Overlays",
@@ -143,7 +144,6 @@ export const fr: Texts = {
     write: "Créer un plugin",
     by: (author) => `par ${author}`,
     enable: (name) => `Activer ${name}`,
-    back: "Tous les plugins",
     status: {
       disabled: "Désactivé",
       missing: "Il manque quelque chose",
@@ -211,7 +211,6 @@ export const fr: Texts = {
     search: "Chercher un plugin",
     source: "Code source",
     see: "Installé",
-    back: "Catalogue",
     downloads: (count: number) =>
       `${count.toLocaleString("fr")} téléchargement${count < 2 ? "" : "s"}`,
     downloadsHint: "Mises à jour comprises",

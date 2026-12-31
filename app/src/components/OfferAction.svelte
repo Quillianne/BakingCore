@@ -18,7 +18,7 @@
 {:else if installed.reviewed}
   <button
     class="button"
-    onclick={() => app.open({ name: "plugin", plugin: id })}
+    onclick={() => app.follow({ name: "plugin", plugin: id })}
   >
     {t.see}
   </button>

@@ -1,6 +1,5 @@
 <script lang="ts">
   import Empty from "../components/Empty.svelte";
-  import Icon from "../components/Icon.svelte";
   import { api } from "../lib/api";
   import { app, type Text, type View } from "../lib/app.svelte";
 
@@ -55,13 +54,6 @@
 </script>
 
 <div class="panels" hidden={!wanted}>
-  {#if app.inEditor}
-    <div class="bar">
-      <button class="button quiet" onclick={() => app.open({ name: "overlays" })}>
-        <Icon name="back" size={14} />{app.t.nav.overlays}
-      </button>
-    </div>
-  {/if}
   {#each opened as { key, title, url } (key)}
     {#await url then src}
       <!--
@@ -86,7 +78,7 @@
       <Empty title={app.t.panel.unavailable} text={app.t.panel.unavailableText}>
         <button
           class="button"
-          onclick={() => app.open({ name: "plugin", plugin: wanted.plugin })}
+          onclick={() => app.follow({ name: "plugin", plugin: wanted.plugin })}
         >
           {app.t.panel.seePlugin}
         </button>
@@ -99,18 +91,8 @@
   .panels:not([hidden]) {
     display: flex;
     flex-direction: column;
-    height: 100%;
-  }
-
-  .bar {
-    flex: none;
-    padding: 3px 8px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .bar .button {
-    min-height: 30px;
-    padding: 0 10px 0 6px;
+    flex: 1;
+    min-height: 0;
   }
 
   /* A page that chooses no colour expects black on white. */

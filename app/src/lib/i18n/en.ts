@@ -2,6 +2,7 @@ import type { Code } from "../types";
 
 export const en = {
   nav: {
+    back: "Back",
     match: "Live",
     plugins: "Plugins",
     overlays: "Overlays",
@@ -143,7 +144,6 @@ export const en = {
     write: "Write a plugin",
     by: (author: string) => `by ${author}`,
     enable: (name: string) => `Turn on ${name}`,
-    back: "All plugins",
     status: {
       disabled: "Off",
       missing: "Something is missing",
@@ -211,7 +211,6 @@ export const en = {
     search: "Search for a plugin",
     source: "Source code",
     see: "Installed",
-    back: "Catalogue",
     downloads: (count: number) =>
       `${count.toLocaleString("en")} download${count === 1 ? "" : "s"}`,
     downloadsHint: "Updates included",
