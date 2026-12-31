@@ -644,6 +644,14 @@ mod tests {
         assert_eq!(logged_folder(b"Init: Base directory: \r\n"), None);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn reads_the_registry() {
+        let key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders";
+        assert!(registered(key, "Personal")[0].is_absolute());
+        assert!(registered(key, "Nothing").is_empty());
+    }
+
     #[test]
     fn reads_steam_libraries() {
         let list = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\Steam Library\"\n\t\t\"label\"\t\t\"\"\n";
