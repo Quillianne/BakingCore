@@ -56,7 +56,7 @@ export const fr: Texts = {
     player: "Joueur",
     points: "Points",
     goals: "Buts",
-    assists: "Passes",
+    assists: "Passes décisives",
     saves: "Arrêts",
     shots: "Tirs",
     boost: "Boost",
