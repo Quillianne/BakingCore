@@ -9,7 +9,7 @@ use std::{
 
 use bakingcore::{
     GameAddress,
-    game_config::{GameConfig, StatsApiSettings, find_installations},
+    game_config::{GameConfig, StatsApiSettings, documents_folder, find_installations},
 };
 use serde::Serialize;
 
@@ -104,7 +104,13 @@ fn folders(chosen: Option<&Path>) -> Vec<PathBuf> {
     let mut folders = find_installations();
     // The same folder can be written in several ways, such as in lower case.
     let real = |folder: &Path| fs::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
+    // The one in the documents goes with the game, which was found since.
+    let goes_with_the_game = |folder: &Path| {
+        !folders.is_empty()
+            && documents_folder().is_some_and(|documents| real(&documents) == real(folder))
+    };
     if let Some(chosen) = chosen
+        && !goes_with_the_game(chosen)
         && !folders.iter().any(|folder| real(folder) == real(chosen))
     {
         folders.push(chosen.to_owned());

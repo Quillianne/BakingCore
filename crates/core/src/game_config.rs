@@ -1,7 +1,7 @@
 //! Finds Rocket League and turns its Stats API on.
 //!
-//! The API is off by default. It is controlled by a text file in the game's
-//! folder, read when the game starts:
+//! The API is off by default. It is controlled by a text file, read when the game
+//! starts:
 //!
 //! ```ini
 //! [TAGame.MatchStatsExporter_TA]
@@ -9,6 +9,10 @@
 //! WebPort=49124
 //! PacketSendRate=30
 //! ```
+//!
+//! There are two of them. The one in the game's folder is a model. The game copies
+//! it to the documents of the user, reads the copy, and makes it again from the
+//! model after some updates. So the copy says what is on, and both are changed.
 //!
 //! Nothing here changes a file on its own: the app shows the user what
 //! [`GameConfig::read`] found, and calls [`GameConfig::enable`] once they agree.
@@ -72,36 +76,98 @@ impl StatsApiSettings {
     }
 }
 
-/// The Stats API file of one installation of the game.
+/// The Stats API files of one installation of the game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameConfig {
-    path: PathBuf,
+    /// The file that the game reads.
+    file: ConfigFile,
+    /// The one it is made from, when it is not the same.
+    model: Option<ConfigFile>,
 }
 
 impl GameConfig {
-    /// `install` is the folder that contains `TAGame`.
-    pub fn open(install: &Path) -> Result<Self, GameConfigError> {
-        let folder = install.join("TAGame").join("Config");
+    /// `folder` contains `TAGame`. It is the one of the game, or the one that the
+    /// game keeps in the documents.
+    pub fn open(folder: &Path) -> Result<Self, GameConfigError> {
+        // Only the game itself goes with the documents, not a copy of its files.
+        let is_game = folder.join("Binaries/Win64/RocketLeague.exe").is_file();
+        let documents = is_game.then(documents_folder).flatten();
+        Self::open_with(folder, documents.as_deref())
+    }
+
+    fn open_with(folder: &Path, documents: Option<&Path>) -> Result<Self, GameConfigError> {
+        let own = ConfigFile::find(folder);
+        let (file, model) = match (documents.and_then(ConfigFile::find), own) {
+            (Some(copy), model) => (copy, model),
+            (None, Some(file)) => (file, None),
+            (None, None) => return Err(GameConfigError::NoFile(folder.to_owned())),
+        };
+        Ok(Self { file, model })
+    }
+
+    /// The file that the game reads.
+    pub fn path(&self) -> &Path {
+        &self.file.path
+    }
+
+    pub fn read(&self) -> Result<StatsApiSettings, GameConfigError> {
+        self.file.read()
+    }
+
+    /// Turns the API on, after saving the original files next to them. Ports that
+    /// are already set are kept. Returns whether what the game reads had to
+    /// change, in which case the game must be restarted.
+    pub fn enable(&self, packet_rate: u32) -> Result<bool, GameConfigError> {
+        let changed = self.file.enable(packet_rate)?;
+        // Windows may protect the model. The game is on without it, until an
+        // update makes the file again.
+        if let Some(model) = &self.model
+            && let Err(error) = model.enable(packet_rate)
+        {
+            tracing::warn!(%error, "the model of the game's settings file cannot be changed");
+        }
+        Ok(changed)
+    }
+
+    /// Puts back the files as they were before [`enable`](Self::enable).
+    pub fn restore(&self) -> Result<(), GameConfigError> {
+        let Some(model) = &self.model else {
+            return self.file.restore();
+        };
+        match (self.file.restore(), model.restore()) {
+            // The game made its file from a model that was already on.
+            (Err(GameConfigError::NoBackup), Ok(())) => self.file.disable(),
+            (Ok(()), Err(GameConfigError::NoBackup)) => Ok(()),
+            (file, model) => file.and(model),
+        }
+    }
+
+    pub fn has_backup(&self) -> bool {
+        self.file.has_backup() || self.model.as_ref().is_some_and(ConfigFile::has_backup)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ConfigFile {
+    path: PathBuf,
+}
+
+impl ConfigFile {
+    fn find(folder: &Path) -> Option<Self> {
+        let folder = folder.join("TAGame").join("Config");
         FILES
             .iter()
             .map(|name| folder.join(name))
             .find(|path| path.is_file())
             .map(|path| Self { path })
-            .ok_or_else(|| GameConfigError::NoFile(install.to_owned()))
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
-    pub fn read(&self) -> Result<StatsApiSettings, GameConfigError> {
+    fn read(&self) -> Result<StatsApiSettings, GameConfigError> {
         Ok(settings(&self.load()?.text))
     }
 
-    /// Turns the API on, after saving the original file next to it. Ports that
-    /// are already set are kept. Returns whether the file had to change, in
-    /// which case the game must be restarted.
-    pub fn enable(&self, packet_rate: u32) -> Result<bool, GameConfigError> {
+    /// Returns whether the file had to change.
+    fn enable(&self, packet_rate: u32) -> Result<bool, GameConfigError> {
         if !(1..=MAX_PACKET_SEND_RATE).contains(&packet_rate) {
             return Err(GameConfigError::Rate);
         }
@@ -130,8 +196,14 @@ impl GameConfig {
         Ok(true)
     }
 
+    fn disable(&self) -> Result<(), GameConfigError> {
+        let file = self.load()?;
+        let text = set(&file.text, "PacketSendRate", "0");
+        self.store(&file.encoding.encode(&text))
+    }
+
     /// Puts back the file as it was before [`enable`](Self::enable).
-    pub fn restore(&self) -> Result<(), GameConfigError> {
+    fn restore(&self) -> Result<(), GameConfigError> {
         let backup = self.backup_path();
         let original = match fs::read(&backup) {
             Ok(original) => original,
@@ -144,7 +216,7 @@ impl GameConfig {
         fs::remove_file(&backup).map_err(at(&backup))
     }
 
-    pub fn has_backup(&self) -> bool {
+    fn has_backup(&self) -> bool {
         self.backup_path().exists()
     }
 
@@ -335,7 +407,8 @@ fn set(text: &str, key: &str, value: &str) -> String {
 }
 
 /// Looks for the game where Steam, Epic Games and Heroic install it, and where
-/// it last ran on Windows. The user can always point to another folder.
+/// it last ran on Windows. Without any, gives the folder that the game keeps in the
+/// documents. The user can always point to another folder.
 pub fn find_installations() -> Vec<PathBuf> {
     let mut found = BTreeSet::new();
     for steam in steam_folders() {
@@ -351,11 +424,51 @@ pub fn find_installations() -> Vec<PathBuf> {
 
     // The same folder can be reached by several paths, through links.
     let mut seen = BTreeSet::new();
-    found
+    let found: Vec<_> = found
         .into_iter()
         .filter(|path| path.join("TAGame").is_dir())
         .filter(|path| seen.insert(fs::canonicalize(path).unwrap_or_else(|_| path.clone())))
-        .collect()
+        .collect();
+    if found.is_empty() {
+        return documents_folder().into_iter().collect();
+    }
+    found
+}
+
+/// The folder that the user meant: people also pick one inside it, or the one
+/// that holds it.
+pub fn folder_from(chosen: &Path) -> Option<PathBuf> {
+    let inside = [
+        "rocketleague",
+        "Epic Games/rocketleague",
+        "steamapps/common/rocketleague",
+        "common/rocketleague",
+        "Rocket League",
+        "My Games/Rocket League",
+    ]
+    .map(|path| chosen.join(path));
+    chosen
+        .ancestors()
+        .map(Path::to_owned)
+        .chain(inside)
+        .find(|folder| GameConfig::open(folder).is_ok())
+}
+
+/// Where the game can keep the settings of the user on Windows. The
+/// documents can be elsewhere than usual, such as in OneDrive.
+fn documents_folders() -> impl Iterator<Item = PathBuf> {
+    registered(
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
+        "Personal",
+    )
+    .into_iter()
+    .chain(folder("USERPROFILE").map(|home| home.join("Documents")))
+    .map(|documents| documents.join("My Games").join("Rocket League"))
+}
+
+/// The one of these folders that has the Stats API file.
+pub fn documents_folder() -> Option<PathBuf> {
+    documents_folders().find(|folder| ConfigFile::find(folder).is_some())
 }
 
 fn folder(variable: &str) -> Option<PathBuf> {
@@ -514,16 +627,8 @@ fn heroic_installations() -> Vec<PathBuf> {
 
 /// The game writes its own folder at the top of its log, whatever launched it.
 fn last_run() -> Vec<PathBuf> {
-    // The documents can be elsewhere, such as in OneDrive.
-    let documents = registered(
-        r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
-        "Personal",
-    );
-    let usual = folder("USERPROFILE").map(|home| home.join("Documents"));
-    documents
-        .into_iter()
-        .chain(usual)
-        .map(|documents| documents.join("My Games/Rocket League/TAGame/Logs/Launch.log"))
+    documents_folders()
+        .map(|folder| folder.join("TAGame").join("Logs").join("Launch.log"))
         .filter_map(|log| {
             let mut start = Vec::new();
             let log = fs::File::open(log).ok()?;
@@ -596,6 +701,46 @@ mod tests {
         assert!(game.enable(120).unwrap());
         game.restore().unwrap();
         assert_eq!(fs::read_to_string(game.path()).unwrap(), updated);
+    }
+
+    #[test]
+    fn changes_the_file_that_the_game_reads_and_its_model() {
+        let (game, model) = install("DefaultStatsAPI.ini", ORIGINAL.as_bytes());
+        let (documents, copy) = install("TAStatsAPI.ini", ORIGINAL.as_bytes());
+        let both = GameConfig::open_with(game.path(), Some(documents.path())).unwrap();
+        assert_eq!(both.path(), copy.path());
+
+        // Only the file that is read says whether the game shares its matches.
+        model.enable(60).unwrap();
+        assert!(!both.read().unwrap().is_enabled());
+        assert!(both.enable(60).unwrap());
+        assert!(copy.read().unwrap().is_enabled());
+        both.restore().unwrap();
+        for file in [&copy, &model] {
+            assert_eq!(fs::read_to_string(file.path()).unwrap(), ORIGINAL);
+        }
+        assert!(!both.has_backup());
+
+        // The game made its file from a model that was on.
+        model.enable(60).unwrap();
+        fs::copy(model.path(), copy.path()).unwrap();
+        both.restore().unwrap();
+        assert!(!both.read().unwrap().is_enabled());
+        assert!(!model.read().unwrap().is_enabled());
+        assert!(matches!(both.restore(), Err(GameConfigError::NoBackup)));
+    }
+
+    #[test]
+    fn finds_the_folder_around_the_chosen_one() {
+        let parent = tempfile::tempdir().unwrap();
+        let game = parent.path().join("Epic Games").join("rocketleague");
+        let config = game.join("TAGame").join("Config");
+        fs::create_dir_all(&config).unwrap();
+        assert_eq!(folder_from(&game), None);
+        fs::write(config.join("DefaultStatsAPI.ini"), ORIGINAL).unwrap();
+        for chosen in [parent.path(), game.parent().unwrap(), &game, &config] {
+            assert_eq!(folder_from(chosen).as_deref(), Some(game.as_path()));
+        }
     }
 
     #[test]
