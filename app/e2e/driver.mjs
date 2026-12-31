@@ -42,6 +42,16 @@ function browser() {
   return folder;
 }
 
+/** Gives the folder of the settings of Linux, so that downloads stay out of the real one. */
+function config() {
+  const folder = join(home, "config");
+  const downloads = join(home, "downloads");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(downloads, { recursive: true });
+  writeFileSync(join(folder, "user-dirs.dirs"), `XDG_DOWNLOAD_DIR="${downloads}"\n`);
+  return folder;
+}
+
 export async function openApp() {
   const [program, capabilities] = windows
     ? [
@@ -57,7 +67,13 @@ export async function openApp() {
       ...process.env,
       TAURI_AUTOMATION: "true",
       TAURI_WEBVIEW_AUTOMATION: "true",
-      ...(windows ? {} : { XDG_DATA_HOME: home, PATH: `${browser()}:${process.env.PATH}` }),
+      ...(windows
+        ? {}
+        : {
+            XDG_DATA_HOME: home,
+            XDG_CONFIG_HOME: config(),
+            PATH: `${browser()}:${process.env.PATH}`,
+          }),
     },
   });
   const root = `http://127.0.0.1:${PORT}`;
