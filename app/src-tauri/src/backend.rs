@@ -259,6 +259,11 @@ impl Backend {
             .await
     }
 
+    pub async fn cover(&self, plugin: &Name) -> Result<Option<String>, Problem> {
+        self.unless_closing(async |host| host.cover(plugin).await)
+            .await
+    }
+
     pub async fn install_plan(&self, plan: &Plan) -> Result<(), Problem> {
         self.unless_closing(async |host| host.install_plan(plan).await)
             .await
@@ -984,6 +989,7 @@ mod tests {
         let entry = Entry {
             repository: "https://github.com/a/clock".into(),
             folder: None,
+            cover: None,
             releases: vec![Release::new(&archive, &bytes, Vec::new(), origin)],
         };
         let clock: Name = "test.clock".parse().unwrap();

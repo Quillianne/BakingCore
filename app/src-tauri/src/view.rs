@@ -131,6 +131,8 @@ pub struct OfferView {
     pub repository: String,
     /// Of all its versions, updates included. Absent if it is not known.
     pub downloads: Option<u64>,
+    /// Digest of its picture, which `plugin_cover` gives. Absent if it has none.
+    pub cover: Option<String>,
 }
 
 /// The game accounts that the user plays with.
@@ -399,6 +401,7 @@ impl From<Offer> for OfferView {
             details: PluginDetails::of_release(&offer.plugin, &offer.release),
             repository: offer.repository,
             downloads: offer.downloads,
+            cover: offer.cover.map(|cover| cover.sha256),
         }
     }
 }

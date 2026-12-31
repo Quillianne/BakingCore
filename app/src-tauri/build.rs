@@ -17,6 +17,7 @@ const COMMANDS: &[&str] = &[
     "install_plugin",
     "refresh_catalog",
     "plugin_readme",
+    "plugin_cover",
     "open_link",
     "answer_account",
     "decide_account",
