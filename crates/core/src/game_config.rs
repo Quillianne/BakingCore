@@ -361,7 +361,28 @@ fn folder(variable: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// A folder written in the registry, under the machine or under the user.
+#[cfg(windows)]
+fn registered(key: &str, value: &str) -> Vec<PathBuf> {
+    use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
+    [LOCAL_MACHINE, CURRENT_USER]
+        .into_iter()
+        .filter_map(|root| root.open(key).ok()?.get_string(value).ok())
+        .filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn registered(_key: &str, _value: &str) -> Vec<PathBuf> {
+    Vec::new()
+}
+
 fn steam_folders() -> Vec<PathBuf> {
+    // Steam itself can be on another drive, which only the registry tells.
+    let registered = registered(r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath")
+        .into_iter()
+        .chain(registered(r"Software\Valve\Steam", "SteamPath"));
     let windows = ["ProgramFiles(x86)", "ProgramFiles"]
         .into_iter()
         .filter_map(folder)
@@ -375,7 +396,7 @@ fn steam_folders() -> Vec<PathBuf> {
         ]
         .map(|path| home.join(path))
     });
-    windows.chain(linux).collect()
+    registered.chain(windows).chain(linux).collect()
 }
 
 /// Reads lines such as `"path"  "D:\\SteamLibrary"`.
