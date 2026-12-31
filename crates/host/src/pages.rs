@@ -150,7 +150,7 @@ impl Shared {
             .manifest
             .pages
             .get(page)
-            .filter(|page| page.kind == kind)
+            .filter(|page| page.kind.is(kind))
             .map(|page| page.file.to_string())
             .ok_or_else(|| HostError::UnknownPage {
                 plugin: plugin.clone(),

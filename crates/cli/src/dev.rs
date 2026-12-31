@@ -214,6 +214,9 @@ fn show_pages(host: &Host, shown: &mut BTreeSet<String>) {
                 PageKind::Panel => {
                     addresses.push((format!("Panel \"{title}\""), host.panel_url(id, name)));
                 }
+                PageKind::Settings => {
+                    addresses.push((format!("Settings \"{title}\""), host.panel_url(id, name)));
+                }
                 PageKind::Scene if variants.is_empty() => {
                     addresses.push((format!("Scene \"{title}\""), host.scene_url(id, name, None)));
                 }

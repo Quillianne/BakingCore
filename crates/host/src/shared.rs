@@ -204,7 +204,7 @@ impl Shared {
                 Role::Scene => PageKind::Scene,
                 _ => PageKind::Panel,
             };
-            (kind == expected).then_some(())?;
+            kind.is(expected).then_some(())?;
         }
         Some(identity)
     }
@@ -296,7 +296,7 @@ impl Shared {
     pub(crate) fn open_page(&self, plugin: &Name, page: &str) -> Result<(), RpcError> {
         let is_panel = self.lock().plugins.get(plugin).is_some_and(|plugin| {
             let page = plugin.package.manifest.pages.get(page);
-            page.is_some_and(|page| page.kind == PageKind::Panel)
+            page.is_some_and(|page| page.kind.is(PageKind::Panel))
         });
         if !is_panel {
             return Err(RpcError::new(

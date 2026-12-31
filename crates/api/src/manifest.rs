@@ -20,7 +20,10 @@ pub const CORE_NAME: &str = "baking.core";
 /// those apps then keep the releases made for them.
 ///
 /// 2. Functions for the plugins of other PCs. The replays leave the core.
-pub const API_VERSION: u32 = 2;
+/// 3. Pages of settings.
+pub const API_VERSION: u32 = 3;
+/// The first one with [`PageKind::Settings`].
+const SETTINGS_SINCE: u32 = 3;
 /// Every version of the plugin API that it can run.
 pub const API_VERSIONS: RangeInclusive<u32> = 1..=API_VERSION;
 
@@ -133,6 +136,8 @@ pub struct Page {
 pub enum PageKind {
     /// Shown inside the app.
     Panel,
+    /// A panel that the app shows among its own settings, rather than in its menu.
+    Settings,
     /// Shown in OBS or above the game. Its address may leak on stream, so it
     /// can read data but do very little else.
     Scene,
@@ -217,9 +222,21 @@ pub enum InvalidManifest {
     #[error("the page `{0}` is not a scene, so it cannot have variants")]
     Variants(String),
     #[error(
+        "a plugin has one page of settings at most, and needs `\"api\": {SETTINGS_SINCE}` for it"
+    )]
+    Settings,
+    #[error(
         "it was made for version {0} of the plugin API, and this app goes up to version {API_VERSION}"
     )]
     Api(u32),
+}
+
+impl PageKind {
+    /// Whether a page of this kind can be opened as `other`. The settings are a
+    /// panel, with the same rights.
+    pub fn is(self, other: Self) -> bool {
+        self == other || (self == Self::Settings && other == Self::Panel)
+    }
 }
 
 impl Manifest {
@@ -246,9 +263,15 @@ impl Manifest {
             }
             let Some(editor) = &page.editor else { continue };
             let is_panel = |page: &Page| page.kind == PageKind::Panel;
-            if is_panel(page) || !self.pages.get(editor).is_some_and(is_panel) {
+            if page.kind != PageKind::Scene || !self.pages.get(editor).is_some_and(is_panel) {
                 return Err(InvalidManifest::Editor(name.clone()));
             }
+        }
+        let settings = self.pages.values();
+        let settings = settings.filter(|page| page.kind == PageKind::Settings);
+        let most = usize::from(self.api >= SETTINGS_SINCE);
+        if settings.count() > most {
+            return Err(InvalidManifest::Settings);
         }
         check_items(self.shortcuts.keys())?;
         check_items(self.pages.keys())
@@ -415,6 +438,20 @@ mod tests {
         assert_eq!(check("scene", "other"), refused);
         assert_eq!(check("scene", "absent"), refused);
         assert_eq!(check("panel", "edit"), refused);
+    }
+
+    #[test]
+    fn has_one_page_of_settings_since_version_3() {
+        let check = |api: u32, count: usize| {
+            let page = json!({ "kind": "settings", "title": "Settings", "file": "a.html" });
+            let pages: BTreeMap<_, _> = (0..count).map(|n| (format!("page{n}"), &page)).collect();
+            manifest(json!({ "api": api, "pages": pages }))
+                .unwrap()
+                .validate()
+        };
+        assert_eq!(check(3, 1), Ok(()));
+        assert_eq!(check(3, 2), Err(InvalidManifest::Settings));
+        assert_eq!(check(2, 1), Err(InvalidManifest::Settings));
     }
 
     #[test]
