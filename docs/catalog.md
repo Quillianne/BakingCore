@@ -70,6 +70,10 @@ ignored, and existing ones never change meaning.
 `number` grows at each publication, and an app never goes back to a lower one.
 The address of a package can be relative to that of the index.
 
+GitHub serves the usual address from a cache, so it can be five minutes late. When
+the user asks, the app first reads `CatalogSource::latest`, which is not, and the
+usual address if that fails.
+
 ## Commands
 
 A catalogue is a folder with `plugins/<id>.json`, `revoked.json` and

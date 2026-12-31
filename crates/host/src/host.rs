@@ -416,7 +416,7 @@ impl Host {
     /// happens by itself, at the start and every six hours. Returns whether there
     /// was something new.
     pub async fn refresh_catalog(&self) -> Result<bool, HostError> {
-        let is_new = self.shared.catalog.refresh().await?;
+        let is_new = self.shared.catalog.refresh_latest().await?;
         after_refresh(&self.shared, is_new).await;
         Ok(is_new)
     }
