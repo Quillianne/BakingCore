@@ -73,6 +73,7 @@ test("shows a scene above the screen during a simulated match", async () => {
   await app.click("main button", "Rendre la main au jeu");
   await until(async () => !(await inGame()).menu);
 
+  await app.click("main button", "Changer son raccourci");
   // On an AZERTY keyboard, the letter A is where a QWERTY one has Q.
   await app.click("main button", "Ctrl + Maj + O");
   await app.run(`
@@ -84,6 +85,7 @@ test("shows a scene above the screen during a simulated match", async () => {
   await until(isAt("shown", false), 30);
 
   // The menu stays without a scene, as long as there is a match.
+  await app.click(".back-bar button", "Overlays");
   await app.click("main button", "Masquer");
   await until(() => app.run(`return ![...document.querySelectorAll("main button")].some((button) => button.textContent === "Masquer")`));
   await until(isAt("shown", false));
@@ -115,14 +117,14 @@ test("offers to make a scene rather than an empty one", async () => {
 test("goes back to the overlays from an editor", async () => {
   await app.click("nav button", "Overlays");
   await app.click(".scene button", "Créer un overlay");
-  await app.click(".bar button", "Overlays");
+  await app.click(".back-bar button", "Overlays");
   await until(async () => (await isReady()) && (await title()) === "Overlays");
   assert.equal(await app.run(`return document.querySelector(".panels").hidden`), true);
 
   // A panel of the menu is not a part of the overlays.
   await app.click(".tools button", "Panneau de test");
   await until(() => app.run(`return Boolean(document.querySelector("iframe:not([hidden])"))`));
-  assert.equal(await app.run(`return document.querySelector(".bar") === null`), true);
+  assert.equal(await app.run(`return document.querySelector(".back-bar") === null`), true);
 });
 
 test("opens the page that edits a scene", async () => {
@@ -149,6 +151,37 @@ test("opens the page that edits a scene", async () => {
   await app.enter(null);
 });
 
+test("goes back from a page to the one that opened it", async () => {
+  const back = () => app.run(`return document.querySelector(".back-bar")?.textContent.trim() ?? null`);
+  const shown = () => app.run(`return document.querySelector("iframe:not([hidden])")?.src ?? ""`);
+  await app.click("nav button", "Plugins");
+  await app.click("main button", "Probe");
+  assert.equal(await back(), "Plugins");
+  await app.click("main .panel button", "Ouvrir");
+  await until(async () => (await shown()).includes("/panel.html"));
+  assert.equal(await back(), "Probe");
+
+  // A plugin leads to its settings, next to those of the app.
+  await app.enter("iframe:not([hidden])");
+  await until(() => app.run(`return Boolean(window.baking)`));
+  await app.run(`await baking.pages.open("settings")`);
+  await app.enter(null);
+  await until(async () => (await shown()).includes("/settings.html"));
+  assert.match(await app.run(`return document.querySelector("aside [aria-current]").textContent`), /Panneau de test/);
+  assert.equal(await back(), "Probe editor");
+  await app.click("aside .item", "Général");
+  await until(async () => (await shown()) === "");
+
+  await app.click(".back-bar button");
+  await until(async () => (await shown()).includes("/panel.html"));
+  await app.click(".back-bar button", "Probe");
+  await until(async () => (await title()) === "Probe");
+  // The menu starts afresh.
+  await app.click("nav button", "Réglages");
+  assert.equal(await back(), null);
+  assert.doesNotMatch(await app.run(`return document.querySelector(".tools").textContent`), /settings/i);
+});
+
 test("asks before an account is the user's", async () => {
   const text = (selector) =>
     app.run(`return document.querySelector(args[0])?.textContent ?? ""`, selector);
@@ -171,6 +204,7 @@ test("asks before an account is the user's", async () => {
   await app.click("dialog button", "Oui, c’est moi");
 
   await app.click("nav button", "Réglages");
+  await app.click("aside .item", "Mes comptes");
   await until(async () => (await text("#accounts li")).includes("Quillianne"));
   await app.click("#accounts button", "Ce n’est pas moi");
   await until(async () => (await text("#accounts h3")) === "Retirés");
@@ -440,6 +474,7 @@ test("puts the tools of the menu in order", async () => {
     app.run(`return [...document.querySelectorAll(".tools button")].map((e) => e.textContent)`);
   const [first, second, ...others] = await tools();
   await app.click("nav > button:last-of-type");
+  await app.click("aside .item", "Ordre des outils");
   await app.click("#tools li:first-child button:last-child");
   await until(async () => (await tools())[0] === second);
   assert.deepEqual(await tools(), [second, first, ...others]);

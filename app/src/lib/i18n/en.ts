@@ -2,6 +2,7 @@ import type { Code } from "../types";
 
 export const en = {
   nav: {
+    back: "Back",
     match: "Live",
     plugins: "Plugins",
     overlays: "Overlays",
@@ -145,7 +146,6 @@ export const en = {
     write: "Write a plugin",
     by: (author: string) => `by ${author}`,
     enable: (name: string) => `Turn on ${name}`,
-    back: "All plugins",
     status: {
       disabled: "Off",
       missing: "Something is missing",
@@ -213,7 +213,6 @@ export const en = {
     search: "Search for a plugin",
     source: "Source code",
     see: "Installed",
-    back: "Catalogue",
     downloads: (count: number) =>
       `${count.toLocaleString("en")} download${count === 1 ? "" : "s"}`,
     downloadsHint: "Updates included",
@@ -375,6 +374,7 @@ export const en = {
     openMenu: "Open the menu",
     menuOpen: "The menu is open, and has the mouse and the keyboard.",
     shortcut: "Shortcut of the menu",
+    changeShortcut: "Change its shortcut",
     shortcutTaken: "Another program already uses this shortcut. Choose another one.",
     shortcutPress: "Press the keys…",
   },
@@ -406,6 +406,22 @@ export const en = {
   },
   settings: {
     title: "Settings",
+    parts: {
+      general: "General",
+      game: "Rocket League",
+      accounts: "My accounts",
+      tools: "Menu",
+      about: "About",
+    },
+    hints: {
+      general: "Look, language, shortcut",
+      game: "Folder, sharing of the match",
+      accounts: "Those you play with",
+      tools: "Order of the tools",
+      about: "Version and updates",
+    },
+    plugins: "Plugins",
+    fromPlugin: (plugin: string) => `${plugin} plugin`,
     appearance: "Appearance",
     language: "Language",
     theme: "Theme",

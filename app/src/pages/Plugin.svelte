@@ -1,6 +1,5 @@
 <script lang="ts">
   import Dialog from "../components/Dialog.svelte";
-  import Icon from "../components/Icon.svelte";
   import InstallOffer from "../components/InstallOffer.svelte";
   import PluginAccess from "../components/PluginAccess.svelte";
   import PluginShortcuts from "../components/PluginShortcuts.svelte";
@@ -39,10 +38,6 @@
   };
 </script>
 
-<button class="button quiet back" onclick={() => app.open({ name: "plugins" })}>
-  <Icon name="back" size={14} />{t.back}
-</button>
-
 <header class="head">
   <h1>{details.name}</h1>
   {#if plugin.update}<InstallOffer plugin={id} text={t.updateTo(plugin.update)} main />{/if}
@@ -71,7 +66,7 @@
         <strong>{app.inLanguage(page.title)}</strong>
         <button
           class="button"
-          onclick={() => app.open({ name: "panel", plugin: id, page: page.name })}
+          onclick={() => app.follow({ name: "panel", plugin: id, page: page.name })}
         >
           {t.open}
         </button>
@@ -140,11 +135,6 @@
 {/if}
 
 <style>
-  .button.back {
-    align-self: flex-start;
-    margin-left: calc(var(--side-gap) - 12px);
-  }
-
   .head {
     gap: 10px;
   }

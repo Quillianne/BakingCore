@@ -25,7 +25,9 @@ import type {
 } from "./types";
 
 export type View =
-  | { name: "match" | "plugins" | "catalog" | "overlays" | "pcs" | "journal" | "settings" }
+  | { name: "match" | "plugins" | "catalog" | "overlays" | "pcs" | "journal" }
+  /** One part of the settings: of the app, or the page of a plugin as in `toolKey`. */
+  | { name: "settings"; part?: string }
   | { name: "plugin"; plugin: string }
   /** A plugin of the catalogue, installed or not. */
   | { name: "offer"; plugin: string }
@@ -95,6 +97,8 @@ const NOTICE_TIME = 5000;
 class App {
   ready = $state(false);
   view = $state<View>({ name: "match" });
+  /** The pages that led to this one, if the user did not choose it in the menu. */
+  #trail = $state.raw<View[]>([]);
   notice = $state<Notice | null>(null);
   /** Grows when an address is replaced, for the pictures that were opened with it. */
   renewals = $state(0);
@@ -167,6 +171,15 @@ class App {
   readonly hasOtherPcs = $derived(this.sources.some(({ id }) => id !== LOCAL));
 
   readonly panels = $derived(this.#pages("panel"));
+  /** The plugins that have settings, called and ordered as their tools in the menu. */
+  readonly pluginSettings = $derived.by(() => {
+    const plugins = this.tools.map(({ plugin }) => plugin.details.id);
+    const place = ({ plugin }: PageOfPlugin) => {
+      const index = plugins.indexOf(plugin.details.id);
+      return index < 0 ? plugins.length : index;
+    };
+    return this.#pages("settings").sort((one, other) => place(one) - place(other));
+  });
   /** Those of the menu. The page of the overlays leads to the others. */
   readonly tools = $derived.by(() => {
     const order = this.settings.toolOrder;
@@ -224,8 +237,55 @@ class App {
     this.#show(await api.startAgain());
   }
 
+  /** Opens a page from the menu, or from the page that it belongs to. */
   open(view: View) {
+    this.#trail = [];
     this.view = view;
+  }
+
+  /** Opens a page from another one, to which the user can go back. */
+  follow(view: View) {
+    if (!isSameView(view, this.view)) this.#trail = [...this.#trail, this.view];
+    this.view = view;
+  }
+
+  /** Where to go back to, if there is a better place than the menu. */
+  readonly previous: View | null = $derived.by(() => {
+    const last = this.#trail.at(-1);
+    if (last) return last;
+    if (this.view.name === "plugin") return { name: "plugins" };
+    if (this.view.name === "offer") return { name: "catalog" };
+    return this.inEditor ? { name: "overlays" } : null;
+  });
+
+  /** Shows another part of the settings, without leaving them. */
+  turnTo(part: string) {
+    this.view = { name: "settings", part };
+  }
+
+  back() {
+    const { previous } = this;
+    if (!previous) return;
+    this.#trail = this.#trail.slice(0, -1);
+    this.view = previous;
+  }
+
+  /** What to call a page, as the menu does. */
+  viewName(view: View): string {
+    switch (view.name) {
+      case "panel": {
+        const page = this.plugin(view.plugin)?.details.pages.find(({ name }) => name === view.page);
+        return page ? this.inLanguage(page.title) : this.t.nav.plugins;
+      }
+      case "plugin":
+        return this.plugin(view.plugin)?.details.name ?? this.t.nav.plugins;
+      case "offer":
+        return this.offer(view.plugin)?.details.name ?? this.t.plugins.catalog;
+      case "catalog":
+        return this.t.plugins.catalog;
+      default:
+        return this.t.nav[view.name];
+    }
   }
 
   plugin(id: string): PluginView | undefined {
@@ -467,7 +527,7 @@ class App {
         this.say(this.t.panel.linkFailed);
         break;
       case "openPanel":
-        this.open({ name: "panel", ...news.data });
+        this.#openPanel(news.data);
         break;
       case "journal": {
         const last = this.journal.at(-1)?.number ?? 0;
@@ -478,6 +538,15 @@ class App {
     }
   }
 
+  /** Shows a page that a plugin wants to show. */
+  #openPanel({ plugin, page }: { plugin: string; page: string }) {
+    const isIt = (one: PageOfPlugin) => one.plugin.details.id === plugin && one.page.name === page;
+    const settings = this.pluginSettings.find(isIt);
+    this.follow(
+      settings ? { name: "settings", part: toolKey(settings) } : { name: "panel", plugin, page },
+    );
+  }
+
   /** The pages of the plugins that can show them. */
   #pages(kind: PageView["kind"]): PageOfPlugin[] {
     return this.plugins
@@ -486,6 +555,13 @@ class App {
         plugin.details.pages.filter((page) => page.kind === kind).map((page) => ({ plugin, page })),
       );
   }
+}
+
+/** Whether two views are the same page, whatever it was asked to show. */
+function isSameView(one: View, other: View): boolean {
+  const { name, plugin, page } = { plugin: null, page: null, ...one };
+  const same = { plugin: null, page: null, ...other };
+  return name === same.name && plugin === same.plugin && page === same.page;
 }
 
 export function isActive(plugin: PluginView): boolean {

@@ -316,6 +316,7 @@ impl LinkView {
 #[serde(rename_all = "camelCase")]
 pub enum PageKindView {
     Panel,
+    Settings,
     Scene,
 }
 
@@ -476,6 +477,7 @@ impl From<&Manifest> for PluginDetails {
                     title: page.title.clone(),
                     kind: match page.kind {
                         PageKind::Panel => PageKindView::Panel,
+                        PageKind::Settings => PageKindView::Settings,
                         PageKind::Scene => PageKindView::Scene,
                     },
                     variants: Vec::new(),

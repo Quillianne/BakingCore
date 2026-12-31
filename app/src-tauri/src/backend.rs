@@ -540,7 +540,7 @@ impl Backend {
                 }
                 let plugin = &info.manifest.id;
                 for (name, page) in &info.manifest.pages {
-                    if page.kind == PageKind::Panel {
+                    if page.kind.is(PageKind::Panel) {
                         if let Ok(address) = host.panel_url(plugin, name) {
                             let address = with_query(&address, &format!("language={language}"));
                             let is_asked = asked.as_ref().is_some_and(|asked| {
@@ -558,6 +558,7 @@ impl Backend {
                             let panel = MenuPanel {
                                 title: page.title.clone(),
                                 address,
+                                is_settings: page.kind == PageKind::Settings,
                             };
                             panels.push((place.unwrap_or(usize::MAX), panel));
                         }
@@ -937,7 +938,8 @@ mod tests {
         assert_eq!(menu.language, "fr");
         // The game also lists the panel which only edits made scenes: it has
         // no page of the overlays to lead to it.
-        assert_eq!(menu.panels.len(), 2);
+        let tools = menu.panels.iter().filter(|panel| !panel.is_settings);
+        assert_eq!((menu.panels.len(), tools.count()), (3, 2));
         let panel = &menu.panels[0].address;
         assert!(panel.contains("/panel.html?language=fr#token="));
         // The other scene has nothing to show yet.

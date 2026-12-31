@@ -100,7 +100,7 @@ pub enum HostError {
     UnknownPlugin(Name),
     #[error("{from} is now called {to}, which makes it another plugin")]
     Renamed { from: Name, to: Name },
-    #[error("{plugin} has no {} named `{page}`", match .kind { PageKind::Panel => "panel", PageKind::Scene => "scene" })]
+    #[error("{plugin} has no {} named `{page}`", match .kind { PageKind::Panel => "panel", PageKind::Settings => "page of settings", PageKind::Scene => "scene" })]
     UnknownPage {
         plugin: Name,
         page: String,

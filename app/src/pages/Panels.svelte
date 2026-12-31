@@ -1,6 +1,6 @@
 <script lang="ts">
   import Empty from "../components/Empty.svelte";
-  import Icon from "../components/Icon.svelte";
+  import PluginFrame from "../components/PluginFrame.svelte";
   import { api } from "../lib/api";
   import { app, type Text, type View } from "../lib/app.svelte";
 
@@ -55,26 +55,9 @@
 </script>
 
 <div class="panels" hidden={!wanted}>
-  {#if app.inEditor}
-    <div class="bar">
-      <button class="button quiet" onclick={() => app.open({ name: "overlays" })}>
-        <Icon name="back" size={14} />{app.t.nav.overlays}
-      </button>
-    </div>
-  {/if}
   {#each opened as { key, title, url } (key)}
     {#await url then src}
-      <!--
-        Comes from the local server, so it is a foreign page for the app: Tauri
-        gives it no command, and it cannot replace the page around it.
-      -->
-      <iframe
-        {src}
-        title={app.inLanguage(title)}
-        hidden={key !== current}
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-        allow="clipboard-write; fullscreen"
-      ></iframe>
+      <PluginFrame {src} title={app.inLanguage(title)} hidden={key !== current} />
     {:catch}
       <div class="missing" hidden={key !== current}>
         <Empty title={app.t.panel.unavailable} text={app.t.panel.unavailableText} />
@@ -86,7 +69,7 @@
       <Empty title={app.t.panel.unavailable} text={app.t.panel.unavailableText}>
         <button
           class="button"
-          onclick={() => app.open({ name: "plugin", plugin: wanted.plugin })}
+          onclick={() => app.follow({ name: "plugin", plugin: wanted.plugin })}
         >
           {app.t.panel.seePlugin}
         </button>
@@ -99,31 +82,8 @@
   .panels:not([hidden]) {
     display: flex;
     flex-direction: column;
-    height: 100%;
-  }
-
-  .bar {
-    flex: none;
-    padding: 3px 8px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .bar .button {
-    min-height: 30px;
-    padding: 0 10px 0 6px;
-  }
-
-  /* A page that chooses no colour expects black on white. */
-  iframe {
     flex: 1;
-    width: 100%;
     min-height: 0;
-    border: 0;
-    background: white;
-  }
-
-  iframe[hidden] {
-    display: none;
   }
 
   .missing {

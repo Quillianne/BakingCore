@@ -219,7 +219,25 @@ starts again.
 `baking.pages.open("main")` shows a panel of your plugin, in the app or in the menu
 above the game, wherever the user is looking. Call it only for what they have just
 asked. Another plugin can take the user to your page through a function of your
-contract that ends with this.
+contract that ends with this. The app then offers to go back to the page they were on.
+
+### Settings
+
+A page with `"kind": "settings"` holds the settings of your plugin. The app shows it
+on its own *Settings* page, under the settings of BakingCore, so that the user always
+knows where to look:
+
+```json
+"api": 3,
+"pages": {
+  "settings": { "kind": "settings", "title": "My plugin", "file": "settings.html" }
+}
+```
+
+It is a panel like the others, but is not in the menu. A plugin has one at most, and
+`title` is its name in the list. To lead there from another page of your plugin, call
+`baking.pages.open("settings")`: the app then offers to go back. Keep on your other
+pages what the user changes while they use them.
 
 ## Pages
 
@@ -577,6 +595,7 @@ run, so those that do not know version 2 keep the last one made for version 1.
 
 | `api` | BakingCore | What it adds |
 | --- | --- | --- |
+| `3` | From 0.3.0 | Pages of settings |
 | `2` | From 0.2.0-beta.4 | `"remote": true` on functions, `source` in `baking.call`, `baking.propose` and `baking.pages.open`. `baking.replays` is gone |
 | `1` | From 0.2.0-beta.1 | |
 
