@@ -95,6 +95,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         install_plugin,
         refresh_catalog,
         plugin_readme,
+        plugin_cover,
         open_link,
         answer_account,
         decide_account,
@@ -351,6 +352,12 @@ async fn decide_account(backend: Shared<'_>, id: String, mine: bool) -> Result<(
 #[tauri::command]
 async fn plugin_readme(backend: Shared<'_>, plugin: Name) -> Result<Option<Readme>, Problem> {
     backend.readme(&plugin).await
+}
+
+/// The picture of a plugin of the catalogue.
+#[tauri::command]
+async fn plugin_cover(backend: Shared<'_>, plugin: Name) -> Result<Option<String>, Problem> {
+    backend.cover(&plugin).await
 }
 
 /// Opens a link of a README, once the user saw where it goes.

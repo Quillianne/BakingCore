@@ -42,6 +42,8 @@ export const api = {
   refreshCatalog: () => invoke<boolean>("refresh_catalog"),
   /** What the author wrote about a plugin of the catalogue. */
   pluginReadme: (plugin: string) => invoke<Readme | null>("plugin_readme", { plugin }),
+  /** The picture of a plugin of the catalogue, as a `data:` address. */
+  pluginCover: (plugin: string) => invoke<string | null>("plugin_cover", { plugin }),
   openLink: (address: string) => invoke<void>("open_link", { address }),
   /** Answers what this plugin asked. */
   answerAccount: (plugin: string, yes: boolean) => invoke<void>("answer_account", { plugin, yes }),

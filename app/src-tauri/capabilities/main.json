@@ -23,6 +23,7 @@
     "allow-install-plugin",
     "allow-refresh-catalog",
     "allow-plugin-readme",
+    "allow-plugin-cover",
     "allow-open-link",
     "allow-answer-account",
     "allow-decide-account",

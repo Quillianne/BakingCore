@@ -12,7 +12,7 @@ use bakingcore::Core;
 use bakingcore_api::names::Name;
 use bakingcore_catalog::{
     archive::Archive,
-    index::{Entry, Index, Origin, Provided, Release, Revocation},
+    index::{self, Entry, Index, Origin, Provided, Release, Revocation},
     signature::{SecretKey, sign},
 };
 use bakingcore_host::{
@@ -79,6 +79,7 @@ impl Shop {
         let entry = self.index.plugins.entry(name(id)).or_insert(Entry {
             repository: "https://github.com/a/b".into(),
             folder: None,
+            cover: None,
             releases: Vec::new(),
         });
         entry.releases.push(release);
@@ -332,6 +333,46 @@ async fn reads_the_catalogue_by_itself() {
         }
     };
     timeout(Duration::from_secs(10), wait).await.unwrap();
+}
+
+/// The beginning of a PNG file of 960 × 540 pixels, which is enough to recognise it.
+const COVER: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\xc0\0\0\x02\x1c\x08\x06\0\0\0\0\0\0\0";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_the_covers_for_when_there_is_no_network() {
+    let mut shop = Shop::new();
+    shop.add("t.a", "1.0.0", &[], json!({}));
+    shop.add("t.b", "1.0.0", &[], json!({}));
+    let (a, b) = (name("t.a"), name("t.b"));
+    fs::write(shop.path("a.png"), COVER).unwrap();
+    let cover = index::PackageFile::new("a.png".into(), COVER);
+    shop.index.plugins.get_mut(&a).unwrap().cover = Some(cover);
+    shop.publish();
+    let host = shop.host().await;
+    host.refresh_catalog().await.unwrap();
+
+    // Another picture than the one in the index is not shown.
+    fs::write(shop.path("a.png"), [COVER, b"x"].concat()).unwrap();
+    assert!(host.cover(&a).await.is_err());
+    fs::write(shop.path("a.png"), COVER).unwrap();
+    let shown = host.cover(&a).await.unwrap().unwrap();
+    assert!(shown.starts_with("data:image/png;base64,"), "{shown}");
+    assert_eq!(host.cover(&b).await.unwrap(), None);
+
+    fs::remove_file(shop.path("a.png")).unwrap();
+    assert_eq!(host.cover(&a).await.unwrap(), Some(shown));
+    host.stop().await;
+    let host = shop.host().await;
+    assert!(host.cover(&a).await.unwrap().is_some());
+
+    // It leaves the computer with the index that had it.
+    let covers = shop.folder.path().join("data/covers");
+    assert_eq!(fs::read_dir(&covers).unwrap().count(), 1);
+    shop.index.plugins.get_mut(&a).unwrap().cover = None;
+    shop.publish();
+    host.refresh_catalog().await.unwrap();
+    assert_eq!(fs::read_dir(&covers).unwrap().count(), 0);
+    assert_eq!(host.cover(&a).await.unwrap(), None);
 }
 
 fn unpack(package: &Path, folder: &Path) {

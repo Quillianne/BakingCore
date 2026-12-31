@@ -288,7 +288,13 @@ test("shows a README without letting it do anything", async () => {
   await until(() =>
     app.run(`return document.body.textContent.includes("Rien de nouveau dans le catalogue.")`),
   );
-  await app.click("main article button", "En savoir plus");
+  await until(() => app.run(`return Boolean(document.querySelector("main article img"))`));
+  const width = await app.run(`
+    const picture = document.querySelector("main article img");
+    await picture.decode();
+    return picture.naturalWidth;`);
+  assert.equal(width, 640);
+  await app.click("main article h2 button", "Trap");
   await until(() => app.run(`return Boolean(document.querySelector(".readme"))`));
 
   const page = await app.run(`

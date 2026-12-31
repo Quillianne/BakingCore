@@ -19,6 +19,9 @@ use serde_json::{Value, json};
 const PICTURE: &[u8] =
     b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89";
 
+/// The same for a cover, of 960 × 540 pixels.
+const COVER: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\xc0\0\0\x02\x1c\x08\x06\0\0\0\0\0\0\0";
+
 struct Bench {
     folder: tempfile::TempDir,
     key: String,
@@ -287,6 +290,40 @@ async fn adds_the_readme_of_what_is_already_published() {
     assert_eq!(release.presentation.take(), presentation);
     assert_eq!(release, expected);
     assert!(host.readme(&plugin).await.unwrap().is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn publishes_covers_without_a_new_version() {
+    let bench = Bench::new();
+    bench.propose("1.0.0", json!({}));
+    bench.succeed(&BUILD);
+    bench.succeed(&PUBLISH);
+    let plugin = "test.goals".parse().unwrap();
+    let host = bench.host().await;
+    host.refresh_catalog().await.unwrap();
+    assert_eq!(host.offers().unwrap()[0].cover, None);
+
+    fs::create_dir_all(bench.path("catalog/covers")).unwrap();
+    fs::write(bench.path("catalog/covers/test.goals.png"), COVER).unwrap();
+    let run = |command: &[&str]| bench.succeed(&[command, &INDEX].concat());
+    // There is nothing to build for it.
+    assert_eq!(run(&CHECK), "[]");
+    run(&PUBLISH);
+    host.refresh_catalog().await.unwrap();
+    let cover = host.cover(&plugin).await.unwrap().unwrap();
+    assert!(cover.starts_with("data:image/png;base64,"), "{cover}");
+    assert_eq!(run(&PUBLISH), "Nothing changed");
+
+    // The wrong shape, the wrong name, and no such plugin.
+    let refused = |name: &str, bytes: &[u8]| {
+        let path = bench.path("catalog/covers").join(name);
+        fs::write(&path, bytes).unwrap();
+        assert!(bench.fail(&CHECK).contains(name), "{name}");
+        fs::remove_file(path).unwrap();
+    };
+    refused("test.goals.png", PICTURE);
+    refused("test.goals.jpg", COVER);
+    refused("test.other.png", COVER);
 }
 
 fn title(readme: &Readme) -> &str {

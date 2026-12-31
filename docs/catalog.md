@@ -23,6 +23,7 @@ The rules and the reviewed commits are in
 | --- | --- |
 | `offers()` | What can be installed on this computer |
 | `readme(plugin)` | Its README and pictures, ready to show |
+| `cover(plugin)` | Its picture in the list, if it has one |
 | `plan(plugin)` | What installing or updating it takes: other plugins to install, update or turn on. Explains why if it is impossible |
 | `install_plan(plan)` | Does what the user agreed to, all or nothing |
 | `refresh_catalog()` | Reads the index now, and tells whether it is new. It is also read at the start and every six hours |
@@ -57,6 +58,20 @@ stranger wrote them, so:
 A version published before this has no page until `check` lists its plugin again:
 `build` then only takes the README, and the package does not change.
 
+## The covers
+
+The list shows a picture of each plugin, from the folder `covers` of the catalogue:
+`author.plugin.png`, `.jpg` or `.webp`, in 16:9, from 640 × 360 to 1920 × 1080 pixels
+and 300 KiB at most. `check` refuses the others. The signed index has their digest.
+
+A cover is not part of a version: `publish` takes the new one even if there is nothing
+to build. Its file goes next to the index, in `covers`.
+
+The app downloads a cover once and keeps it, so that it shows without a network. A plugin
+without a cover, or whose cover cannot be read, has a plain field with an icon.
+
+## The downloads
+
 `downloads`, in an `Offer`, comes from another file, which nothing signs: it is only
 shown. GitHub counts updates and the checks of the catalogue too.
 
@@ -76,8 +91,8 @@ usual address if that fails.
 
 ## Commands
 
-A catalogue is a folder with `plugins/<id>.json`, `revoked.json` and
-`public-keys.txt`.
+A catalogue is a folder with `plugins/<id>.json`, `revoked.json`, `public-keys.txt`
+and, for the pictures, `covers`.
 
 | `baking catalog` | |
 | --- | --- |

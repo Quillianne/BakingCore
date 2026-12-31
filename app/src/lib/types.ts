@@ -183,7 +183,11 @@ repository: string,
 /**
  * Of all its versions, updates included. Absent if it is not known.
  */
-downloads: number | null, };
+downloads: number | null, 
+/**
+ * Digest of its picture, which `plugin_cover` gives. Absent if it has none.
+ */
+cover: string | null, };
 
 /**
  * A README, ready to be shown.

@@ -211,7 +211,6 @@ export const fr: Texts = {
     search: "Chercher un plugin",
     source: "Code source",
     see: "Installé",
-    more: "En savoir plus",
     back: "Catalogue",
     downloads: (count: number) =>
       `${count.toLocaleString("fr")} téléchargement${count < 2 ? "" : "s"}`,

@@ -23,6 +23,7 @@ use bakingcore_api::{
 };
 use bakingcore_catalog::{
     archive::{Archive, EXTENSION},
+    cover::Cover,
     index::{Entry, Index, Origin, PackageFile, Provided, Release, Revocation},
     presentation::{self, Presentation},
     signature::{SecretKey, sign, verify},
@@ -41,6 +42,8 @@ const KEY_VARIABLE: &str = "BAKING_CATALOG_KEY";
 /// The public keys, one per line.
 const PUBLIC_KEYS: &str = "public-keys.txt";
 const REVOKED: &str = "revoked.json";
+/// The folder of the covers, here and next to the index.
+const COVERS: &str = "covers";
 
 #[derive(Subcommand)]
 pub enum Task {
@@ -152,6 +155,8 @@ struct Reviewed {
 /// The files that people change.
 struct Folder {
     plugins: BTreeMap<Name, Reviewed>,
+    /// The content of their pictures.
+    covers: BTreeMap<Name, Vec<u8>>,
     revoked: Vec<Revocation>,
     keys: Vec<String>,
 }
@@ -190,8 +195,10 @@ impl Folder {
         let keys =
             fs::read_to_string(&path).with_context(|| format!("cannot open {}", path.display()))?;
         let keys = keys.lines().map(str::trim).filter(|line| !line.is_empty());
+        let covers = read_covers(&folder.join(COVERS), &plugins)?;
         Ok(Self {
             plugins,
+            covers,
             revoked,
             keys: keys.map(Into::into).collect(),
         })
@@ -234,6 +241,41 @@ impl Reviewed {
         );
         Ok(())
     }
+}
+
+/// Finds `<identifier>.png`, `.jpg` or `.webp` for the plugins that have one.
+fn read_covers(
+    folder: &Path,
+    plugins: &BTreeMap<Name, Reviewed>,
+) -> anyhow::Result<BTreeMap<Name, Vec<u8>>> {
+    let mut covers = BTreeMap::new();
+    if !folder.exists() {
+        return Ok(covers);
+    }
+    let entries =
+        fs::read_dir(folder).with_context(|| format!("cannot open {}", folder.display()))?;
+    for entry in entries {
+        let path = entry?.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if name.starts_with('.') {
+            continue;
+        }
+        let bytes = fs::read(&path).with_context(|| format!("cannot open {COVERS}/{name}"))?;
+        let cover = Cover::read(&bytes)
+            .map_err(anyhow::Error::msg)
+            .with_context(|| format!("{COVERS}/{name}"))?;
+        let extension = cover.extension();
+        let id = name
+            .strip_suffix(&format!(".{extension}"))
+            .and_then(|id| id.parse::<Name>().ok())
+            .with_context(|| format!("{COVERS}/{name}: name it `author.plugin.{extension}`"))?;
+        ensure!(
+            plugins.contains_key(&id),
+            "{COVERS}/{name}: the catalogue has no plugin {id}"
+        );
+        covers.insert(id, bytes);
+    }
+    Ok(covers)
 }
 
 fn read<T: DeserializeOwned>(path: &Path) -> anyhow::Result<T> {
@@ -541,6 +583,7 @@ async fn publish(arguments: &Publish) -> anyhow::Result<()> {
         let entry = index.plugins.entry(id.clone()).or_insert_with(|| Entry {
             repository: String::new(),
             folder: None,
+            cover: None,
             releases: Vec::new(),
         });
         entry.releases.push(release);
@@ -553,6 +596,10 @@ async fn publish(arguments: &Publish) -> anyhow::Result<()> {
         let reviewed = &folder.plugins[id];
         entry.repository.clone_from(&reviewed.repository);
         entry.folder = reviewed.folder.as_ref().map(ToString::to_string);
+        entry.cover = match folder.covers.get(id) {
+            Some(bytes) => Some(write_cover(id, bytes, output)?),
+            None => None,
+        };
     }
     index.revoked = folder.revoked;
 
@@ -567,6 +614,18 @@ async fn publish(arguments: &Publish) -> anyhow::Result<()> {
     fs::write(output.join("index.json"), text)?;
     println!("Index number {}", index.number);
     Ok(())
+}
+
+/// Writes the picture of a plugin next to the index. Another picture gets another
+/// name, so that an index never leads to one that it does not mean.
+fn write_cover(id: &Name, bytes: &[u8], output: &Path) -> anyhow::Result<PackageFile> {
+    let cover = Cover::read(bytes).map_err(anyhow::Error::msg)?;
+    let mut file = PackageFile::new(String::new(), bytes);
+    let digest = &file.sha256[..16];
+    file.url = format!("{COVERS}/{id}-{digest}.{}", cover.extension());
+    fs::create_dir_all(output.join(COVERS))?;
+    fs::write(output.join(&file.url), bytes)?;
+    Ok(file)
 }
 
 /// What presents a plugin, and its place in the index, next to its package.
