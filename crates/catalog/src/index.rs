@@ -53,6 +53,9 @@ pub struct Entry {
     /// The folder of the plugin in the repository, if it is not the root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
+    /// Its picture in the list, as a [`Cover`](crate::cover::Cover).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<PackageFile>,
     pub releases: Vec<Release>,
 }
 

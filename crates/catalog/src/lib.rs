@@ -3,6 +3,7 @@
 
 pub mod archive;
 pub mod compatibility;
+pub mod cover;
 mod hex;
 pub mod index;
 pub mod presentation;
