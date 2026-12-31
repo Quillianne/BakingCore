@@ -249,7 +249,8 @@ impl Backend {
         })
     }
 
-    pub async fn refresh_catalog(&self) -> Result<(), Problem> {
+    /// Returns whether there was something new.
+    pub async fn refresh_catalog(&self) -> Result<bool, Problem> {
         self.unless_closing(async |host| host.refresh_catalog().await)
             .await
     }

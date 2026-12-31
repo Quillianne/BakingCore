@@ -413,9 +413,12 @@ impl Host {
     }
 
     /// Reads the catalogue again and stops the plugins it withdrew. This also
-    /// happens by itself, at the start and every six hours.
-    pub async fn refresh_catalog(&self) -> Result<(), HostError> {
-        Ok(refresh(&self.shared).await?)
+    /// happens by itself, at the start and every six hours. Returns whether there
+    /// was something new.
+    pub async fn refresh_catalog(&self) -> Result<bool, HostError> {
+        let is_new = self.shared.catalog.refresh().await?;
+        after_refresh(&self.shared, is_new).await;
+        Ok(is_new)
     }
 
     /// Works out what installing or updating a plugin of the catalogue takes, to
@@ -910,8 +913,9 @@ async fn apply(shared: &Arc<Shared>) {
     shared.changed();
 }
 
-async fn refresh(shared: &Arc<Shared>) -> Result<(), CatalogError> {
-    if shared.catalog.refresh().await? {
+/// Applies the index that was just read, if it is new, and counts the downloads.
+async fn after_refresh(shared: &Arc<Shared>, is_new: bool) {
+    if is_new {
         let _operation = shared.operation.lock().await;
         apply(shared).await;
     }
@@ -921,13 +925,13 @@ async fn refresh(shared: &Arc<Shared>) -> Result<(), CatalogError> {
         Ok(false) => {}
         Err(error) => tracing::debug!(%error, "the downloads were not counted"),
     }
-    Ok(())
 }
 
 async fn refresh_regularly(shared: Arc<Shared>) {
     while shared.catalog.is_open() {
-        if let Err(error) = refresh(&shared).await {
-            tracing::warn!(%error, "the catalogue was not read");
+        match shared.catalog.refresh().await {
+            Ok(is_new) => after_refresh(&shared, is_new).await,
+            Err(error) => tracing::warn!(%error, "the catalogue was not read"),
         }
         tokio::time::sleep(CATALOG_PERIOD).await;
     }

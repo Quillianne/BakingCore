@@ -29,19 +29,22 @@
       .sort((a, b) => a.details.name.localeCompare(b.details.name, app.locale));
   });
 
-  async function read() {
+  async function read(asked: boolean) {
     reading = true;
-    await app.attempt(() => api.refreshCatalog());
+    await app.attempt(async () => {
+      const isNew = await api.refreshCatalog();
+      if (asked) app.say(isNew ? t.refreshed : t.nothingNew);
+    });
     reading = false;
   }
 
   // The app reads it when it starts, but the network may have been missing.
-  if (app.catalog.open && !app.catalog.offers) void read();
+  if (app.catalog.open && !app.catalog.offers) void read(false);
 </script>
 
 <PluginTabs>
   {#if app.catalog.open}
-    <button class="button" disabled={reading} onclick={read}>
+    <button class="button" disabled={reading} onclick={() => read(true)}>
       {reading ? app.t.common.loading : t.refresh}
     </button>
   {/if}

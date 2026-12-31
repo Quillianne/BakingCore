@@ -206,6 +206,8 @@ export const en = {
   catalog: {
     intro: "The code of these plugins was read before they entered the catalogue. Those of the BakingCore project itself were only read by their author.",
     refresh: "Refresh",
+    refreshed: "The catalogue was updated.",
+    nothingNew: "Nothing new in the catalogue.",
     search: "Search for a plugin",
     source: "Source code",
     see: "Installed",

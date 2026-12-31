@@ -269,6 +269,10 @@ test("opens the links of plugins in the browser", async () => {
 test("shows a README without letting it do anything", async () => {
   await app.click("nav button", "Plugins");
   await app.click(".tabs button", "Catalogue");
+  await app.click("main header button", "Actualiser");
+  await until(() =>
+    app.run(`return document.body.textContent.includes("Rien de nouveau dans le catalogue.")`),
+  );
   await app.click("main article button", "En savoir plus");
   await until(() => app.run(`return Boolean(document.querySelector(".readme"))`));
 
