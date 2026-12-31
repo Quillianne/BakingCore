@@ -149,7 +149,8 @@ impl Desktop {
         }
     }
 
-    pub fn stay_above(&mut self, window: &Window) {
+    /// The game goes above when it fills the screen.
+    pub fn keep(&mut self, window: &Window, _: Target) {
         if self.layer.is_none()
             && let Some(x11) = &self.x11
             && let Some(window) = x11_window(window)

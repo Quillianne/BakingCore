@@ -137,6 +137,14 @@ fn test() {
     desktop.wait_for_color(x + 200, y + 200, RED);
     desktop.wait_for_color(x + 400, y + 200, BLUE);
 
+    // As it does when the game's screen has another scale than the one of the app.
+    #[cfg(windows)]
+    {
+        step("fits the game again when Windows changes its size");
+        desktop.enlarge_overlay(PATIENCE);
+        desktop.wait_for_color(x + 200, y + 200, RED);
+    }
+
     step("lets clicks through");
     desktop.click(x + 200, y + 200);
     game.wait_for_click();

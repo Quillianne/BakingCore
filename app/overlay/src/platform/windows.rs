@@ -5,7 +5,6 @@
 use std::time::{Duration, Instant};
 
 use tao::{
-    dpi::{PhysicalPosition, PhysicalSize},
     event_loop::EventLoop,
     platform::windows::{WindowBuilderExtWindows, WindowExtWindows},
     window::{Window, WindowBuilder},
@@ -26,7 +25,7 @@ use windows::{
             WindowsAndMessaging::{
                 EnumWindows, GetClientRect, GetForegroundWindow, GetWindowThreadProcessId,
                 HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible, SWP_NOACTIVATE, SWP_NOMOVE,
-                SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
+                SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos,
             },
         },
     },
@@ -95,19 +94,34 @@ impl Desktop {
     }
 
     pub fn place(&mut self, window: &Window, target: Target) {
-        let (position, size) = match target {
-            Target::Area(area) => (
-                PhysicalPosition::new(area.x, area.y),
-                PhysicalSize::new(area.width, area.height),
-            ),
+        let area = match target {
+            Target::Area(area) => area,
             Target::Screen => match window.primary_monitor() {
-                Some(monitor) => (monitor.position(), monitor.size()),
+                Some(monitor) => Area {
+                    x: monitor.position().x,
+                    y: monitor.position().y,
+                    width: monitor.size().width,
+                    height: monitor.size().height,
+                },
                 None => return,
             },
         };
-        // Moving to a screen with another scale changes the size, hence the order.
-        window.set_outer_position(position);
-        window.set_inner_size(size);
+        let window = HWND(window.hwnd() as _);
+        // Going to a screen with another scale changes the size, hence the second time.
+        for _ in 0..2 {
+            if area_of(window) == Some(area) {
+                return;
+            }
+            // Our windows have no frame, so their inside is all there is.
+            let (x, y) = (area.x, area.y);
+            let (width, height) = (area.width as i32, area.height as i32);
+            let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+            // SAFETY: the window is ours and lives during the call.
+            if let Err(error) = unsafe { SetWindowPos(window, None, x, y, width, height, flags) } {
+                eprintln!("the window cannot be placed: {error}");
+                return;
+            }
+        }
     }
 
     pub fn set_visible(&self, window: &Window, visible: bool) {
@@ -124,7 +138,11 @@ impl Desktop {
         }
     }
 
-    pub fn stay_above(&mut self, _: &Window) {}
+    /// Windows can change the size later, once the window is shown on a screen
+    /// with another scale. The bottom of the scene would then be out of the screen.
+    pub fn keep(&mut self, window: &Window, target: Target) {
+        self.place(window, target);
+    }
 
     pub fn set_editing(&mut self, window: &Window, on: bool) {
         if let Err(error) = window.set_ignore_cursor_events(!on) {

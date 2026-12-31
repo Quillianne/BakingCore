@@ -93,9 +93,13 @@ mod linux {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows {
-    use std::{thread::sleep, time::Duration};
+    use std::{
+        thread::sleep,
+        time::{Duration, Instant},
+    };
 
     use windows::Win32::{
+        Foundation::{HWND, RECT},
         Graphics::Gdi::{GetDC, GetPixel, ReleaseDC},
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
@@ -104,9 +108,13 @@ mod windows {
                 MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput,
                 VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_O, VK_SHIFT,
             },
-            WindowsAndMessaging::SetCursorPos,
+            WindowsAndMessaging::{
+                FindWindowW, GetWindowRect, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetCursorPos,
+                SetWindowPos,
+            },
         },
     };
+    use windows::core::w;
 
     pub struct Desktop;
 
@@ -177,6 +185,23 @@ mod windows {
             self.key(VK_ESCAPE, false);
         }
 
+        /// Makes the window of the scene larger, and waits until it is as before.
+        pub fn enlarge_overlay(&self, patience: Duration) {
+            // SAFETY: only reads the names given here.
+            let window = unsafe { FindWindowW(None, w!("BakingCore overlay")) }.unwrap();
+            let before = area_of(window);
+            let width = (before.right - before.left) * 5 / 4;
+            let height = (before.bottom - before.top) * 5 / 4;
+            let flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+            // SAFETY: takes any handle.
+            unsafe { SetWindowPos(window, None, 0, 0, width, height, flags) }.unwrap();
+            let start = Instant::now();
+            while area_of(window) != before {
+                assert!(start.elapsed() < patience, "the window stays too large");
+                sleep(Duration::from_millis(50));
+            }
+        }
+
         pub fn color(&self, x: i32, y: i32) -> [u8; 3] {
             // SAFETY: the screen is released right after.
             let color = unsafe {
@@ -187,5 +212,12 @@ mod windows {
             };
             [color as u8, (color >> 8) as u8, (color >> 16) as u8]
         }
+    }
+
+    fn area_of(window: HWND) -> RECT {
+        let mut area = RECT::default();
+        // SAFETY: writes to a variable that lives long enough.
+        unsafe { GetWindowRect(window, &mut area) }.unwrap();
+        area
     }
 }

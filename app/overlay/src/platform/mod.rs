@@ -2,7 +2,7 @@
 //!
 //! Each file offers the same thing: `prepare`, `set_up` and `builder` before a
 //! window exists, then a `Desktop`, which has to `adopt` each window before it is
-//! shown.
+//! shown. `place` puts a window somewhere, and `keep` is called regularly after that.
 
 #[cfg(target_os = "linux")]
 mod layer_shell;
