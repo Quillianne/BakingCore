@@ -327,7 +327,7 @@ async fn install_plugin(
 }
 
 #[tauri::command]
-async fn refresh_catalog(backend: Shared<'_>) -> Result<(), Problem> {
+async fn refresh_catalog(backend: Shared<'_>) -> Result<bool, Problem> {
     backend.refresh_catalog().await
 }
 

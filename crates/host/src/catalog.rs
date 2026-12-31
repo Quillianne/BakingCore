@@ -15,19 +15,27 @@ use bakingcore_catalog::{
     presentation::{self, Presentation, PresentationError},
     signature::{SignatureError, verify},
 };
-use reqwest::Client;
+use reqwest::{Client, header::ACCEPT};
 
 use crate::package::PackageFile;
 
 /// Where the catalogue of BakingCore publishes its index.
 const OFFICIAL: &str =
     "https://raw.githubusercontent.com/Quillianne/baking-catalog/index/index.json";
+/// The same file without the cache of the address above, which gives the old index
+/// for five minutes after a publication, whatever the request says. GitHub limits
+/// how often each address on the network reads this one.
+const OFFICIAL_LATEST: &str =
+    "https://api.github.com/repos/Quillianne/baking-catalog/contents/index.json?ref=index";
 /// Counted by GitHub, and gathered once a day.
 const OFFICIAL_DOWNLOADS: &str =
     "https://raw.githubusercontent.com/Quillianne/baking-catalog/downloads/downloads.json";
 /// The public keys that sign it. There are several while one replaces another.
 const OFFICIAL_KEYS: [&str; 1] =
     ["2e2a4848bc0f643d89f88e63875fad0acf21ff1e1a3a06b31a269cbec605fec8"];
+
+/// Asks the API of GitHub for the content of a file. Other servers ignore it.
+const RAW: &str = "application/vnd.github.raw+json, */*;q=0.5";
 
 const MAX_INDEX: u64 = 32 * 1024 * 1024;
 const MAX_DOWNLOADS: u64 = 1024 * 1024;
@@ -37,6 +45,9 @@ const MAX_DOWNLOADS: u64 = 1024 * 1024;
 pub struct CatalogSource {
     /// Address of the index, or its path on this computer.
     pub location: String,
+    /// Address or path of the same index, read first when the user asks for what
+    /// is new. For when `location` may be late.
+    pub latest: Option<String>,
     /// Public keys. An index signed by none of them is refused.
     pub keys: Vec<String>,
     /// Address or path of the number of downloads of each plugin. Nothing signs
@@ -49,6 +60,7 @@ impl CatalogSource {
     pub fn official() -> Self {
         Self {
             location: OFFICIAL.into(),
+            latest: Some(OFFICIAL_LATEST.into()),
             keys: OFFICIAL_KEYS.map(String::from).into(),
             downloads: Some(OFFICIAL_DOWNLOADS.into()),
         }
@@ -126,7 +138,25 @@ impl Catalog {
     pub async fn refresh(&self) -> Result<bool, CatalogError> {
         let source = self.source.as_ref().ok_or(CatalogError::None)?;
         let _refreshing = self.refreshing.lock().await;
-        let bytes = self.read(&source.location, MAX_INDEX).await?;
+        self.receive(source, &source.location).await
+    }
+
+    /// Like [`Self::refresh`], but without the delay that `location` may have.
+    pub async fn refresh_latest(&self) -> Result<bool, CatalogError> {
+        let source = self.source.as_ref().ok_or(CatalogError::None)?;
+        let _refreshing = self.refreshing.lock().await;
+        if let Some(latest) = &source.latest {
+            match self.receive(source, latest).await {
+                Ok(is_new) => return Ok(is_new),
+                Err(error) => tracing::warn!(%error, "the latest catalogue was not read"),
+            }
+        }
+        self.receive(source, &source.location).await
+    }
+
+    /// Keeps the index found there if it is newer.
+    async fn receive(&self, source: &CatalogSource, location: &str) -> Result<bool, CatalogError> {
+        let bytes = self.read(location, MAX_INDEX).await?;
         let index = verify(&bytes, &source.keys)?;
         // The servers of the catalogue do not all have the new index at once. An
         // older one could also be sent on purpose, to hide a revocation.
@@ -225,7 +255,9 @@ impl Catalog {
             }
             return fs::read(path).map_err(at(path));
         }
-        let response = self.client.get(location).send().await?;
+        // Without this, the API of GitHub describes the file instead of giving it.
+        let request = self.client.get(location).header(ACCEPT, RAW);
+        let response = request.send().await?;
         let mut response = response.error_for_status()?;
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await? {

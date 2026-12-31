@@ -38,7 +38,8 @@ export const api = {
   planPlugin: (plugin: string) => invoke<PlanView>("plan_plugin", { plugin }),
   /** Installs what one of the three commands above has just described. */
   installPlugin: (plugin: string) => invoke<void>("install_plugin", { plugin }),
-  refreshCatalog: () => invoke<void>("refresh_catalog"),
+  /** Returns whether there was something new. */
+  refreshCatalog: () => invoke<boolean>("refresh_catalog"),
   /** What the author wrote about a plugin of the catalogue. */
   pluginReadme: (plugin: string) => invoke<Readme | null>("plugin_readme", { plugin }),
   openLink: (address: string) => invoke<void>("open_link", { address }),

@@ -206,6 +206,8 @@ export const fr: Texts = {
   catalog: {
     intro: "Le code de ces plugins a été relu avant leur entrée au catalogue. Ceux du projet BakingCore lui-même n’ont été relus que par leur auteur.",
     refresh: "Actualiser",
+    refreshed: "Le catalogue a été mis à jour.",
+    nothingNew: "Rien de nouveau dans le catalogue.",
     search: "Chercher un plugin",
     source: "Code source",
     see: "Installé",

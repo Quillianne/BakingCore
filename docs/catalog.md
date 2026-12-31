@@ -25,7 +25,7 @@ The rules and the reviewed commits are in
 | `readme(plugin)` | Its README and pictures, ready to show |
 | `plan(plugin)` | What installing or updating it takes: other plugins to install, update or turn on. Explains why if it is impossible |
 | `install_plan(plan)` | Does what the user agreed to, all or nothing |
-| `refresh_catalog()` | Reads the index now. It is also read at the start and every six hours |
+| `refresh_catalog()` | Reads the index now, and tells whether it is new. It is also read at the start and every six hours |
 | `install_package(file)` | Installs a `.baking` file, opened with `PackageFile::open` |
 | `is_reviewed(file)` | Whether that file is one of the catalogue. If not, warn the user |
 | `plugins()` | `reviewed` tells where a plugin comes from, and `update` the version to propose |
@@ -69,6 +69,10 @@ ignored, and existing ones never change meaning.
 
 `number` grows at each publication, and an app never goes back to a lower one.
 The address of a package can be relative to that of the index.
+
+GitHub serves the usual address from a cache, so it can be five minutes late. When
+the user asks, the app first reads `CatalogSource::latest`, which is not, and the
+usual address if that fails.
 
 ## Commands
 
