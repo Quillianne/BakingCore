@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Cover from "../components/Cover.svelte";
   import Empty from "../components/Empty.svelte";
   import OfferAction from "../components/OfferAction.svelte";
   import PluginTabs from "../components/PluginTabs.svelte";
@@ -52,27 +53,30 @@
 {:else if offers}
   <p class="soft">{t.intro}</p>
   <input type="text" placeholder={t.search} aria-label={t.search} bind:value={search} />
-  <div>
+  <div class="offers">
     {#each found as offer (offer.details.id)}
       {const { details, downloads } = $derived(offer)}
+      {const look = () => app.open({ name: "offer", plugin: details.id })}
       <article>
-        <div class="text">
-          <h2>{details.name}</h2>
-          <p class="soft">
-            {app.t.plugins.by(details.author)} · {details.version}
-            {#if downloads !== null}
-              · <span title={t.downloadsHint}>{t.downloads(downloads)}</span>
-            {/if}
-          </p>
-          {#if details.description}<p>{details.description}</p>{/if}
-        </div>
-        <button
-          class="button quiet"
-          onclick={() => app.open({ name: "offer", plugin: details.id })}
-        >
-          {t.more}
+        <!-- The name leads to the same page, and is enough for the keyboard. -->
+        <button class="cover" tabindex="-1" aria-hidden="true" onclick={look}>
+          <Cover {offer} {reading} />
         </button>
-        <OfferAction {offer} />
+        <header>
+          <div>
+            <h2><button onclick={look}>{details.name}</button></h2>
+            <p class="soft">
+              {app.t.plugins.by(details.author)} · {details.version}
+              {#if downloads !== null}
+                · <span title={t.downloadsHint}>{t.downloads(downloads)}</span>
+              {/if}
+            </p>
+          </div>
+          <OfferAction {offer} />
+        </header>
+        {#if details.description}
+          <p class="description" title={details.description}>{details.description}</p>
+        {/if}
       </article>
     {:else}
       <p class="soft">{search.trim() ? t.nothingFound : t.empty}</p>
@@ -88,22 +92,63 @@
     width: auto;
   }
 
-  article {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 58px;
-    padding: 8px 0;
-    border-top: 1px solid var(--line);
+  .offers {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+    gap: 26px 20px;
   }
 
-  .text {
+  article {
+    min-width: 0;
+  }
+
+  .cover {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 10px;
+  }
+
+  header div {
     flex: 1;
     min-width: 0;
-    margin-right: 10px;
+  }
+
+  h2 {
+    font-size: 15px;
+  }
+
+  h2 button {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
   }
 
   h2 + p {
     font-size: 12.5px;
+  }
+
+  /* The page of the plugin has the rest. */
+  .description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    margin-top: 6px;
+    overflow-wrap: anywhere;
   }
 </style>

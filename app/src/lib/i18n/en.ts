@@ -209,7 +209,6 @@ export const en = {
     search: "Search for a plugin",
     source: "Source code",
     see: "Installed",
-    more: "Learn more",
     back: "Catalogue",
     downloads: (count: number) =>
       `${count.toLocaleString("en")} download${count === 1 ? "" : "s"}`,
