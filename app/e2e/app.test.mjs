@@ -266,6 +266,21 @@ test("opens the links of plugins in the browser", async () => {
   }
 });
 
+test("saves the files that plugins give", async () => {
+  await app.click(".tools button", "Panneau de test");
+  await until(() => app.run(`return Boolean(document.querySelector("iframe:not([hidden])"))`));
+  await app.enter("iframe:not([hidden])");
+  await app.run(`
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["{}"], { type: "application/json" }));
+    link.download = "probe.json";
+    link.click();`);
+  await app.enter(null);
+  await until(() =>
+    app.run(`return document.body.textContent.includes("Le fichier est dans ton dossier")`),
+  );
+});
+
 test("shows a README without letting it do anything", async () => {
   await app.click("nav button", "Plugins");
   await app.click(".tabs button", "Catalogue");
