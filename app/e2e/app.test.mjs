@@ -269,7 +269,13 @@ test("opens the links of plugins in the browser", async () => {
 test("shows a README without letting it do anything", async () => {
   await app.click("nav button", "Plugins");
   await app.click(".tabs button", "Catalogue");
-  await app.click("main article button", "En savoir plus");
+  await until(() => app.run(`return Boolean(document.querySelector("main article img"))`));
+  const width = await app.run(`
+    const picture = document.querySelector("main article img");
+    await picture.decode();
+    return picture.naturalWidth;`);
+  assert.equal(width, 640);
+  await app.click("main article h2 button", "Trap");
   await until(() => app.run(`return Boolean(document.querySelector(".readme"))`));
 
   const page = await app.run(`
