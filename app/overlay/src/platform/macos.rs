@@ -56,7 +56,7 @@ impl Desktop {
         window.set_focus();
     }
 
-    pub fn stay_above(&mut self, _: &Window) {}
+    pub fn keep(&mut self, _: &Window, _: Target) {}
 
     pub fn set_editing(&mut self, window: &Window, on: bool) {
         if let Err(error) = window.set_ignore_cursor_events(!on) {

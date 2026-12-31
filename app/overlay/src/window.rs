@@ -368,7 +368,7 @@ impl Overlay {
                         self.desktop.place(&scene.window, target);
                         scene.set_visible(true, &self.desktop);
                     } else if !self.menu_open {
-                        self.desktop.stay_above(&scene.window);
+                        self.desktop.keep(&scene.window, target);
                     }
                 }
                 None => scene.set_visible(false, &self.desktop),
@@ -380,7 +380,7 @@ impl Overlay {
             if moved {
                 self.desktop.place(&menu.window, target);
             } else {
-                self.desktop.stay_above(&menu.window);
+                self.desktop.keep(&menu.window, target);
             }
             if covered {
                 self.desktop.raise(&menu.window);
