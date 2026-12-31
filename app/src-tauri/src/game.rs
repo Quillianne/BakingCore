@@ -1,6 +1,7 @@
 //! The installations of the game, and whether they let us follow matches.
 
 use std::{
+    fs,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -101,8 +102,10 @@ fn read(folder: &Path) -> Result<(GameConfig, StatsApiSettings), Problem> {
 
 fn folders(chosen: Option<&Path>) -> Vec<PathBuf> {
     let mut folders = find_installations();
+    // The same folder can be written in several ways, such as in lower case.
+    let real = |folder: &Path| fs::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
     if let Some(chosen) = chosen
-        && !folders.iter().any(|folder| folder == chosen)
+        && !folders.iter().any(|folder| real(folder) == real(chosen))
     {
         folders.push(chosen.to_owned());
     }
