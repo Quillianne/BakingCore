@@ -46,7 +46,8 @@
       {#if app.previous}<BackBar />{/if}
       <Panels />
       {#if app.view.name !== "panel"}
-        {#key app.view}
+        <!-- The settings change their parts by themselves. -->
+        {#key app.view.name === "settings" ? "settings" : app.view}
           <div class="scroll">
             <div class="page stack">
               {#if app.problem}
@@ -75,8 +76,8 @@
                 <Pcs />
               {:else if app.view.name === "journal"}
                 <Journal />
-              {:else}
-                <Settings />
+              {:else if app.view.name === "settings"}
+                <Settings part={app.view.part} />
               {/if}
             </div>
           </div>

@@ -104,6 +104,8 @@ pub struct MenuPanel {
     #[cfg_attr(test, ts(type = "string | Record<string, string>"))]
     pub title: Text,
     pub address: String,
+    /// It has no place among the tools: only its plugin opens it.
+    pub is_settings: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

@@ -89,7 +89,7 @@ removable: boolean,
  */
 editor: string | null, };
 
-export type PageKindView = "panel" | "scene";
+export type PageKindView = "panel" | "settings" | "scene";
 
 export type VariantView = { id: string, title: string, };
 
@@ -421,7 +421,11 @@ scene: SceneId | null,
  */
 wanted: WantedPanel | null, };
 
-export type MenuPanel = { title: string | Record<string, string>, address: string, };
+export type MenuPanel = { title: string | Record<string, string>, address: string, 
+/**
+ * It has no place among the tools: only its plugin opens it.
+ */
+isSettings: boolean, };
 
 export type MenuScene = { id: SceneId, title: string | Record<string, string>, };
 

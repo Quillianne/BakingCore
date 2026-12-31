@@ -1,5 +1,6 @@
 <script lang="ts">
   import Empty from "../components/Empty.svelte";
+  import PluginFrame from "../components/PluginFrame.svelte";
   import { api } from "../lib/api";
   import { app, type Text, type View } from "../lib/app.svelte";
 
@@ -56,17 +57,7 @@
 <div class="panels" hidden={!wanted}>
   {#each opened as { key, title, url } (key)}
     {#await url then src}
-      <!--
-        Comes from the local server, so it is a foreign page for the app: Tauri
-        gives it no command, and it cannot replace the page around it.
-      -->
-      <iframe
-        {src}
-        title={app.inLanguage(title)}
-        hidden={key !== current}
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-        allow="clipboard-write; fullscreen"
-      ></iframe>
+      <PluginFrame {src} title={app.inLanguage(title)} hidden={key !== current} />
     {:catch}
       <div class="missing" hidden={key !== current}>
         <Empty title={app.t.panel.unavailable} text={app.t.panel.unavailableText} />
@@ -93,19 +84,6 @@
     flex-direction: column;
     flex: 1;
     min-height: 0;
-  }
-
-  /* A page that chooses no colour expects black on white. */
-  iframe {
-    flex: 1;
-    width: 100%;
-    min-height: 0;
-    border: 0;
-    background: white;
-  }
-
-  iframe[hidden] {
-    display: none;
   }
 
   .missing {

@@ -323,6 +323,17 @@ aside :focus-visible {
   outline-offset: -2px;
 }
 
+/* Above a page, to go back to the one that opened it. */
+.back-bar {
+  flex: none;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.back-bar .button {
+  padding: 0 10px 0 6px;
+}
+
 /* What can be chosen in the column of a page. */
 .item {
   display: block;

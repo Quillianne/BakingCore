@@ -25,7 +25,9 @@ import type {
 } from "./types";
 
 export type View =
-  | { name: "match" | "plugins" | "catalog" | "overlays" | "pcs" | "journal" | "settings" }
+  | { name: "match" | "plugins" | "catalog" | "overlays" | "pcs" | "journal" }
+  /** One part of the settings: of the app, or the page of a plugin as in `toolKey`. */
+  | { name: "settings"; part?: string }
   | { name: "plugin"; plugin: string }
   /** A plugin of the catalogue, installed or not. */
   | { name: "offer"; plugin: string }
@@ -169,6 +171,15 @@ class App {
   readonly hasOtherPcs = $derived(this.sources.some(({ id }) => id !== LOCAL));
 
   readonly panels = $derived(this.#pages("panel"));
+  /** The plugins that have settings, called and ordered as their tools in the menu. */
+  readonly pluginSettings = $derived.by(() => {
+    const plugins = this.tools.map(({ plugin }) => plugin.details.id);
+    const place = ({ plugin }: PageOfPlugin) => {
+      const index = plugins.indexOf(plugin.details.id);
+      return index < 0 ? plugins.length : index;
+    };
+    return this.#pages("settings").sort((one, other) => place(one) - place(other));
+  });
   /** Those of the menu. The page of the overlays leads to the others. */
   readonly tools = $derived.by(() => {
     const order = this.settings.toolOrder;
@@ -246,6 +257,11 @@ class App {
     if (this.view.name === "offer") return { name: "catalog" };
     return this.inEditor ? { name: "overlays" } : null;
   });
+
+  /** Shows another part of the settings, without leaving them. */
+  turnTo(part: string) {
+    this.view = { name: "settings", part };
+  }
 
   back() {
     const { previous } = this;
@@ -511,7 +527,7 @@ class App {
         this.say(this.t.panel.linkFailed);
         break;
       case "openPanel":
-        this.follow({ name: "panel", ...news.data });
+        this.#openPanel(news.data);
         break;
       case "journal": {
         const last = this.journal.at(-1)?.number ?? 0;
@@ -520,6 +536,15 @@ class App {
         break;
       }
     }
+  }
+
+  /** Shows a page that a plugin wants to show. */
+  #openPanel({ plugin, page }: { plugin: string; page: string }) {
+    const isIt = (one: PageOfPlugin) => one.plugin.details.id === plugin && one.page.name === page;
+    const settings = this.pluginSettings.find(isIt);
+    this.follow(
+      settings ? { name: "settings", part: toolKey(settings) } : { name: "panel", plugin, page },
+    );
   }
 
   /** The pages of the plugins that can show them. */

@@ -71,7 +71,7 @@
     <button
       class="link update"
       title={t.update.ready}
-      onclick={() => app.open({ name: "settings" })}
+      onclick={() => app.open({ name: "settings", part: "about" })}
     >
       <Icon name="update" /><span class="unseen">{t.update.ready}</span>
     </button>
