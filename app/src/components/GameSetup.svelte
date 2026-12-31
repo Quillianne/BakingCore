@@ -2,6 +2,7 @@
   import { api } from "../lib/api";
   import { app } from "../lib/app.svelte";
   import Empty from "./Empty.svelte";
+  import GameFolders from "./GameFolders.svelte";
   import Poster from "./Poster.svelte";
 
   const t = $derived(app.t.setup);
@@ -40,6 +41,7 @@
   <Poster title={t.macTitle} text={t.macText} golden />
 {:else}
   <Poster title={t.missingTitle} text={t.missingText} golden>
+    <GameFolders />
     <button class="button" onclick={choose}>{t.choose}</button>
   </Poster>
 {/if}

@@ -93,11 +93,13 @@ export const en = {
     enable: "Turn it on",
     enabled: "Done. Restart Rocket League if it is open.",
     missingTitle: "Rocket League was not found",
-    missingText: "Choose the folder where it is installed. It contains a folder named TAGame.",
+    missingText: "Choose the folder where the game is installed. It is often one of these:",
+    missingDocuments:
+      "The Rocket League folder in Documents, with your saves, works too. If you are not sure, start the game once and BakingCore will find it by itself.",
     macTitle: "Rocket League does not run on macOS",
     macText: "You can still try BakingCore and its plugins with a simulated match.",
     choose: "Choose the folder",
-    chooseTitle: "Folder of Rocket League",
+    chooseTitle: "Choose the folder where Rocket League is installed",
   },
   simulation: {
     title: "Try without the game",
@@ -485,7 +487,8 @@ export const en = {
     planConflict: "This plugin cannot run along with another one that you have. Turn that one off first.",
     wrongApi: "This plugin was made for another version of BakingCore.",
     invalidPlugin: "There is a mistake in this plugin. Its author has to correct it.",
-    notTheGame: "This is not the folder of Rocket League, or the game is not up to date.",
+    notTheGame:
+      "Rocket League is not in this folder, or the game is not up to date. Choose the one where it is installed, named “rocketleague”.",
     noBackup: "There is no original file to put back.",
     pcAddress: "This is not the address of a PC.",
     pcUnreachable:
