@@ -1,7 +1,7 @@
 //! Reads the catalogue: the signed index, then the packages it mentions.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
@@ -11,6 +11,7 @@ use std::{
 use bakingcore_api::names::Name;
 use bakingcore_catalog::{
     archive::MAX_SIZE,
+    cover::{self, Cover},
     index::{self, Index, Release, digest},
     presentation::{self, Presentation, PresentationError},
     signature::{SignatureError, verify},
@@ -69,6 +70,8 @@ pub enum CatalogError {
     Altered(Name),
     #[error(transparent)]
     Presentation(#[from] PresentationError),
+    #[error("the cover of {0}: {1}")]
+    Cover(Name, &'static str),
     #[error("the numbers of downloads are damaged: {0}")]
     Downloads(serde_json::Error),
     #[error("what {0} sent is too large")]
@@ -81,6 +84,8 @@ pub struct Catalog {
     client: Client,
     /// The last index received, as it was signed, for when there is no network.
     cache: PathBuf,
+    /// The covers received, by digest, for the same reason.
+    covers: PathBuf,
     index: Mutex<Option<Arc<Index>>>,
     downloads: Mutex<BTreeMap<String, u64>>,
     refreshing: tokio::sync::Mutex<()>,
@@ -106,6 +111,7 @@ impl Catalog {
             source,
             client,
             cache,
+            covers: data_folder.join("covers"),
             index: Mutex::new(index.map(Arc::new)),
             downloads: Mutex::default(),
             refreshing: tokio::sync::Mutex::default(),
@@ -140,6 +146,7 @@ impl Catalog {
         fs::write(&temporary, &bytes)
             .and_then(|()| fs::rename(&temporary, &self.cache))
             .map_err(at(&self.cache))?;
+        self.forget_covers(&index);
         *self.index.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(index));
         Ok(true)
     }
@@ -175,6 +182,49 @@ impl Catalog {
         let bytes = self.fetch(source, plugin, file, presentation::MAX_SIZE);
         let presentation = Presentation::from_bytes(&bytes.await?)?;
         Ok((!presentation.is_empty()).then_some(presentation))
+    }
+
+    /// Gets the cover of a plugin as a `data:` address. It is only downloaded once.
+    pub async fn cover(
+        &self,
+        plugin: &Name,
+        file: &index::PackageFile,
+    ) -> Result<String, CatalogError> {
+        let source = self.source.as_ref().ok_or(CatalogError::None)?;
+        let kept = self.covers.join(&file.sha256);
+        let address = |bytes: &[u8]| {
+            let cover = Cover::read(bytes);
+            let cover = cover.map_err(|why| CatalogError::Cover(plugin.clone(), why))?;
+            Ok(cover.address())
+        };
+        if let Ok(bytes) = fs::read(&kept)
+            && digest(&bytes) == file.sha256
+        {
+            return address(&bytes);
+        }
+        let bytes = self.fetch(source, plugin, file, cover::MAX_SIZE as u64);
+        let bytes = bytes.await?;
+        let address = address(&bytes)?;
+        // It can be shown even if it cannot be kept.
+        let written = fs::create_dir_all(&self.covers).and_then(|()| fs::write(&kept, &bytes));
+        if let Err(error) = written {
+            tracing::warn!(%error, "the cover of {plugin} was not kept");
+        }
+        Ok(address)
+    }
+
+    /// Removes the covers that this index no longer has.
+    fn forget_covers(&self, index: &Index) {
+        let Ok(files) = fs::read_dir(&self.covers) else {
+            return;
+        };
+        let covers = index.plugins.values().filter_map(|e| e.cover.as_ref());
+        let known: BTreeSet<_> = covers.map(|cover| cover.sha256.as_str()).collect();
+        for file in files.flatten() {
+            if !known.contains(&*file.file_name().to_string_lossy()) {
+                let _ = fs::remove_file(file.path());
+            }
+        }
     }
 
     /// How many times the packages of a plugin were downloaded, updates included.

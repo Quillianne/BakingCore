@@ -17,7 +17,7 @@ use bakingcore_api::{
 };
 use bakingcore_catalog::{
     archive::{Archive, ArchiveError},
-    index::{Provided, Release},
+    index::{self, Provided, Release},
     presentation::{Place, Readme},
 };
 use semver::Version;
@@ -157,6 +157,8 @@ pub struct Offer {
     pub installed: Option<Version>,
     /// Of all its versions, updates included. `None` if it is not known.
     pub downloads: Option<u64>,
+    /// Its picture, which [`Host::cover`] gives. Another one has another digest.
+    pub cover: Option<index::PackageFile>,
 }
 
 /// A plugin whose files are ready in the `.incoming` folder.
@@ -389,6 +391,7 @@ impl Host {
                 release: best(&index, id)?.clone(),
                 installed: installed.map(|p| p.package.manifest.version.clone()),
                 downloads: self.shared.catalog.downloads(id),
+                cover: entry.cover.clone(),
             })
         });
         Some(offers.collect())
@@ -410,6 +413,18 @@ impl Host {
         let presentation = catalog.presentation(plugin, release).await?;
         let readme = presentation.map(|presentation| presentation.read(place));
         Ok(readme.transpose().map_err(CatalogError::from)?)
+    }
+
+    /// The picture of a plugin in the catalogue, as a `data:` address. `None` if it
+    /// has none.
+    pub async fn cover(&self, plugin: &Name) -> Result<Option<String>, HostError> {
+        let catalog = &self.shared.catalog;
+        let index = catalog.index().ok_or(CatalogError::None)?;
+        let entry = index.plugins.get(plugin);
+        let Some(file) = entry.and_then(|entry| entry.cover.as_ref()) else {
+            return Ok(None);
+        };
+        Ok(Some(catalog.cover(plugin, file).await?))
     }
 
     /// Reads the catalogue again and stops the plugins it withdrew. This also
