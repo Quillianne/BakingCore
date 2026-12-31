@@ -597,9 +597,11 @@ impl Backend {
         game::installations(self.settings().game_folder.as_deref())
     }
 
-    /// Remembers a folder that the app does not find by itself.
+    /// Remembers a folder that the app does not find by itself. It can also be one
+    /// inside that folder, or the one that holds it.
     pub fn set_game_folder(&self, folder: PathBuf) -> Result<(), Problem> {
-        bakingcore::game_config::GameConfig::open(&folder)?;
+        let folder = bakingcore::game_config::folder_from(&folder)
+            .ok_or_else(|| Problem::new(Code::NotTheGame, folder.display()))?;
         let settings = Settings {
             game_folder: Some(folder),
             ..self.settings()

@@ -1,7 +1,7 @@
 //! Finds Rocket League and turns its Stats API on.
 //!
-//! The API is off by default. It is controlled by a text file in the game's
-//! folder, read when the game starts:
+//! The API is off by default. It is controlled by a text file, read when the game
+//! starts:
 //!
 //! ```ini
 //! [TAGame.MatchStatsExporter_TA]
@@ -10,13 +10,17 @@
 //! PacketSendRate=30
 //! ```
 //!
+//! There are two of them. The one in the game's folder is a model. The game copies
+//! it to the documents of the user, reads the copy, and makes it again from the
+//! model after some updates. So the copy says what is on, and both are changed.
+//!
 //! Nothing here changes a file on its own: the app shows the user what
 //! [`GameConfig::read`] found, and calls [`GameConfig::enable`] once they agree.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     env, fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -31,6 +35,8 @@ const FILES: [&str; 2] = ["TAStatsAPI.ini", "DefaultStatsAPI.ini"];
 const BACKUP_SUFFIX: &str = ".bakingcore-backup";
 /// Name of the game in the Epic Games launcher.
 const EPIC_APP: &str = "Sugar";
+/// Bytes of the game's log that are enough to hold its folder.
+const LOG_START: u64 = 64 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum GameConfigError {
@@ -70,36 +76,98 @@ impl StatsApiSettings {
     }
 }
 
-/// The Stats API file of one installation of the game.
+/// The Stats API files of one installation of the game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameConfig {
-    path: PathBuf,
+    /// The file that the game reads.
+    file: ConfigFile,
+    /// The one it is made from, when it is not the same.
+    model: Option<ConfigFile>,
 }
 
 impl GameConfig {
-    /// `install` is the folder that contains `TAGame`.
-    pub fn open(install: &Path) -> Result<Self, GameConfigError> {
-        let folder = install.join("TAGame").join("Config");
+    /// `folder` contains `TAGame`. It is the one of the game, or the one that the
+    /// game keeps in the documents.
+    pub fn open(folder: &Path) -> Result<Self, GameConfigError> {
+        // Only the game itself goes with the documents, not a copy of its files.
+        let is_game = folder.join("Binaries/Win64/RocketLeague.exe").is_file();
+        let documents = is_game.then(documents_folder).flatten();
+        Self::open_with(folder, documents.as_deref())
+    }
+
+    fn open_with(folder: &Path, documents: Option<&Path>) -> Result<Self, GameConfigError> {
+        let own = ConfigFile::find(folder);
+        let (file, model) = match (documents.and_then(ConfigFile::find), own) {
+            (Some(copy), model) => (copy, model),
+            (None, Some(file)) => (file, None),
+            (None, None) => return Err(GameConfigError::NoFile(folder.to_owned())),
+        };
+        Ok(Self { file, model })
+    }
+
+    /// The file that the game reads.
+    pub fn path(&self) -> &Path {
+        &self.file.path
+    }
+
+    pub fn read(&self) -> Result<StatsApiSettings, GameConfigError> {
+        self.file.read()
+    }
+
+    /// Turns the API on, after saving the original files next to them. Ports that
+    /// are already set are kept. Returns whether what the game reads had to
+    /// change, in which case the game must be restarted.
+    pub fn enable(&self, packet_rate: u32) -> Result<bool, GameConfigError> {
+        let changed = self.file.enable(packet_rate)?;
+        // Windows may protect the model. The game is on without it, until an
+        // update makes the file again.
+        if let Some(model) = &self.model
+            && let Err(error) = model.enable(packet_rate)
+        {
+            tracing::warn!(%error, "the model of the game's settings file cannot be changed");
+        }
+        Ok(changed)
+    }
+
+    /// Puts back the files as they were before [`enable`](Self::enable).
+    pub fn restore(&self) -> Result<(), GameConfigError> {
+        let Some(model) = &self.model else {
+            return self.file.restore();
+        };
+        match (self.file.restore(), model.restore()) {
+            // The game made its file from a model that was already on.
+            (Err(GameConfigError::NoBackup), Ok(())) => self.file.disable(),
+            (Ok(()), Err(GameConfigError::NoBackup)) => Ok(()),
+            (file, model) => file.and(model),
+        }
+    }
+
+    pub fn has_backup(&self) -> bool {
+        self.file.has_backup() || self.model.as_ref().is_some_and(ConfigFile::has_backup)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ConfigFile {
+    path: PathBuf,
+}
+
+impl ConfigFile {
+    fn find(folder: &Path) -> Option<Self> {
+        let folder = folder.join("TAGame").join("Config");
         FILES
             .iter()
             .map(|name| folder.join(name))
             .find(|path| path.is_file())
             .map(|path| Self { path })
-            .ok_or_else(|| GameConfigError::NoFile(install.to_owned()))
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
-    pub fn read(&self) -> Result<StatsApiSettings, GameConfigError> {
+    fn read(&self) -> Result<StatsApiSettings, GameConfigError> {
         Ok(settings(&self.load()?.text))
     }
 
-    /// Turns the API on, after saving the original file next to it. Ports that
-    /// are already set are kept. Returns whether the file had to change, in
-    /// which case the game must be restarted.
-    pub fn enable(&self, packet_rate: u32) -> Result<bool, GameConfigError> {
+    /// Returns whether the file had to change.
+    fn enable(&self, packet_rate: u32) -> Result<bool, GameConfigError> {
         if !(1..=MAX_PACKET_SEND_RATE).contains(&packet_rate) {
             return Err(GameConfigError::Rate);
         }
@@ -128,8 +196,14 @@ impl GameConfig {
         Ok(true)
     }
 
+    fn disable(&self) -> Result<(), GameConfigError> {
+        let file = self.load()?;
+        let text = set(&file.text, "PacketSendRate", "0");
+        self.store(&file.encoding.encode(&text))
+    }
+
     /// Puts back the file as it was before [`enable`](Self::enable).
-    pub fn restore(&self) -> Result<(), GameConfigError> {
+    fn restore(&self) -> Result<(), GameConfigError> {
         let backup = self.backup_path();
         let original = match fs::read(&backup) {
             Ok(original) => original,
@@ -142,7 +216,7 @@ impl GameConfig {
         fs::remove_file(&backup).map_err(at(&backup))
     }
 
-    pub fn has_backup(&self) -> bool {
+    fn has_backup(&self) -> bool {
         self.backup_path().exists()
     }
 
@@ -332,8 +406,9 @@ fn set(text: &str, key: &str, value: &str) -> String {
     result
 }
 
-/// Looks for the game where Steam, Epic Games and Heroic install it. The user
-/// can always point to another folder.
+/// Looks for the game where Steam, Epic Games and Heroic install it, and where
+/// it last ran on Windows. Without any, gives the folder that the game keeps in the
+/// documents. The user can always point to another folder.
 pub fn find_installations() -> Vec<PathBuf> {
     let mut found = BTreeSet::new();
     for steam in steam_folders() {
@@ -345,14 +420,55 @@ pub fn find_installations() -> Vec<PathBuf> {
     }
     found.extend(epic_installations());
     found.extend(heroic_installations());
+    found.extend(last_run());
 
     // The same folder can be reached by several paths, through links.
     let mut seen = BTreeSet::new();
-    found
+    let found: Vec<_> = found
         .into_iter()
         .filter(|path| path.join("TAGame").is_dir())
         .filter(|path| seen.insert(fs::canonicalize(path).unwrap_or_else(|_| path.clone())))
-        .collect()
+        .collect();
+    if found.is_empty() {
+        return documents_folder().into_iter().collect();
+    }
+    found
+}
+
+/// The folder that the user meant: people also pick one inside it, or the one
+/// that holds it.
+pub fn folder_from(chosen: &Path) -> Option<PathBuf> {
+    let inside = [
+        "rocketleague",
+        "Epic Games/rocketleague",
+        "steamapps/common/rocketleague",
+        "common/rocketleague",
+        "Rocket League",
+        "My Games/Rocket League",
+    ]
+    .map(|path| chosen.join(path));
+    chosen
+        .ancestors()
+        .map(Path::to_owned)
+        .chain(inside)
+        .find(|folder| GameConfig::open(folder).is_ok())
+}
+
+/// Where the game can keep the settings of the user on Windows. The
+/// documents can be elsewhere than usual, such as in OneDrive.
+fn documents_folders() -> impl Iterator<Item = PathBuf> {
+    registered(
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
+        "Personal",
+    )
+    .into_iter()
+    .chain(folder("USERPROFILE").map(|home| home.join("Documents")))
+    .map(|documents| documents.join("My Games").join("Rocket League"))
+}
+
+/// The one of these folders that has the Stats API file.
+pub fn documents_folder() -> Option<PathBuf> {
+    documents_folders().find(|folder| ConfigFile::find(folder).is_some())
 }
 
 fn folder(variable: &str) -> Option<PathBuf> {
@@ -361,7 +477,28 @@ fn folder(variable: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// A folder written in the registry, under the machine or under the user.
+#[cfg(windows)]
+fn registered(key: &str, value: &str) -> Vec<PathBuf> {
+    use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
+    [LOCAL_MACHINE, CURRENT_USER]
+        .into_iter()
+        .filter_map(|root| root.open(key).ok()?.get_string(value).ok())
+        .filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn registered(_key: &str, _value: &str) -> Vec<PathBuf> {
+    Vec::new()
+}
+
 fn steam_folders() -> Vec<PathBuf> {
+    // Steam itself can be on another drive, which only the registry tells.
+    let registered = registered(r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath")
+        .into_iter()
+        .chain(registered(r"Software\Valve\Steam", "SteamPath"));
     let windows = ["ProgramFiles(x86)", "ProgramFiles"]
         .into_iter()
         .filter_map(folder)
@@ -375,7 +512,7 @@ fn steam_folders() -> Vec<PathBuf> {
         ]
         .map(|path| home.join(path))
     });
-    windows.chain(linux).collect()
+    registered.chain(windows).chain(linux).collect()
 }
 
 /// Reads lines such as `"path"  "D:\\SteamLibrary"`.
@@ -390,39 +527,130 @@ fn library_folders(list: &str) -> impl Iterator<Item = PathBuf> {
 }
 
 fn epic_installations() -> Vec<PathBuf> {
-    let Some(data) = folder("ProgramData") else {
-        return Vec::new();
-    };
-    let manifests = data.join("Epic/EpicGamesLauncher/Data/Manifests");
-    let Ok(entries) = fs::read_dir(manifests) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "item"))
-        .filter_map(|entry| read_json(&entry.path()))
-        .filter(|manifest| manifest["AppName"] == EPIC_APP)
-        .filter_map(|manifest| manifest["InstallLocation"].as_str().map(PathBuf::from))
+    let data = folder("ProgramData").map(|data| data.join("Epic"));
+    let launcher = registered(
+        r"SOFTWARE\WOW6432Node\Epic Games\EpicGamesLauncher",
+        "AppDataPath",
+    );
+    let usual = data
+        .iter()
+        .map(|data| data.join("EpicGamesLauncher").join("Data"));
+    let manifests = launcher
+        .into_iter()
+        .chain(usual)
+        .filter_map(|data| fs::read_dir(data.join("Manifests")).ok())
+        .flat_map(|entries| entries.flatten())
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "item"))
+        .filter_map(|path| read_json(&path));
+
+    // The launcher also keeps one list of everything, when manifests are lost.
+    let list = data
+        .iter()
+        .map(|data| data.join("UnrealEngineLauncher/LauncherInstalled.dat"))
+        .filter_map(|path| read_json(&path))
+        .filter_map(|mut list| match list["InstallationList"].take() {
+            Value::Array(games) => Some(games),
+            _ => None,
+        })
+        .flatten();
+
+    // The launcher rewritten in 2026 keeps its records with the user's own files.
+    let rewritten = registered(r"Software\Epic Games\EpicGamesLauncher", "AppDataPath")
+        .into_iter()
+        .chain(folder("LOCALAPPDATA").map(|data| data.join("com.epicgames.eglv2")))
+        .filter_map(|data| fs::read(data.join("installations.jsonl")).ok())
+        .flat_map(|records| epic_records(&TextFile::decode(&records).text));
+
+    // Where the launchers propose to install, when they wrote nothing we can read.
+    let proposed = ["ProgramFiles", "USERPROFILE"]
+        .into_iter()
+        .filter_map(folder)
+        .map(|parent| parent.join("Epic Games").join("rocketleague"));
+
+    manifests
+        .chain(list)
+        .filter_map(|game| epic_location(&game))
+        .chain(rewritten)
+        .chain(proposed)
         .collect()
 }
 
+/// Each line is an object, added when an installation changes: the last one that
+/// has its `installationId` counts. The first line is a header.
+fn epic_records(records: &str) -> Vec<PathBuf> {
+    let mut found = BTreeMap::new();
+    for line in records.lines() {
+        let Ok(record) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let Some(id) = record["installationId"].as_str() else {
+            continue;
+        };
+        found.remove(id);
+        if record["artifactId"] == EPIC_APP
+            && let Some(folder) = record["dir"].as_str()
+        {
+            found.insert(id.to_owned(), PathBuf::from(folder));
+        }
+    }
+    found.into_values().collect()
+}
+
+fn epic_location(game: &Value) -> Option<PathBuf> {
+    if game["AppName"] != EPIC_APP {
+        return None;
+    }
+    game["InstallLocation"].as_str().map(PathBuf::from)
+}
+
 fn heroic_installations() -> Vec<PathBuf> {
-    let Some(home) = folder("HOME") else {
-        return Vec::new();
-    };
-    [
-        ".config/heroic/legendaryConfig/legendary/installed.json",
-        ".var/app/com.heroicgameslauncher.hgl/config/heroic/legendaryConfig/legendary/installed.json",
-        ".config/legendary/installed.json",
-    ]
-    .into_iter()
-    .filter_map(|path| read_json(&home.join(path)))
-    .filter_map(|games| games[EPIC_APP]["install_path"].as_str().map(PathBuf::from))
-    .collect()
+    let windows = folder("APPDATA").map(|data| data.join("heroic"));
+    let home = folder("HOME").or_else(|| folder("USERPROFILE"));
+    let linux = home.iter().flat_map(|home| {
+        [
+            ".config/heroic",
+            ".var/app/com.heroicgameslauncher.hgl/config/heroic",
+        ]
+        .map(|path| home.join(path))
+    });
+    let legendary = home.iter().map(|home| home.join(".config/legendary"));
+    windows
+        .into_iter()
+        .chain(linux)
+        .map(|heroic| heroic.join("legendaryConfig/legendary"))
+        .chain(legendary)
+        .filter_map(|folder| read_json(&folder.join("installed.json")))
+        .filter_map(|games| games[EPIC_APP]["install_path"].as_str().map(PathBuf::from))
+        .collect()
+}
+
+/// The game writes its own folder at the top of its log, whatever launched it.
+fn last_run() -> Vec<PathBuf> {
+    documents_folders()
+        .map(|folder| folder.join("TAGame").join("Logs").join("Launch.log"))
+        .filter_map(|log| {
+            let mut start = Vec::new();
+            let log = fs::File::open(log).ok()?;
+            log.take(LOG_START).read_to_end(&mut start).ok()?;
+            logged_folder(&start)
+        })
+        .collect()
+}
+
+/// Reads `Init: Base directory: D:\rocketleague\Binaries\Win64\`.
+fn logged_folder(log: &[u8]) -> Option<PathBuf> {
+    log.split(|&byte| byte == b'\n').find_map(|line| {
+        let line = TextFile::decode(line).text;
+        let (_, folder) = line.split_once("Init: Base directory: ")?;
+        let folder = folder.trim().trim_end_matches('\\');
+        folder.rsplitn(3, '\\').nth(2).map(PathBuf::from)
+    })
 }
 
 fn read_json(path: &Path) -> Option<Value> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+    let text = TextFile::decode(&fs::read(path).ok()?).text;
+    serde_json::from_str(&text).ok()
 }
 
 #[cfg(test)]
@@ -476,6 +704,46 @@ mod tests {
     }
 
     #[test]
+    fn changes_the_file_that_the_game_reads_and_its_model() {
+        let (game, model) = install("DefaultStatsAPI.ini", ORIGINAL.as_bytes());
+        let (documents, copy) = install("TAStatsAPI.ini", ORIGINAL.as_bytes());
+        let both = GameConfig::open_with(game.path(), Some(documents.path())).unwrap();
+        assert_eq!(both.path(), copy.path());
+
+        // Only the file that is read says whether the game shares its matches.
+        model.enable(60).unwrap();
+        assert!(!both.read().unwrap().is_enabled());
+        assert!(both.enable(60).unwrap());
+        assert!(copy.read().unwrap().is_enabled());
+        both.restore().unwrap();
+        for file in [&copy, &model] {
+            assert_eq!(fs::read_to_string(file.path()).unwrap(), ORIGINAL);
+        }
+        assert!(!both.has_backup());
+
+        // The game made its file from a model that was on.
+        model.enable(60).unwrap();
+        fs::copy(model.path(), copy.path()).unwrap();
+        both.restore().unwrap();
+        assert!(!both.read().unwrap().is_enabled());
+        assert!(!model.read().unwrap().is_enabled());
+        assert!(matches!(both.restore(), Err(GameConfigError::NoBackup)));
+    }
+
+    #[test]
+    fn finds_the_folder_around_the_chosen_one() {
+        let parent = tempfile::tempdir().unwrap();
+        let game = parent.path().join("Epic Games").join("rocketleague");
+        let config = game.join("TAGame").join("Config");
+        fs::create_dir_all(&config).unwrap();
+        assert_eq!(folder_from(&game), None);
+        fs::write(config.join("DefaultStatsAPI.ini"), ORIGINAL).unwrap();
+        for chosen in [parent.path(), game.parent().unwrap(), &game, &config] {
+            assert_eq!(folder_from(chosen).as_deref(), Some(game.as_path()));
+        }
+    }
+
+    #[test]
     fn keeps_the_encoding() {
         let text = "[TAGame.MatchStatsExporter_TA]\r\nPacketSendRate=0\r\n; é";
         for encoding in [
@@ -519,6 +787,60 @@ mod tests {
         for rate in [0, 121] {
             assert!(matches!(game.enable(rate), Err(GameConfigError::Rate)));
         }
+    }
+
+    #[test]
+    fn reads_what_the_epic_launcher_writes() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("game.item");
+        let text = r#"{"AppName":"Sugar","InstallLocation":"D:\\Jeux\\rocketleague"}"#;
+        for encoding in [
+            Encoding::Utf8 { mark: false },
+            Encoding::Utf8 { mark: true },
+            Encoding::Utf16Le,
+        ] {
+            fs::write(&path, encoding.encode(text)).unwrap();
+            assert_eq!(
+                epic_location(&read_json(&path).unwrap()),
+                Some(PathBuf::from(r"D:\Jeux\rocketleague"))
+            );
+        }
+        let other = serde_json::json!({"AppName": "Fortnite", "InstallLocation": "D:\\Fortnite"});
+        assert_eq!(epic_location(&other), None);
+    }
+
+    #[test]
+    fn reads_the_records_of_the_rewritten_epic_launcher() {
+        let records = r#"{"version":1,"writtenAt":"2026-12-03T16:56:12Z","entries":0}
+{"installationId":"A","complete":true,"dir":"C:\\Old","artifactId":"Sugar"}
+{"installationId":"B","complete":true,"dir":"C:\\Fortnite","artifactId":"Fortnite"}
+{"installationId":"C","complete":false,"dir":"D:\\Epic Games\\rocketleague","artifactId":"Sugar"}
+{"installationId":"C","complete":true,"dir":"D:\\Epic Games\\rocketleague","artifactId":"Sugar"}
+{"installationId":"A","writtenAt":"2026-12-04T10:00:00Z","deleted":true}
+{"installationId":"D","comp"#;
+        assert_eq!(
+            epic_records(records),
+            [PathBuf::from(r"D:\Epic Games\rocketleague")]
+        );
+    }
+
+    #[test]
+    fn reads_the_folder_in_the_log_of_the_game() {
+        let log = "Log: Log file open, 10/05/2025 10:28:26\r\nInit: Base directory: D:\\Jeux vidéo\\rocketleague\\Binaries\\Win64\\\r\n[0000.98] Log: Purging\r\n";
+        assert_eq!(
+            logged_folder(log.as_bytes()),
+            Some(PathBuf::from("D:\\Jeux vidéo\\rocketleague"))
+        );
+        assert_eq!(logged_folder(b"Log: Log file open\r\n"), None);
+        assert_eq!(logged_folder(b"Init: Base directory: \r\n"), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reads_the_registry() {
+        let key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders";
+        assert!(registered(key, "Personal")[0].is_absolute());
+        assert!(registered(key, "Nothing").is_empty());
     }
 
     #[test]

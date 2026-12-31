@@ -94,11 +94,13 @@ export const fr: Texts = {
     enable: "Activer",
     enabled: "C’est fait. Redémarre Rocket League s’il est ouvert.",
     missingTitle: "Rocket League est introuvable",
-    missingText: "Choisis le dossier où il est installé. Il contient un dossier nommé TAGame.",
+    missingText: "Choisis le dossier où le jeu est installé. C’est souvent l’un de ceux-ci :",
+    missingDocuments:
+      "Le dossier Rocket League de Documents, avec tes sauvegardes, marche aussi. Si tu hésites, lance le jeu une fois et BakingCore le trouvera tout seul.",
     macTitle: "Rocket League ne fonctionne pas sur macOS",
     macText: "Tu peux quand même essayer BakingCore et ses plugins avec un match simulé.",
     choose: "Choisir le dossier",
-    chooseTitle: "Dossier de Rocket League",
+    chooseTitle: "Choisis le dossier où Rocket League est installé",
   },
   simulation: {
     title: "Essayer sans le jeu",
@@ -504,7 +506,8 @@ export const fr: Texts = {
     planConflict: "Ce plugin ne peut pas tourner avec un autre que tu as. Désactive d’abord celui-là.",
     wrongApi: "Ce plugin a été fait pour une autre version de BakingCore.",
     invalidPlugin: "Il y a une erreur dans ce plugin. Son auteur doit la corriger.",
-    notTheGame: "Ce n’est pas le dossier de Rocket League, ou le jeu n’est pas à jour.",
+    notTheGame:
+      "Rocket League n’est pas dans ce dossier, ou le jeu n’est pas à jour. Choisis celui où il est installé, nommé « rocketleague ».",
     noBackup: "Il n’y a pas de fichier d’origine à remettre.",
     pcAddress: "Ce n’est pas l’adresse d’un PC.",
     pcUnreachable:

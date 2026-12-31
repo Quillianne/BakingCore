@@ -14,6 +14,7 @@ as a spectator, both through TCP and from an older version of the game.
 | As a player, your own car has these fields and an opponent's does not. | Marks a car without them as `hidden`. |
 | `GoalScored` comes again at the end of the goal replay, with no scorer and no speed. | Sends `goalScored` once, then `goalReplayed`. |
 | After the end of a match, the game shows goals again behind the final screens. A player saw the overlay follow them. | Keeps the final phase, score, players and clock. No event starts or ends these replays, and what happens in them has `inReplay`. |
+| The file in the game's folder is a model. The game reads a copy, `TAStatsAPI.ini` in `Documents\My Games\Rocket League\TAGame\Config`, and makes it again after some updates. The reference does not say so: [rl-h2h](https://github.com/Florentde29/rl-h2h) describes it, and a player turned the API on by changing the copy alone. | Trusts the copy when there is one, and changes both. |
 | `CrossbarHit` comes about 20 times in a row while the ball touches the crossbar. A player saw 24, and [chumstats](https://github.com/brendanwelsh/chumstats) measured about 20 in 0.2 seconds. | Sends `crossbarHit` once, with the force of the first. Another one needs half a second without any. |
 | Car speeds fit km/h: supersonic cars are between 72 and 83. | Passes the value on. |
 

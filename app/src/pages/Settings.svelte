@@ -3,6 +3,7 @@
   import AppUpdate from "../components/AppUpdate.svelte";
   import Choice from "../components/Choice.svelte";
   import Columns from "../components/Columns.svelte";
+  import GameFolders from "../components/GameFolders.svelte";
   import PluginSettings from "../components/PluginSettings.svelte";
   import ShortcutField from "../components/ShortcutField.svelte";
   import Switch from "../components/Switch.svelte";
@@ -151,9 +152,12 @@
           {/if}
         </div>
       {:else}
-        <p class="soft">
-          {app.system === "macos" ? app.t.setup.macTitle : app.t.setup.missingTitle}
-        </p>
+        {#if app.system === "macos"}
+          <p class="soft">{app.t.setup.macTitle}</p>
+        {:else}
+          <p>{app.t.setup.missingTitle}. {app.t.setup.missingText}</p>
+          <GameFolders />
+        {/if}
       {/each}
       <div>
         <button
