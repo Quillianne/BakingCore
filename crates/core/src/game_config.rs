@@ -411,39 +411,76 @@ fn library_folders(list: &str) -> impl Iterator<Item = PathBuf> {
 }
 
 fn epic_installations() -> Vec<PathBuf> {
-    let Some(data) = folder("ProgramData") else {
-        return Vec::new();
-    };
-    let manifests = data.join("Epic/EpicGamesLauncher/Data/Manifests");
-    let Ok(entries) = fs::read_dir(manifests) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "item"))
-        .filter_map(|entry| read_json(&entry.path()))
-        .filter(|manifest| manifest["AppName"] == EPIC_APP)
-        .filter_map(|manifest| manifest["InstallLocation"].as_str().map(PathBuf::from))
+    let data = folder("ProgramData").map(|data| data.join("Epic"));
+    let launcher = registered(
+        r"SOFTWARE\WOW6432Node\Epic Games\EpicGamesLauncher",
+        "AppDataPath",
+    );
+    let usual = data
+        .iter()
+        .map(|data| data.join("EpicGamesLauncher").join("Data"));
+    let manifests = launcher
+        .into_iter()
+        .chain(usual)
+        .filter_map(|data| fs::read_dir(data.join("Manifests")).ok())
+        .flat_map(|entries| entries.flatten())
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "item"))
+        .filter_map(|path| read_json(&path));
+
+    // The launcher also keeps one list of everything, when manifests are lost.
+    let list = data
+        .iter()
+        .map(|data| data.join("UnrealEngineLauncher/LauncherInstalled.dat"))
+        .filter_map(|path| read_json(&path))
+        .filter_map(|mut list| match list["InstallationList"].take() {
+            Value::Array(games) => Some(games),
+            _ => None,
+        })
+        .flatten();
+
+    // Where the launcher proposes to install, when it wrote nothing we can read.
+    let proposed =
+        folder("ProgramFiles").map(|programs| programs.join("Epic Games").join("rocketleague"));
+
+    manifests
+        .chain(list)
+        .filter_map(|game| epic_location(&game))
+        .chain(proposed)
         .collect()
 }
 
+fn epic_location(game: &Value) -> Option<PathBuf> {
+    if game["AppName"] != EPIC_APP {
+        return None;
+    }
+    game["InstallLocation"].as_str().map(PathBuf::from)
+}
+
 fn heroic_installations() -> Vec<PathBuf> {
-    let Some(home) = folder("HOME") else {
-        return Vec::new();
-    };
-    [
-        ".config/heroic/legendaryConfig/legendary/installed.json",
-        ".var/app/com.heroicgameslauncher.hgl/config/heroic/legendaryConfig/legendary/installed.json",
-        ".config/legendary/installed.json",
-    ]
-    .into_iter()
-    .filter_map(|path| read_json(&home.join(path)))
-    .filter_map(|games| games[EPIC_APP]["install_path"].as_str().map(PathBuf::from))
-    .collect()
+    let windows = folder("APPDATA").map(|data| data.join("heroic"));
+    let home = folder("HOME").or_else(|| folder("USERPROFILE"));
+    let linux = home.iter().flat_map(|home| {
+        [
+            ".config/heroic",
+            ".var/app/com.heroicgameslauncher.hgl/config/heroic",
+        ]
+        .map(|path| home.join(path))
+    });
+    let legendary = home.iter().map(|home| home.join(".config/legendary"));
+    windows
+        .into_iter()
+        .chain(linux)
+        .map(|heroic| heroic.join("legendaryConfig/legendary"))
+        .chain(legendary)
+        .filter_map(|folder| read_json(&folder.join("installed.json")))
+        .filter_map(|games| games[EPIC_APP]["install_path"].as_str().map(PathBuf::from))
+        .collect()
 }
 
 fn read_json(path: &Path) -> Option<Value> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+    let text = TextFile::decode(&fs::read(path).ok()?).text;
+    serde_json::from_str(&text).ok()
 }
 
 #[cfg(test)]
@@ -540,6 +577,26 @@ mod tests {
         for rate in [0, 121] {
             assert!(matches!(game.enable(rate), Err(GameConfigError::Rate)));
         }
+    }
+
+    #[test]
+    fn reads_what_the_epic_launcher_writes() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("game.item");
+        let text = r#"{"AppName":"Sugar","InstallLocation":"D:\\Jeux\\rocketleague"}"#;
+        for encoding in [
+            Encoding::Utf8 { mark: false },
+            Encoding::Utf8 { mark: true },
+            Encoding::Utf16Le,
+        ] {
+            fs::write(&path, encoding.encode(text)).unwrap();
+            assert_eq!(
+                epic_location(&read_json(&path).unwrap()),
+                Some(PathBuf::from(r"D:\Jeux\rocketleague"))
+            );
+        }
+        let other = serde_json::json!({"AppName": "Fortnite", "InstallLocation": "D:\\Fortnite"});
+        assert_eq!(epic_location(&other), None);
     }
 
     #[test]
