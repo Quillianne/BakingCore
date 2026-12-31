@@ -72,7 +72,7 @@ export const fr: Texts = {
     ended: "Le match est terminé",
     won: (team) => `Victoire : ${team}`,
     goal: "But",
-    assist: (name) => `passe de ${name}`,
+    assist: (name) => `passe décisive de ${name}`,
     crossbar: "Barre transversale",
     joined: "a rejoint",
     left: "est parti",
