@@ -781,8 +781,12 @@ await baking.ready();
 /// A plugin present on two PCs, whose panel uses it.
 async fn install_shared(bench: &Bench, minor: u32) -> Name {
     let manifest = json!({
+        "api": 3,
         "provides": ["shared.json"],
-        "pages": { "test": { "kind": "panel", "title": "Test", "file": "index.html" } }
+        "pages": {
+            "test": { "kind": "panel", "title": "Test", "file": "index.html" },
+            "settings": { "kind": "settings", "title": "Test", "file": "index.html" }
+        }
     });
     let folder = bench.plugin("test.shared", manifest, SHARED);
     let contract = json!({
@@ -853,7 +857,22 @@ async fn a_plugin_shows_one_of_its_panels() {
     let mut page = Page::open(&bench.host.panel_url(&id, "test").unwrap()).await;
     page.call("test.shared@1/show", Value::Null).await.unwrap();
     let opened = timeout(PATIENCE, openings.recv()).await.unwrap();
-    assert_eq!(opened, Ok((id, "test".into())));
+    assert_eq!(opened, Ok((id.clone(), "test".into())));
+
+    // The settings are a panel, which another one can open.
+    let mut settings = Page::open(&bench.host.panel_url(&id, "settings").unwrap()).await;
+    settings
+        .call("test.shared@1/show", Value::Null)
+        .await
+        .unwrap();
+    timeout(PATIENCE, openings.recv()).await.unwrap().unwrap();
+    let asked = page
+        .request("pages.open", json!({ "page": "settings" }))
+        .await;
+    assert_eq!(asked, Ok(Value::Null));
+    let opened = timeout(PATIENCE, openings.recv()).await.unwrap();
+    assert_eq!(opened, Ok((id, "settings".into())));
+
     let unknown = page.request("pages.open", json!({ "page": "other" })).await;
     assert_eq!(unknown.unwrap_err().code, code::UNKNOWN_ITEM);
 }

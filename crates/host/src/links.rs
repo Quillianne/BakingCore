@@ -109,7 +109,7 @@ impl Shared {
             plugin: plugin.clone(),
             role: match kind {
                 PageKind::Scene => Role::Scene,
-                PageKind::Panel => Role::Panel,
+                PageKind::Panel | PageKind::Settings => Role::Panel,
             },
             page: Some(page.into()),
             variant: variant.map(Into::into),

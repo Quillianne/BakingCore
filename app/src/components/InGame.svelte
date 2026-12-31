@@ -2,7 +2,6 @@
   import { api } from "../lib/api";
   import { app, LOCAL } from "../lib/app.svelte";
   import FollowSelect from "./FollowSelect.svelte";
-  import ShortcutField from "./ShortcutField.svelte";
 
   const t = $derived(app.t.inGame);
   const source = $derived(app.settings.inGame.source);
@@ -52,11 +51,12 @@
       >
         {app.inGame.menu ? t.done : t.openMenu}
       </button>
-      <ShortcutField
-        value={app.settings.inGame.shortcut}
-        label={t.shortcut}
-        onchange={(shortcut) => app.setInGameShortcut(shortcut)}
-      />
+      <button
+        class="button quiet"
+        onclick={() => app.follow({ name: "settings", part: "general" })}
+      >
+        {t.changeShortcut}
+      </button>
     </div>
   </div>
 </section>

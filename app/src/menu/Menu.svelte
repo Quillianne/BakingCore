@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../components/Icon.svelte";
   import Logo from "../components/Logo.svelte";
   import Tools from "../components/Tools.svelte";
   import { en } from "../lib/i18n/en";
@@ -8,19 +9,27 @@
 
   let view = $state.raw<MenuView | null>(null);
   let chosen = $state<string | null>(null);
+  /** The panels that led to this one, if the user did not choose it among the tools. */
+  let trail = $state.raw<string[]>([]);
   /** Panels stay open behind the others, and while the menu is closed. */
   let opened = $state.raw<MenuPanel[]>([]);
 
   const t = $derived(view?.language === "fr" ? fr : en);
   const panels = $derived(view?.panels ?? []);
-  const current = $derived(panels.find(({ address }) => address === chosen) ?? panels[0]);
+  /** The settings have no place here: only their plugin opens them. */
+  const shown = $derived(panels.filter((panel) => !panel.isSettings));
+  const current = $derived(panels.find(({ address }) => address === chosen) ?? shown[0]);
+  const previous = $derived(panels.find(({ address }) => address === trail.at(-1)));
   const scene = $derived(
     view?.scenes.findIndex(({ id }) => view?.scene && isSame(id, view.scene)) ?? -1,
   );
 
   follow((next) => {
     const { wanted } = next;
-    if (wanted && wanted.number !== view?.wanted?.number) chosen = wanted.address;
+    if (wanted && wanted.number !== view?.wanted?.number) {
+      if (current && current.address !== wanted.address) trail = [...trail, current.address];
+      chosen = wanted.address;
+    }
     view = next;
   });
 
@@ -41,12 +50,21 @@
   const inLanguage = (text: MenuPanel["title"]) =>
     typeof text === "string" ? text : (text[view?.language ?? "en"] ?? text.en ?? "");
 
+  function open(address: string) {
+    trail = [];
+    chosen = address;
+  }
+  function back() {
+    chosen = trail.at(-1) ?? null;
+    trail = trail.slice(0, -1);
+  }
+
   const tools = $derived(
-    panels.map(({ title, address }) => ({
+    shown.map(({ title, address }) => ({
       key: address,
       text: inLanguage(title),
       current: address === current?.address,
-      open: () => (chosen = address),
+      open: () => open(address),
     })),
   );
 </script>
@@ -84,6 +102,13 @@
         </aside>
       {/if}
       <div class="panels">
+        {#if previous}
+          <div class="back-bar">
+            <button class="button quiet" title={t.nav.back} onclick={back}>
+              <Icon name="back" size={14} />{inLanguage(previous.title)}
+            </button>
+          </div>
+        {/if}
         {#each opened as { title, address } (address)}
           <iframe
             src={address}
@@ -156,15 +181,17 @@
   }
 
   .panels {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
   }
 
   /* A page that chooses no colour expects black on white. */
   iframe {
-    display: block;
+    flex: 1;
     width: 100%;
-    height: 100%;
+    min-height: 0;
     border: 0;
     background: white;
   }

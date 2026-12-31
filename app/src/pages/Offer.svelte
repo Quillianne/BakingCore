@@ -6,7 +6,6 @@
 </script>
 
 <script lang="ts">
-  import Icon from "../components/Icon.svelte";
   import OfferAction from "../components/OfferAction.svelte";
   import Readme from "../components/Readme.svelte";
   import { api } from "../lib/api";
@@ -29,10 +28,6 @@
   const version = $derived(details.version);
   const reading = $derived(read(id, version));
 </script>
-
-<button class="button quiet back" onclick={() => app.open({ name: "catalog" })}>
-  <Icon name="back" size={14} />{t.back}
-</button>
 
 <header class="head">
   <div>
@@ -66,11 +61,6 @@
 {/await}
 
 <style>
-  .back {
-    align-self: flex-start;
-    margin-left: calc(var(--side-gap) - 12px);
-  }
-
   header div {
     flex: 1;
     min-width: 0;

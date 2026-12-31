@@ -2,6 +2,7 @@ import type { Texts } from "./en";
 
 export const fr: Texts = {
   nav: {
+    back: "Retour",
     match: "En direct",
     plugins: "Plugins",
     overlays: "Overlays",
@@ -143,7 +144,6 @@ export const fr: Texts = {
     write: "Créer un plugin",
     by: (author) => `par ${author}`,
     enable: (name) => `Activer ${name}`,
-    back: "Tous les plugins",
     status: {
       disabled: "Désactivé",
       missing: "Il manque quelque chose",
@@ -211,7 +211,6 @@ export const fr: Texts = {
     search: "Chercher un plugin",
     source: "Code source",
     see: "Installé",
-    back: "Catalogue",
     downloads: (count: number) =>
       `${count.toLocaleString("fr")} téléchargement${count < 2 ? "" : "s"}`,
     downloadsHint: "Mises à jour comprises",
@@ -374,6 +373,7 @@ export const fr: Texts = {
     openMenu: "Ouvrir le menu",
     menuOpen: "Le menu est ouvert, et il a la souris et le clavier.",
     shortcut: "Raccourci du menu",
+    changeShortcut: "Changer son raccourci",
     shortcutTaken: "Un autre programme utilise déjà ce raccourci. Choisis-en un autre.",
     shortcutPress: "Appuie sur les touches…",
   },
@@ -405,6 +405,22 @@ export const fr: Texts = {
   },
   settings: {
     title: "Réglages",
+    parts: {
+      general: "Général",
+      game: "Rocket League",
+      accounts: "Mes comptes",
+      tools: "Menu",
+      about: "À propos",
+    },
+    hints: {
+      general: "Apparence, langue, raccourci",
+      game: "Dossier, partage du match",
+      accounts: "Ceux avec lesquels tu joues",
+      tools: "Ordre des outils",
+      about: "Version et mises à jour",
+    },
+    plugins: "Plugins",
+    fromPlugin: (plugin) => `Plugin ${plugin}`,
     appearance: "Apparence",
     language: "Langue",
     theme: "Thème",

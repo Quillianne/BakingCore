@@ -6,14 +6,16 @@
     column: Snippet;
     /** The column is a list, in which something is chosen. */
     list?: boolean;
+    /** The rest is a page of its own, up to the edges. */
+    full?: boolean;
     children: Snippet;
   }
-  let { column, list = false, children }: Props = $props();
+  let { column, list = false, full = false, children }: Props = $props();
 </script>
 
 <div class="columns">
   <aside class={{ list }}>{@render column()}</aside>
-  <div class="body stack">{@render children()}</div>
+  <div class={["body stack", { full }]}>{@render children()}</div>
 </div>
 
 <style>
@@ -45,6 +47,10 @@
   .body {
     --gap: 14px;
     padding: 9px var(--side-gap) 24px;
+  }
+
+  .full {
+    padding: 0;
   }
 
   .body > :global(.band) {

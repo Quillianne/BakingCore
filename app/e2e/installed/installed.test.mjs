@@ -231,7 +231,9 @@ test("updates itself when asked", async () => {
     window = await openWithoutDriver();
   }
   const old = plugin().pid;
-  await window.click("nav > button:last-of-type");
+  await until(() => window.run(`return Boolean(document.querySelector(".top .update"))`), 30);
+  // Leads to the part of the settings with the update.
+  await window.click(".top .update");
   await until(() => window.run(`return document.querySelectorAll(".update").length === 2`), 30);
   // The page goes away with the app, so its answer may never come.
   window.click(".card .button.main", "").catch(() => {});
