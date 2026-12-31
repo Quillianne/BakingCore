@@ -16,7 +16,7 @@
 use std::{
     collections::BTreeSet,
     env, fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -31,6 +31,8 @@ const FILES: [&str; 2] = ["TAStatsAPI.ini", "DefaultStatsAPI.ini"];
 const BACKUP_SUFFIX: &str = ".bakingcore-backup";
 /// Name of the game in the Epic Games launcher.
 const EPIC_APP: &str = "Sugar";
+/// Bytes of the game's log that are enough to hold its folder.
+const LOG_START: u64 = 64 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum GameConfigError {
@@ -332,8 +334,8 @@ fn set(text: &str, key: &str, value: &str) -> String {
     result
 }
 
-/// Looks for the game where Steam, Epic Games and Heroic install it. The user
-/// can always point to another folder.
+/// Looks for the game where Steam, Epic Games and Heroic install it, and where
+/// it last ran on Windows. The user can always point to another folder.
 pub fn find_installations() -> Vec<PathBuf> {
     let mut found = BTreeSet::new();
     for steam in steam_folders() {
@@ -345,6 +347,7 @@ pub fn find_installations() -> Vec<PathBuf> {
     }
     found.extend(epic_installations());
     found.extend(heroic_installations());
+    found.extend(last_run());
 
     // The same folder can be reached by several paths, through links.
     let mut seen = BTreeSet::new();
@@ -478,6 +481,37 @@ fn heroic_installations() -> Vec<PathBuf> {
         .collect()
 }
 
+/// The game writes its own folder at the top of its log, whatever launched it.
+fn last_run() -> Vec<PathBuf> {
+    // The documents can be elsewhere, such as in OneDrive.
+    let documents = registered(
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
+        "Personal",
+    );
+    let usual = folder("USERPROFILE").map(|home| home.join("Documents"));
+    documents
+        .into_iter()
+        .chain(usual)
+        .map(|documents| documents.join("My Games/Rocket League/TAGame/Logs/Launch.log"))
+        .filter_map(|log| {
+            let mut start = Vec::new();
+            let log = fs::File::open(log).ok()?;
+            log.take(LOG_START).read_to_end(&mut start).ok()?;
+            logged_folder(&start)
+        })
+        .collect()
+}
+
+/// Reads `Init: Base directory: D:\rocketleague\Binaries\Win64\`.
+fn logged_folder(log: &[u8]) -> Option<PathBuf> {
+    log.split(|&byte| byte == b'\n').find_map(|line| {
+        let line = TextFile::decode(line).text;
+        let (_, folder) = line.split_once("Init: Base directory: ")?;
+        let folder = folder.trim().trim_end_matches('\\');
+        folder.rsplitn(3, '\\').nth(2).map(PathBuf::from)
+    })
+}
+
 fn read_json(path: &Path) -> Option<Value> {
     let text = TextFile::decode(&fs::read(path).ok()?).text;
     serde_json::from_str(&text).ok()
@@ -597,6 +631,17 @@ mod tests {
         }
         let other = serde_json::json!({"AppName": "Fortnite", "InstallLocation": "D:\\Fortnite"});
         assert_eq!(epic_location(&other), None);
+    }
+
+    #[test]
+    fn reads_the_folder_in_the_log_of_the_game() {
+        let log = "Log: Log file open, 10/05/2025 10:28:26\r\nInit: Base directory: D:\\Jeux vidéo\\rocketleague\\Binaries\\Win64\\\r\n[0000.98] Log: Purging\r\n";
+        assert_eq!(
+            logged_folder(log.as_bytes()),
+            Some(PathBuf::from("D:\\Jeux vidéo\\rocketleague"))
+        );
+        assert_eq!(logged_folder(b"Log: Log file open\r\n"), None);
+        assert_eq!(logged_folder(b"Init: Base directory: \r\n"), None);
     }
 
     #[test]
